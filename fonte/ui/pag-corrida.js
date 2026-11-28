@@ -273,17 +273,198 @@
     });
   }
 
+  function copiarTexto(texto) {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(texto).then(function () { c.toast('Análise técnica copiada para a área de transferência.'); }, function () { copiarFallback(texto); });
+        return;
+      }
+    } catch (e) {}
+    copiarFallback(texto);
+  }
+  function copiarFallback(texto) {
+    try {
+      var ta = h('textarea', { style: { position: 'fixed', left: '-9999px', top: '0' } }, texto);
+      document.body.appendChild(ta);
+      if (ta.select) ta.select();
+      if (document.execCommand) document.execCommand('copy');
+      ta.remove();
+      c.toast('Análise técnica copiada para a área de transferência.');
+    } catch (e) {}
+  }
+
+  // ---------- protocolo técnico completo (Top 3, dinâmica de vizinhos, curvas/resistência, mercado e AVBs) ----------
+  function secaoProtocolo(corrida, prot, st) {
+    if (!prot || !prot.ok) return null;
+    st.oddsVencedor = st.oddsVencedor || {};
+
+    // 1. Dinâmica coletiva, mercado e incertezas
+    var blocoDinamica = h('div', { class: 'painel pilha pilha--p', id: 'prot-resumo' },
+      h('div', { class: 'linha linha--entre' },
+        h('div', { class: 'rotulo' }, '1. Resumo técnico e dinâmica da corrida'),
+        c.chip('Consistência verificada', prot.consistencia.ok ? 'bom' : 'alerta', prot.consistencia.itens.join(' · '))),
+      h('ul', { class: 'motivos' },
+        prot.dinamica.narrativa.map(function (n) { return h('li', null, n); }),
+        prot.dinamica.notaSprint ? h('li', null, h('strong', null, 'Sprint: '), prot.dinamica.notaSprint) : null),
+      h('div', { class: 'aviso', style: { 'margin-top': '4px' } },
+        h('span', { class: 'aviso__icone', 'aria-hidden': 'true' }, 'i'),
+        h('div', { class: 'cresce pilha pilha--p' },
+          h('div', null, h('strong', null, 'Ficha × Mercado: '), prot.mercado.resumo),
+          prot.mercado.divergencias.length > 1 ? h('div', { class: 'pequeno mudo' }, prot.mercado.divergencias.slice(1).map(function (dv) { return dv.texto; }).join(' ')) : null)),
+      prot.resumoCorrida.incertezas.length ? h('div', { class: 'pequeno fraco' }, 'Limites explícitos dos dados: ' + prot.resumoCorrida.incertezas.join(' ')) : null
+    );
+
+    // 2. Top 3 fundamentado + Ordem completa prevista (e entrada opcional de odds de mercado)
+    var blocoTop3 = h('div', { class: 'painel pilha', id: 'prot-top3' },
+      h('div', { class: 'rotulo' }, '2. Top 3 previsto (com fatores e risco)'),
+      prot.top3.map(function (t) {
+        return h('div', { class: 'pilha pilha--p', style: { 'padding-bottom': '8px', 'border-bottom': '1px solid var(--borda)' } },
+          h('div', { class: 'linha linha--entre' },
+            h('span', { class: 'linha', style: { gap: '8px' } },
+              h('span', { class: 'forte num' }, t.pos + 'º'),
+              c.cao(t.trap, t.nome, t.dogId)),
+            h('span', { class: 'num pequeno mudo' }, 'Top 3 ' + f.pct(t.pTop3) + ' · Vencer ' + f.pct(t.pVencer))),
+          h('ul', { class: 'motivos pequeno' },
+            t.favoraveis.map(function (fv) { return h('li', null, fv); }),
+            h('li', null, h('strong', null, 'Risco principal: '), t.riscoPrincipal)));
+      })
+    );
+
+    var temOddsDigitadas = Object.keys(st.oddsVencedor).some(function (k) { return !!st.oddsVencedor[k]; });
+    var blocoOrdem = h('div', { class: 'painel pilha', id: 'prot-ordem' },
+      h('div', { class: 'rotulo' }, '3. Ordem completa prevista'),
+      c.tabela({
+        id: 'tab-ordem-prevista',
+        compacta: true,
+        colunas: [
+          { chave: 'pos', rotulo: 'Prev.', classe: 'num', celula: function (o) { return h('span', { class: 'forte' }, o.posPrevista + 'º'); } },
+          { chave: 'cao', rotulo: 'Participante', celula: function (o) { return c.cao(o.trap, o.nome, o.dogId, { tam: 'p' }); } },
+          { chave: 'proj', rotulo: 'Proj.', classe: 'num', dica: 'Tempo técnico projetado já considerando dinâmica de vizinhos e ritmo', celula: function (o) { return f.tempo(o.muTecnico) + ' s'; } },
+          { chave: 'oddM', rotulo: 'Odd merc.', classe: 'num', celula: function (o) { return o.oddMercado ? f.odd(o.oddMercado) : '–'; } },
+          { chave: 'leit', rotulo: 'Sustentação', classe: 'quebra', celula: function (o) { return h('span', { class: 'pequeno mudo' }, o.justificativaCurta); } }
+        ],
+        linhas: prot.ordemPrevista
+      }),
+      prot.resumoCorrida.reservas.length ? h('div', { class: 'pequeno mudo' },
+        prot.resumoCorrida.reservas.map(function (rv) { return '[Reserva] ' + rv.nome + ': ' + rv.nota; }).join(' ')) : null,
+      h('details', { class: 'mais', id: 'det-odds-mercado', open: !!st.verOddsMercado, ontoggle: function (e) { st.verOddsMercado = e.target.open; } },
+        h('summary', null, 'Informar odds de vencedor da casa (opcional, para comparar ficha × mercado)'),
+        h('div', { class: 'pilha pilha--p', style: { 'margin-top': '8px' } },
+          h('div', { class: 'linha' }, prot.ordemPrevista.slice().sort(function (a, b) { return a.trap - b.trap; }).map(function (o) {
+            return c.campo('T' + o.trap + ' ' + o.nome.slice(0, 10), h('input', {
+              type: 'text', inputmode: 'decimal', id: 'odd-v-' + o.trap,
+              value: st.oddsVencedor[o.trap] || '',
+              placeholder: o.oddMercado ? o.oddMercado.toFixed(2) : 'odd',
+              style: { width: '74px', 'min-height': '28px', padding: '2px 6px' },
+              onchange: function (e) { st.oddsVencedor[o.trap] = e.target.value; G.atualizar(); }
+            }));
+          })),
+          temOddsDigitadas ? h('div', null, c.botao('Limpar odds digitadas', function () { st.oddsVencedor = {}; G.atualizar(); }, { tipo: 'fantasma', pequeno: true, id: 'limpar-odds-v' })) : null))
+    );
+
+    // 3. Melhores AVBs pelo protocolo (do mais forte ao mais equilibrado)
+    var blocoAvbs = h('div', { class: 'painel pilha', id: 'prot-avbs' },
+      h('div', { class: 'linha linha--entre' },
+        h('div', { class: 'rotulo' }, '4. Melhores AVBs técnicos (do mais forte ao mais equilibrado)'),
+        h('span', { class: 'fraco pequeno' }, '100% alinhados com a ordem completa prevista')),
+      prot.avbs.map(function (av) {
+        var chipForca = av.forca === 'forte'
+          ? c.chip('vantagem clara · ' + f.pct(av.pA), 'bom')
+          : av.forca === 'moderada'
+            ? c.chip('vantagem moderada · ' + f.pct(av.pA), 'info')
+            : c.chip('sem vantagem clara (' + f.pct(av.pA) + '×' + f.pct(av.pB) + ')', 'contorno');
+        return h('div', { class: 'pilha pilha--p', style: { 'padding-bottom': '10px', 'border-bottom': '1px solid var(--borda)' } },
+          h('div', { class: 'linha linha--entre' },
+            h('span', { class: 'linha', style: { gap: '6px' } },
+              c.cao(av.a.trap, av.a.nome, av.a.dogId, { tam: 'p' }),
+              h('span', { class: 'fraco pequeno forte' }, av.recomendado ? 'à frente de' : '×'),
+              c.cao(av.b.trap, av.b.nome, av.b.dogId, { tam: 'p' }),
+              chipForca,
+              av.recomendado ? h('span', { class: 'num fraco pequeno' }, 'odd justa ' + f.odd(av.oddJustaA)) : null),
+            c.botao('calcular odd', function () { st.a = av.a.trap; st.b = av.b.trap; G.atualizar(); var el = document.getElementById('confronto'); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); },
+              { tipo: 'fantasma', pequeno: true, id: 'prot-avb-' + av.a.trap + '-' + av.b.trap })),
+          h('ul', { class: 'motivos pequeno' },
+            h('li', null, h('strong', null, 'Vantagem: '), av.vantagemPrincipal),
+            h('li', null, h('strong', null, 'Traps, splits e terceiros: '), av.influenciaCorrida),
+            av.notaSexo ? h('li', null, h('strong', null, 'Macho × fêmea: '), av.notaSexo) : null,
+            av.leituraMercadoPar ? h('li', null, h('strong', null, 'Mercado: '), av.leituraMercadoPar) : null,
+            h('li', null, h('strong', null, 'Risco relevante: '), av.riscoPrincipal)));
+      })
+    );
+
+    // 4. Riscos, possíveis surpresas e checagem de consistência
+    var blocoRiscosConsist = h('div', { class: 'grade-2' },
+      h('div', { class: 'painel pilha pilha--p' },
+        h('div', { class: 'rotulo' }, '5. Principais riscos e possíveis surpresas'),
+        h('ul', { class: 'motivos pequeno' },
+          prot.surpresasERiscos.candidatosSurpresa.map(function (s) {
+            return h('li', null, h('strong', null, 'Pode surpreender (#' + s.trap + ' ' + s.nome + '): '), s.motivo);
+          }),
+          prot.surpresasERiscos.riscoSairTop3.map(function (r) {
+            return h('li', null, h('strong', null, 'Atenção no Top 3 (#' + r.trap + ' ' + r.nome + '): '), r.motivo);
+          }),
+          (!prot.surpresasERiscos.candidatosSurpresa.length && !prot.surpresasERiscos.riscoSairTop3.length)
+            ? h('li', null, 'Sem candidato óbvio de zebra oculta além da variação normal de largada e trânsito na 1ª curva.')
+            : null)),
+      h('div', { class: 'painel pilha pilha--p' },
+        h('div', { class: 'rotulo' }, '6. Checagem de consistência'),
+        h('ul', { class: 'motivos pequeno' },
+          prot.consistencia.itens.map(function (it) { return h('li', null, '✓ ' + it); }),
+          prot.consistencia.excecoesExplicadas.map(function (ex) { return h('li', null, ex); })))
+    );
+
+    // 5. Avaliação individual expansível dos 6 cães (os 9 critérios da Seção 2 do protocolo)
+    var fichasIndividuais = h('details', { class: 'mais painel', id: 'det-fichas-tecnicas', open: !!st.verFichasTecnicas, ontoggle: function (e) { st.verFichasTecnicas = e.target.open; } },
+      h('summary', null, 'Ver leitura técnica individual completa de cada galgo (categoria, curvas, resistência, vizinhos e remarks)'),
+      h('div', { class: 'pilha', style: { 'margin-top': '12px' } },
+        prot.participantes.filter(function (p) { return !p.fora; }).map(function (p) {
+          return h('div', { class: 'pilha pilha--p', style: { 'padding-bottom': '10px', 'border-bottom': '1px solid var(--borda)' } },
+            h('div', { class: 'linha linha--entre' },
+              h('span', { class: 'linha', style: { gap: '8px' } },
+                c.cao(p.trap, p.nome, p.dogId),
+                h('span', { class: 'pequeno mudo' }, p.sexoTxt + (p.idadeMeses ? ' · ' + f.idade(p.idadeMeses) : ''))),
+              c.chip(p.posPrevista + 'º previsto', p.posPrevista <= 3 ? 'bom' : 'contorno')),
+            c.def([
+              ['Categoria e classe', p.categoria.leitura],
+              ['Tempos comparáveis', p.tempos.leitura],
+              ['Split e largada', p.largada.leitura],
+              ['Curvas e resistência', p.percurso.leitura],
+              ['Trap e vizinhos', p.trapVizinhos.leitura],
+              ['Remarks verificados', p.remarks.leitura],
+              ['Incertezas explícitas', p.incertezas.length ? p.incertezas.join(' ') : null]
+            ]));
+        }))
+    );
+
+    return c.secao('Protocolo técnico — Top 3, dinâmica e AVBs',
+      'análise da corrida como um conjunto (fatos da ficha × inferências × incertezas)',
+      blocoDinamica,
+      h('div', { class: 'grade-2' }, blocoTop3, blocoOrdem),
+      blocoAvbs,
+      blocoRiscosConsist,
+      fichasIndividuais);
+  }
+
   // ---------- resultado ----------
-  function blocoResultado(corrida, analise) {
+  function blocoResultado(corrida, analise, prot) {
     var r = G.banco.resultado(corrida.id);
     if (!r || !r.ordem || !r.ordem.length) return null;
-    var prev = analise && analise.ok ? analise.ranking[0] : null;
+    var prev = (prot && prot.ok && prot.ordemPrevista[0]) ? prot.ordemPrevista[0].trap : (analise && analise.ok ? analise.ranking[0] : null);
     var venc = r.ordem.filter(function (o) { return o.pos === 1; })[0];
     var placar = null;
     try { placar = analise && analise.ok ? G.motor.placar([{ corrida: corrida, analise: analise, resultado: r }]) : null; } catch (e) { placar = null; }
+    var posRev = prot && prot.posCorrida ? prot.posCorrida : null;
     return c.secao('Resultado', [r.completo ? null : 'só os três primeiros', r.tempoVenc ? 'tempo do vencedor ' + f.tempo(r.tempoVenc) : null, r.going !== null && r.going !== undefined ? 'going ' + (r.going === 0 ? 'N' : (r.going > 0 ? '+' : '') + r.going) : null].filter(Boolean).join(' · ') || null,
-      prev && venc ? c.aviso(prev === venc.trap ? 'bom' : 'alerta', prev === venc.trap ? 'O primeiro do ranking do modelo venceu. ' : 'O primeiro do ranking do modelo não venceu. ',
-        placar && placar.pares.de ? 'Confrontos A × B certos nesta corrida: ' + placar.pares.acertos + ' de ' + placar.pares.de + '.' : null) : null,
+      prev && venc ? c.aviso(prev === venc.trap ? 'bom' : 'alerta', prev === venc.trap ? 'O 1º previsto venceu a corrida. ' : 'O 1º previsto não venceu a corrida. ',
+        posRev ? 'Top 3 previsto acertou ' + posRev.acertosTop3 + ' de 3 no pódio' + (posRev.avbsAvaliados ? ' · AVBs sustentados: ' + posRev.avbsCertos + ' de ' + posRev.avbsAvaliados + ' certos.' : '.')
+               : (placar && placar.pares.de ? 'Confrontos A × B certos nesta corrida: ' + placar.pares.acertos + ' de ' + placar.pares.de + '.' : null)) : null,
+      posRev && (posRev.bemAvaliado.length || posRev.ponderadoDiferente.length) ? h('div', { class: 'painel grade-2' },
+        h('div', { class: 'pilha pilha--p' },
+          h('div', { class: 'rotulo' }, 'O que foi bem avaliado antes da largada'),
+          posRev.bemAvaliado.length ? h('ul', { class: 'motivos pequeno' }, posRev.bemAvaliado.map(function (b) { return h('li', null, b); })) : h('p', { class: 'mudo pequeno' }, 'Desfecho divergente da leitura prévia.')),
+        h('div', { class: 'pilha pilha--p' },
+          h('div', { class: 'rotulo' }, 'O que pesou diferente na pista real'),
+          posRev.ponderadoDiferente.length ? h('ul', { class: 'motivos pequeno' }, posRev.ponderadoDiferente.map(function (p) { return h('li', null, p); })) : h('p', { class: 'mudo pequeno' }, 'Ordem do pódio compatível com o cenário projetado.'))) : null,
       c.tabela({
         id: 'tab-resultado', compacta: true,
         colunas: [
@@ -307,13 +488,19 @@
     if (!corrida) {
       return { titulo: 'Corrida não encontrada', corpo: c.vazio('Esta corrida não está no painel', 'Ela pode ter sido apagada, ou o endereço está incompleto.', h('a', { class: 'btn btn--primario', href: G.url('corridas') }, 'Ver as corridas')) };
     }
-    var st = G.ui('corrida:' + corrida.id, { fora: [], a: null, b: null, oddA: '', oddB: '', verFatores: false });
+    var st = G.ui('corrida:' + corrida.id, { fora: [], a: null, b: null, oddA: '', oddB: '', oddsVencedor: {}, verOddsMercado: false, verFichasTecnicas: false, verFatores: false });
     if (ctx.consulta.a && ctx.consulta.b && !st.lidoDaUrl) { st.a = Number(ctx.consulta.a); st.b = Number(ctx.consulta.b); st.lidoDaUrl = true; }
     var analise = G.banco.analise(corrida.id, { fora: st.fora });
+    var prot = analise && analise.ok && G.banco.protocolo ? G.banco.protocolo(corrida.id, {
+      fora: st.fora,
+      oddsVencedor: st.oddsVencedor || {},
+      parSelecionado: st.a && st.b ? { a: st.a, b: st.b, oddA: st.oddA, oddB: st.oddB } : null
+    }) : null;
     var viz = vizinhas(corrida);
     var acoes = [
       viz.anterior ? h('a', { class: 'btn', href: G.url('corrida', viz.anterior.id), title: 'Corrida anterior desta reunião' }, '← ' + (viz.anterior.hora || '')) : null,
       viz.proxima ? h('a', { class: 'btn', href: G.url('corrida', viz.proxima.id), title: 'Próxima corrida desta reunião' }, (viz.proxima.hora || '') + ' →') : null,
+      prot && prot.ok ? c.botao('Copiar análise técnica', function () { copiarTexto(prot.textoFormatado); }, { id: 'copiar-analise', titulo: 'Copia o parecer técnico completo (Top 3, ordem prevista, AVBs e consistência) em texto pronto para enviar' }) : null,
       linkSite(corrida, 'form', 'Abrir no site'),
       corrida.inicio && corrida.inicio < Date.now() - 5 * 60000 && !(G.banco.resultado(corrida.id) || {}).completo ? linkResultadoSite(corrida, 'Resultado no site') : null
     ];
@@ -351,13 +538,14 @@
     if (conf.nivel === 'baixa' && conf.motivos && conf.motivos.length) corpo.push(c.aviso('alerta', h('strong', null, 'Leia com cuidado: '), conf.motivos.join('; ') + '.'));
 
     corpo.push(c.secao('Ranking', 'do mais provável vencedor ao menos provável', tabelaRanking(corrida, analise, st)));
+    corpo.push(secaoProtocolo(corrida, prot, st));
     corpo.push(c.secao('Confrontos A × B', 'quem chega na frente de quem',
       h('div', { class: 'grade-2' }, matriz(analise, st), melhores(analise, st)),
       confronto(analise, st)));
     corpo.push(h('div', { class: 'grade-2' },
       h('div', { class: 'painel' }, graficoTempos(analise)),
       h('div', { class: 'secao' }, h('div', { class: 'secao__cab' }, h('h2', null, 'Largada e primeira curva'), h('span', { class: 'mudo' }, 'retrospecto recente; quem lidera na primeira curva vence perto de metade das vezes')), tabelaRitmo(analise))));
-    corpo.push(blocoResultado(corrida, analise));
+    corpo.push(blocoResultado(corrida, analise, prot));
     corpo.push(c.secao('Forma de cada galgo', 'linhas apagadas = outra pista ou distância (não entram no tempo esperado)', analise.caes.filter(function (d) { return d.dogId; }).map(function (d) { return blocoForma(corrida, d); })));
     var stats = tabelaStats(corrida, analise);
     if (stats) corpo.push(c.secao('Retrospecto no site', null, stats));

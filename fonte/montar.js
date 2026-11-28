@@ -10,7 +10,7 @@ const AQUI = __dirname;
 const RAIZ = path.resolve(AQUI, '..');
 const ler = (p) => fs.readFileSync(path.join(AQUI, p), 'utf8');
 
-const MOTOR = ['motor/util.js', 'motor/dominio.js', 'motor/remarks.js', 'motor/normalizar.js', 'motor/gbgb.js', 'motor/perfil.js', 'motor/modelo.js', 'motor/placar.js'];
+const MOTOR = ['motor/util.js', 'motor/dominio.js', 'motor/remarks.js', 'motor/normalizar.js', 'motor/gbgb.js', 'motor/perfil.js', 'motor/modelo.js', 'motor/protocolo.js', 'motor/placar.js'];
 const UI = [
   'ui/nucleo.js', 'ui/componentes.js', 'ui/graficos.js', 'ui/banco.js', 'ui/ponte.js', 'ui/gbgb-sync.js',
   'ui/pag-corridas.js', 'ui/pag-corrida.js', 'ui/pag-galgos.js', 'ui/pag-galgo.js',

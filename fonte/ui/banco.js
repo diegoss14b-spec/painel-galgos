@@ -320,9 +320,21 @@
     return res;
   }
 
+  /** Protocolo técnico completo da corrida (Top 3, ordem prevista, dinâmica de vizinhos, mercado e AVBs consistentes). */
+  function protocolo(raceId, opc) {
+    var c = corrida(raceId);
+    if (!c || !G.motor.protocolo) return null;
+    var an = analise(raceId, opc);
+    if (!an || !an.ok) return null;
+    return G.motor.protocolo(c, an, {
+      cao: cao, runsDe: runsDe, pista: pista, resultado: resultado
+    }, opc || {});
+  }
+
   B.iniciar = iniciar;
   B.ingerir = ingerir;
   B.mesclarLote = mesclarLote;
+  B.protocolo = protocolo;
   B.exportar = exportar;
   B.importarCopia = importarCopia;
   B.carregarBanco = carregarBanco;
