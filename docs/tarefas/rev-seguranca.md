@@ -1,0 +1,13 @@
+# Revisão final — segurança e dados não confiáveis (só achados; NÃO altere arquivos)
+
+Escopo: todo `fonte/` (motor, ui, captura, montar.js) e o `painel.html` montado.
+Modelo de ameaça: (1) as capturas vêm de um site de terceiros e de arquivos que o usuário arrasta para o painel — todo campo de texto, id e número é não confiável; (2) o painel recebe `postMessage` de outras janelas; (3) o script de captura roda dentro da página do site.
+Procure, com prova concreta (entrada → efeito):
+- XSS/DOM: qualquer `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval`, `new Function`, `setAttribute('on…')`, `href`/`src`/`style` montados com dados (um `dogId`, `raceId`, `pistaId`, `hora` ou `data` malicioso consegue montar um `href` com `javascript:` ou injetar parâmetros num link para o site?). Os links para o site usam `encodeURIComponent` em todos os pedaços?
+- Poluição de protótipo e chaves especiais: ids vindos dos dados viram chaves de objeto (`banco.corridas[id]`, `runs[dogId][chave]`, `matriz[trap]`, mapas por trap/pista). O que acontece com `__proto__`, `constructor`, `toString`, `hasOwnProperty` como id, trap ou chave? Teste de verdade com capturas e com uma cópia de segurança forjada (`importarCopia`).
+- Cópia de segurança/arquivo forjado: tipos errados em qualquer campo (string onde se espera número, objeto onde se espera lista, números gigantes, NaN, strings de megabytes) derrubam telas, travam o navegador (laços, alocação), ou corrompem o banco de forma permanente? O painel se recupera ("Apagar tudo" continua funcionando)?
+- Ponte (`ui/ponte.js`): checagem de `ev.origin`, validação dos itens, limites de tamanho, respostas com `targetOrigin` correto; outra aba/site consegue injetar capturas falsas no painel? E fazer o painel abrir endereços arbitrários?
+- Captura (`captura/captura.js`): algum caminho envia dados para alguém que não seja o painel que provou falar o protocolo? O gancho de XHR/fetch pode quebrar o site (exceções, alteração de respostas, vazamento de memória sem limite)? `postMessage(..., '*')` com dados: o que exatamente pode vazar e para quem?
+- CSP do `painel.html`: realmente impede rede? Há alguma chamada (`fetch`, `XMLHttpRequest`, `WebSocket`, `sendBeacon`, `<img src=http>`, fontes, `import()`) no código? O favorito `javascript:` e os downloads por `blob:` funcionam sob essa CSP?
+- Privacidade: algo grava dados fora do IndexedDB/localStorage do próprio painel?
+Para cada achado: arquivo:linha, entrada concreta que dispara, efeito, gravidade (alta/média/baixa) e correção sugerida (curta). Não relate estilo nem hipóteses sem reprodução.

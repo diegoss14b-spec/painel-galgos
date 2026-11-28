@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Receptor de capturas (dev)</title></head>
+<body style="font:14px system-ui;padding:16px">
+<h1>Receptor de capturas (dev)</h1>
+<p id="s">aguardando…</p>
+<pre id="log" style="font:11px ui-monospace,monospace"></pre>
+<script>
+const ORIGEM = 'https://greyhoundbet.racingpost.com';
+let n = 0, bytes = 0;
+addEventListener('message', async ev => {
+  if (ev.origin !== ORIGEM) return;
+  const d = ev.data;
+  if (!d || d.tipo !== 'galgos-dev' || typeof d.name !== 'string') return;
+  const body = typeof d.payload === 'string' ? d.payload : JSON.stringify(d.payload);
+  let status = 0;
+  try { const r = await fetch('/save?name=' + encodeURIComponent(d.name), {method: 'POST', body}); status = r.status; } catch (e) { status = -1; }
+  n++; bytes += body.length;
+  document.getElementById('s').textContent = n + ' recebidos, ' + bytes + ' bytes';
+  const log = document.getElementById('log');
+  log.textContent = (d.name + ' ' + body.length + ' -> ' + status + '\n' + log.textContent).slice(0, 6000);
+  if (ev.source) ev.source.postMessage({tipo: 'galgos-dev-ack', name: d.name, status}, ORIGEM);
+});
+if (window.opener) window.opener.postMessage({tipo: 'galgos-dev-pronto'}, ORIGEM);
+</script>
+</body></html>

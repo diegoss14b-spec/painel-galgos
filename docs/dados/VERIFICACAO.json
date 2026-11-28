@@ -1,0 +1,585 @@
+{
+  "esquema": {
+    "veredictos": [
+      {
+        "afirmacao": "Trap vazio é simplesmente omitido de dogs[] (9 de 14 corridas com 5 cães); não há objeto-marcador; isVacant e vacantTraps nunca vêm preenchidos; calcular vagos como {1..6} menos presentes e mostrar a linha 'vago'.",
+        "origem": "card, form, stats",
+        "status": "parcial",
+        "evidencia": "O fato confere: 9/14 corridas distintas da aba card têm 5 itens (faltam T4 em 4, T5 em 3, T3 em 1, T6 em 1; 8/12 em Monmore). A lista (trap, dogId) é idêntica entre as abas card e form em 14/14 corridas e bate com stats.trapRecord e com header.trapTrackRecords da ficha. vacantTraps e reservedTraps = [] em 4/4 stats e 11/11 fichas, inclusive 2237170 (sem T5) e 2237180 (sem T4); 'vacant' = 0 em 90/90 itens. O rótulo 'vago' é inferência: a programação traz allCardsFinal='1' em 25/25 reuniões e o site tem campos próprios de vago/reserva que ficam vazios nesses mesmos casos. No bloco de resultados o não corredor não some: c051, corrida 2236497, 4ª linha com position 'N', isNonRunner '1', isVacant '0'. Scripts próprios em /private/tmp/claude-501/-Users-diego14b-Library-Application-Support-Claude-scratch-workspaces-84f53b54-ea4c-4263-a58b-9103dc53c4ba-b113444c-4b54-49ab-8ba8-5bbba2716d86-scratch-2026-11-27-761c43/753d0e77-7bc8-47de-9ac4-0124af66604e/scratchpad/analise/verif_esquema (comum.py, s01 a s38).",
+        "correcao": "Guardar 'trapsAusentes' como fato e exibir 'sem corredor (trap ausente)', não 'vago'. Não assumir que um não corredor declarado no dia da corrida também some do array: se vier um item com nonRunner/isVacant/reserved marcado, manter o cão na lista com a marca."
+      },
+      {
+        "afirmacao": "nonRunner, reserved e isVacant valem '' em 81/81 na aba card; na aba form nonRunner = 'Y' em 93/93 e isVacant = false (booleano) em 93/93; usar nonRunner somente da aba card.",
+        "origem": "card, form",
+        "status": "parcial",
+        "evidencia": "Contagens conferem: card '' em 81/81 nos três campos; form nonRunner 'Y' 93/93, isVacant False 93/93, reserved '' 93/93; nos 75 cães presentes nas duas abas, 0/75 iguais em nonRunner e isVacant. A recomendação de confiar no nonRunner da aba card não é testável: 0 exemplos positivos em 81.",
+        "correcao": "Ignorar o campo da aba form (constante) e tratar o da aba card como 'não validado': aceitar true, 'Y' e '1', e registrar em log a primeira ocorrência positiva para conferência manual."
+      },
+      {
+        "afirmacao": "chanceOfWin é tempo previsto em segundos, não porcentagem; menor = melhor; os 3 menores valores, em ordem, são o postPick em 13/13 corridas.",
+        "origem": "card",
+        "status": "confirmado",
+        "evidencia": "Faixas reproduzidas: 480 m 29,00–30,31 (43 cães), 264 m 15,81–16,52 (21), 500 m 29,43–29,70 (5); soma por corrida 79,58–180,63. postPick = 3 menores em ordem em 13/13 (nos 2 empates, 2237171 e 2237179, o postPick continua compatível). Diferença para brt +0,206 s (n=68). Teste extra: erro médio de 0,098 s contra a mediana dos 5 últimos tempos calculados do cão na mesma pista e distância (n=68), ou seja, escala de tempo. O adjetivo 'previsto' é inferência (nenhuma fórmula simples reproduz o valor: no máximo 7/68 exatos).",
+        "correcao": "Tratar como número em escala de segundos, só comparável dentro de pista+distância."
+      },
+      {
+        "afirmacao": "chanceOfWin tem tipo misto (float 67, inteiro 2, '' em 6) e vem vazio nos 6/6 cães da corrida irlandesa e em 93/93 cães da aba form.",
+        "origem": "card",
+        "status": "confirmado",
+        "evidencia": "Tipos: float 67, int 2, str vazia 6 (75 cães únicos); form '' em 93/93. A corrida irlandesa (Shelbourne Park, bagsCode N) tem postPick '2-1-5' sem valores. É 1 corrida: não dá para separar 'país IRE' de 'serviço não BAGS', pois todas as corridas com valor são GB/BAGS.",
+        "correcao": "Quando não houver valor, usar postPick como ordem; não codificar a regra 'IRE = sem valor'."
+      },
+      {
+        "afirmacao": "postPick = selTrapNum-dangerTrapNum-fcastAltTrapNum em 17/17, com sufixo ' (nap)' em 1 e ' (nb)' em 1; napNum é '' em 17/17; regex ^(\\d)-(\\d)-(\\d)(?: \\((nap|nb)\\))?$.",
+        "origem": "card",
+        "status": "confirmado",
+        "evidencia": "17/17 corridas casam com a regex e com os três campos; sufixos: nenhum 15, (nap) 1, (nb) 1; napNum '' nos dois blocos em 17/17."
+      },
+      {
+        "afirmacao": "by traz entidade HTML sem ponto e vírgula no form (303 de 303) e com ponto e vírgula no dog; formatos: N&fracXY 275, N 109, null 32, &fracXY 28, hd 13, shd 12, nk 6, dist 3.",
+        "origem": "form, dog",
+        "status": "confirmado",
+        "evidencia": "Form: 0 valores com ';', 303 com '&'; contagens idênticas (275/109/32/15+13/13/12/6/3). Dog: 516 valores com ';', 0 sem; by e rpDistDesc equivalentes em 763/763. A regex que aceita ';' opcional mais shd/hd/nk/dist casa 1173/1173 valores não vazios das duas fontes. &frac14 nunca aparece sozinho."
+      },
+      {
+        "afirmacao": "by muda de sentido: no vencedor é a vantagem sobre o 2º; nos demais é a distância acumulada até o vencedor; otherDogName é o 2º para o vencedor e o vencedor para os demais.",
+        "origem": "form, dog",
+        "status": "confirmado",
+        "evidencia": "Na união das duas fontes (1.187 runs únicos, 121 corridas vistas em 2+ cães): by do vencedor = by do 2º em 11/11; by cresce estritamente com a posição em 118/118 pares consecutivos de não vencedores; otherDogName do não vencedor = vencedor em 63/63 e do vencedor = 2º em 11/11. O ajuste tempo-atrás-do-vencedor contra by×k (itens seguintes) só fecha se by for acumulado."
+      },
+      {
+        "afirmacao": "Converter shd = 0,125, hd = 0,25, nk = 0,375 corpo (equivalem a 0,01/0,02/0,03 s atrás do vencedor).",
+        "origem": "form, dog",
+        "status": "confirmado",
+        "evidencia": "Em não vencedores de pistas GB, runs únicos das duas fontes: atraso de 1 centésimo sempre shd (14/14), 2 sempre hd (14/14), 3 sempre nk (7/7); o atraso de 4 centésimos já é 1/2 (9/9). No resultado completo (c004), o 5º está a 'shd' do 4º com 0,01 s (17,39 contra 17,38). Em pistas IRE não há não vencedor com shd/hd/nk.",
+        "correcao": "Em pistas IRE (0,07 s por corpo) marcar o valor em corpos como inferência; se a análise usar tempo, converter shd/hd/nk direto para 0,01/0,02/0,03 s."
+      },
+      {
+        "afirmacao": "No bloco de resultados, rpDistDesc é a distância para o cão imediatamente à frente (não acumulada) e vem vazio para o vencedor.",
+        "origem": "resultados",
+        "status": "confirmado",
+        "evidencia": "Em 9 das 22 corridas lite o valor do 3º é menor que o do 2º (impossível se fosse acumulado). Na corrida completa 2236881 os incrementos de calcRTimeS (0,04; 0,20; 0,13; 0,01; 0,28 s) batem com 1/2; 2 1/2; 1 1/2; shd; 3 1/2 a 0,08 s por corpo. Vazio no vencedor em 22/22 e no não corredor.",
+        "correcao": "O mesmo nome de campo no bloco dog (rpDistDesc) é acumulado até o vencedor: usar campos normalizados distintos (margemParaODaFrente e atrasAcumulado) e nunca um parser semântico único."
+      },
+      {
+        "afirmacao": "Para rpDistDesc do resultado, converter por inferência shd≈0,05, hd≈0,1, nk≈0,25 corpo (a amostra não permitiria fixar esses valores).",
+        "origem": "resultados",
+        "status": "refutado",
+        "evidencia": "A amostra permite fixar: nos históricos shd/hd/nk valem exatamente 0,01/0,02/0,03 s em 14/14, 14/14 e 7/7 não vencedores GB, isto é, 1/8, 1/4 e 3/8 de corpo a 0,08 s; com hd=0,1 e nk=0,25 os atrasos seriam 0,008 e 0,02 s. No próprio resultado completo, 'shd' corresponde a 0,01 s.",
+        "correcao": "Usar a mesma tabela em todas as fontes: shd 0,125; hd 0,25; nk 0,375."
+      },
+      {
+        "afirmacao": "calcRTimes = winnersTimeS + going/100, exato para vencedores e trials solo; com o sinal invertido não fecha ('-40' subtrai 0,40 s).",
+        "origem": "form, dog",
+        "status": "confirmado",
+        "evidencia": "Form: vencedores 79/79 (52 com going diferente de zero) e solos 28/28 (13 com going); sinal invertido ou sem going só 27/79. Dog: vencedores 94/94 (59 com going) e solos 31/31. Nenhuma linha das duas fontes tem tempo do cão menor que o do vencedor depois de tirar o going."
+      },
+      {
+        "afirmacao": "Segundos por corpo dependem do país da pista: 0,08 em pistas GB e 0,07 em pistas IRE; k deve seguir a pista da linha, não a do card.",
+        "origem": "form, dog",
+        "status": "confirmado",
+        "evidencia": "Form, não vencedores com by numérico: GB 313 + Valley 4 = 317, exato em 171, erro até 0,01 s em 315, até 0,02 em 316, pior 0,03; IRE 32 linhas, igual a by×0,07 truncado em 29, até 0,02 s em 32/32, e com 0,08 nenhuma dentro de 0,01 s. Inclinação pela origem por pista: Monmore 0,0806 (n=238), Central Park 0,0809 (28), Dunstall 0,0801 (29), Hove 0,0817 (9); Limerick 0,0699 (12), Shelbourne 0,0696 (7), Galway 0,0698 (6). Dog: 586/600 linhas GB dentro de 0,01 s com 0,08. Linhas em pista diferente da do card: 40; país diferente: 4 GB em card IRE e 1 IRE em card GB.",
+        "correcao": "As pistas 73 (Valley, 4/4 exatas com 0,08) e 7 (Oxford, 5/5 dentro de 0,01 s) não constam da programação nem dos resultados: GB por ajuste de k. Estimar k por pista a partir dos próprios dados serve de autoverificação da tabela pista-país."
+      },
+      {
+        "afirmacao": "by é o tempo arredondado a 1/4 de corpo; calcRTimes não é reconstruível a partir de by (em GB fecha exato em 54%); para análise usar segAtras = calcRTimes − going/100 − winnersTimeS.",
+        "origem": "form",
+        "status": "confirmado",
+        "evidencia": "Form GB: atraso em centésimo par fecha com by×0,08 em 171/172; ímpar (145): quarto de baixo em 129, de cima em 15, outro em 1. Na união das fontes (876 linhas): par 442 fecham e 13 não; ímpar 355 baixo, 63 cima, 3 outro. Como o mesmo atraso ímpar aparece com dois valores de by, nenhum dos dois é função do outro."
+      },
+      {
+        "afirmacao": "Nulos disfarçados: calcRTimes '0.00' (8 linhas no form, 11 no dog), weight '0.0', sectionalTime '0.00', topSpeed '0', brt ''/'0' devem virar null.",
+        "origem": "form, dog, card",
+        "status": "confirmado",
+        "evidencia": "Form: calc '0.00' em 8 (4 NR, 3 com by 'dist' em 6º, 1 linha de Shelbourne com by '89', peso '0.0' e comentário null); weight '0.0' em 5; sectionalTime '0.00' em 1 (sprint de Dunstall Park). Dog: calc '0.00' em 11 (5 NR com peso '' + 6 com posição 3rd/5th/6th e by 'dist'). 1 linha 'dist' do dog é vencedor de trial com tempo válido (29.85).",
+        "correcao": "O sinal de 'sem tempo' é calc = 0, não by = 'dist' nem a posição; classificar essas linhas à parte (colocação sem tempo)."
+      },
+      {
+        "afirmacao": "calcRTimeS do resultado não é comparável ao do histórico: no resultado o vencedor tem calcRTimeS = winnersTimeS mesmo com goTypeNum '-10'; derivar tempoAjustado = calcRTimeS + goTypeNum/100.",
+        "origem": "resultados",
+        "status": "parcial",
+        "evidencia": "Confere na única corrida completa (2236881, 6 cães): vencedor 17,01 = winnersTimeS com goTypeNum '-10'; demais dentro de 0,01 s do acumulado × 0,08 em 5/5. Não há corrida presente ao mesmo tempo em resultado e histórico (0 raceIds em comum), então a equivalência com o histórico não foi observada.",
+        "correcao": "Manter os dois campos separados (tempoReal do resultado e tempoCalculado do histórico) e marcar o derivado como inferência até capturar a mesma corrida nas duas fontes."
+      },
+      {
+        "afirmacao": "raceDatetime é epoch em segundos dentro de string; lido em UTC bate com a hora de parede em 17/17; em novembro não dá para saber se no horário de verão o epoch é instante real.",
+        "origem": "card",
+        "status": "confirmado",
+        "evidencia": "35/35 arquivos (17 corridas distintas) com epoch lido em UTC igual a card-tabs.raceDate; todos múltiplos de 60; é o único campo epoch nas 59 capturas e todas as datas são de 28/11 (GMT)."
+      },
+      {
+        "afirmacao": "As strings de data/hora são hora de parede do Reino Unido (no histórico a primeira corrida matinal de Monmore aparece às 11:01 no inverno e no verão); interpretar como Europe/London.",
+        "origem": "card, resultados",
+        "status": "confirmado",
+        "evidencia": "Teste mais amplo: corridas matinais distintas de Monmore desde 2024-09 vistas nos históricos — no horário de verão 184, das quais 143 exatamente nos 12 horários de 28/11 e 0 nos mesmos horários menos 1 h; no inverno 147, com 102 nesses horários. Se as strings fossem UTC, o verão cairia nos horários −1 h. Trials têm hora 00:00 em 149/149 linhas (hora desconhecida)."
+      },
+      {
+        "afirmacao": "O normalizador deve preferir o epoch do card quando existir.",
+        "origem": "resultados",
+        "status": "incerto",
+        "evidencia": "O epoch só existe para 28/11 (inverno), quando UTC = hora local: a amostra não distingue 'instante real' de 'hora de parede rotulada como UTC'. As strings, ao contrário, estão validadas como hora local. Contradiz o analista do card.",
+        "correcao": "Hora de parede (YYYY-MM-DD HH:MM em Europe/London) como fonte de verdade; guardar o epoch à parte e só promovê-lo depois de uma captura em horário de verão."
+      },
+      {
+        "afirmacao": "O 'hoje' do site é britânico: capturas de 00:05–00:16 UTC de 28/11 (21:05–21:16 de 27/11 em UTC−3) já trazem currentDate 'Nov 28' e a programação de 28/11.",
+        "origem": "resultados",
+        "status": "parcial",
+        "evidencia": "Horários de gravação conferem (arquivos de 2026-11-27 21:05:08 a 21:16:30 −0300; relógio da máquina em −03) e currentDate = 'Nov 28' nos 4 cabeçalhos de resultados. Isso prova que a data não é a local do usuário, mas em novembro não separa 'data do Reino Unido' de 'data UTC'.",
+        "correcao": "Calcular 'hoje' em Europe/London como hipótese e revalidar no horário de verão; currentDate não tem ano — usar header.dates[].db (ISO)."
+      },
+      {
+        "afirmacao": "Formatos de data: dateOfBirth sem zero à esquerda no card e com zero em form/dog; bestTimeGradeDate sem zero; resultDate com zero; header.raceTime da ficha com ponto ('11.01'); dogDateOfBirth do resultado com hora falsa igual ao mês.",
+        "origem": "card, form, stats, resultados",
+        "status": "confirmado",
+        "evidencia": "Card: 30/75 com dia de 1 dígito e 0 com zero; form: 93/93 com 7 caracteres; iguais após tirar o zero em 75/75. bestTimeGradeDate: 28 de 89 com 6 caracteres. resultDate = data de raceTime em 478/478. Ficha: 'HH.MM' em 11/11. Resultado: HH = mês em 6/6. A regex ^(\\d{1,2})([A-Z][a-z]{2})(\\d{2})$ casa 1.515/1.515 datas curtas das capturas; anos 21–25."
+      },
+      {
+        "afirmacao": "Usar card-tabs.raceId como chave da corrida (params.race_id como reserva); os cabeçalhos vêm idênticos nas abas card, form e stats (0 diferenças em 14 corridas).",
+        "origem": "card",
+        "status": "confirmado",
+        "evidencia": "card-tabs.raceId = params.race_id = card-header.raceId em 35/35; 14 corridas com 2+ abas e 0 diferenças em card-header/card-title/card-tabs; b006 (só bloco card) tem dogs idêntico ao de b002."
+      },
+      {
+        "afirmacao": "raceId (string de 7 dígitos) liga programação, card, resultado e histórico; no histórico do card é inteiro e na ficha do cão chama-se rInstId (string).",
+        "origem": "resultados, dog",
+        "status": "parcial",
+        "evidencia": "Programação e card: 17/17 corridas com mesma data, distância, pista e grade, e card-header.races igual às corridas da reunião em 17/17. Histórico do card e da ficha: rInstId = raceId como texto em 54/54 pares. Resultado contra o resto: 0 dos 221 ids de 27/11 aparecem nos outros arquivos e 0 ids de histórico (876 de corridas) coincidem com programação ou resultados; as faixas se intercalam sem colisão (histórico de 23/11 até 2236437; resultados 2236341–2237375; programação 2236542–2237551), o que é compatível com um único espaço de ids, mas não é uma junção observada."
+      },
+      {
+        "afirmacao": "(dogId, raceTime) e (dogId, raceTime, trackId) são chaves únicas da linha (478/478 e 763/763, casam 54/54); (dogId, raceId) não serve (colide em 14 linhas do card e 5 do dog).",
+        "origem": "form, dog, remarks",
+        "status": "confirmado",
+        "evidencia": "Unicidade e pareamento reproduzidos; as colisões de (dogId, raceId) são todas de id nulo ou vazio (16 linhas do form e 6 do dog, sempre trials). O form é o topo exato da lista do dog em 11/11 cães. Nenhum cão tem 2 linhas no mesmo dia nas duas fontes.",
+        "correcao": "Como trials vêm com hora 00:00, dois trials do mesmo cão no mesmo dia e pista colidiriam; ao detectar colisão, acrescentar distância e tempo do vencedor à chave em vez de sobrescrever."
+      },
+      {
+        "afirmacao": "Em trial o raceId/rInstId é id de sessão (compartilhado por trials diferentes) e pode vir nulo; em corridas é consistente; usar raceId como chave de corrida só quando trialFlag == 'NT'.",
+        "origem": "form, dog",
+        "status": "confirmado",
+        "evidencia": "Form: 9 de 40 ids de trial são compartilhados por trials diferentes; 89 ids de corrida em 2+ cães com 0 divergências. União das fontes: 14/14 ids de trial compartilhados trazem trials diferentes (distância ou tempo do vencedor); 121/121 ids de corrida compartilhados são consistentes em hora, pista, distância, tempo do vencedor e going, sem trap nem posição repetidos."
+      },
+      {
+        "afirmacao": "Para agrupar os participantes de um mesmo trial, usar (trackId, data, distância, tempo do vencedor).",
+        "origem": "dog",
+        "status": "parcial",
+        "evidencia": "Em 145 trials únicos a chave forma 142 grupos, 3 com 2 cães: 2 legítimos (T3 com 1º e 2º, mesmo id e otherDogName cruzado) e 1 falso — dois trials solo (T1) em Hove, 2026-10-26, 285 m, ambos com 16.66 (Epic Poppy no trap 2 e Epic Hawk no trap 3, otherDogName 'Solo').",
+        "correcao": "Nunca agrupar T1; incluir trialFlag na chave e exigir posições e traps distintos e otherDogName coerente."
+      },
+      {
+        "afirmacao": "courseId é o id da reunião, não da pista (inteiro no campo, string na chave de card-header.races).",
+        "origem": "card",
+        "status": "incerto",
+        "evidencia": "Fatos conferem: 1 chave por resposta em 35/35, igual a String(courseId); 6 valores (2628510, 2623604, 2623663, 2623803 em GB; 119798, 119810 em IRE); card-header.races das corridas matinais de Monmore lista só as 12 da manhã, enquanto a programação mostra 2 reuniões de Monmore. Mas cada pista aparece com uma única reunião e o número não existe em nenhuma outra rota: 'id de reunião' não pode ser distinguido de outro id por sessão.",
+        "correcao": "Chave canônica da reunião = track_id + firstRace (derivável de card-header.races[0] em 17/17); guardar courseId apenas como atributo."
+      },
+      {
+        "afirmacao": "Não há id de reunião na programação nem nos resultados; track_id + firstRace é único (25/25 e 23/23) e distingue as pistas com duas reuniões.",
+        "origem": "resultados",
+        "status": "confirmado",
+        "evidencia": "Programação: 25 reuniões, 267 corridas, 22 pistas; Doncaster, Monmore e Romford com 2 reuniões; chave única em 25/25; racesCount = len(races) em 25/25. Lista de resultados: 23 reuniões, chave única em 23/23 (Galway, Harlow e Cork com 2)."
+      },
+      {
+        "afirmacao": "Na lista de resultados há corrida duplicada e reunião fantasma: 223 linhas = 221 raceIds; 2236491 e 2236492 (Cork) aparecem em duas reuniões, com status 'O' numa (resultsCount 0) e 'P' na outra.",
+        "origem": "resultados",
+        "status": "confirmado",
+        "evidencia": "Reproduzido: 223 linhas, 221 ids; os dois ids de Cork aparecem em 19:57–20:13 (2 corridas, status O, resultsCount 0) e em 19:42–22:05 (10 corridas, status P). Galway dividida em 7 + 1, ambas começando em 'Race 1'. Estados R 118, P 103, O 2."
+      },
+      {
+        "afirmacao": "Resultado não vem completo numa resposta: a página da reunião traz só o top-3 (mais não corredores) e a página da corrida completa só a corrida pedida; linhas lite têm as mesmas chaves com 9 campos vazios; fundir por (raceId, dogId) sem trocar valor por vazio.",
+        "origem": "resultados",
+        "status": "confirmado",
+        "evidencia": "c003: 12 corridas, 36 linhas; c051: 10 corridas, 31 linhas (uma com não corredor); c004: 39 = 6 + 11×3. Entre c003 e c004 muda 1 campo de corrida em 396 (raceReplayFileName vira URL tokenizada) e, nas 3 linhas comuns da corrida pedida, exatamente 9 campos passam de vazio a preenchido; TOTAL_SP vai de 0 a 127,79 (= soma das probabilidades implícitas dos 6 SP). calcRTimeS é float em 6/6 completas e '' em 67/67 lite. A chave isVacant só existe na linha do não corredor."
+      },
+      {
+        "afirmacao": "Precedência dog > card, campo a campo, com exceções (trackName, grade de trial, distância batida divergente); a distância batida diverge em 2/54 pares e nos dois o valor do card bate com o tempo.",
+        "origem": "dog",
+        "status": "confirmado",
+        "evidencia": "Nos 54 pares: by igual na string crua em 12 e após conversão em 52; divergem 11 1/2 (card) contra 11 1/4 (dog) com atraso de 0,92 s = 11,5 corpos, e 6 1/4 contra 6 com 0,50 s = 6,25 corpos. Demais diferenças são de forma: grade de trial 'T'/'T3'/'T4' no card contra '' no dog (4), resultsAvailable 1 contra 0 (4), clipId/videoid (50), raceTitle null contra '' (48), goingType string contra número (15), distanceTitle '480m' contra '480' (54). A regra T1 vira 'T' e Tn vira 'Tn' reproduz 71/71 trials do card.",
+        "correcao": "Resolver a divergência com o analista do form, que recomenda uma fonte por linha: a fusão campo a campo é segura nesta amostra, desde que cada conflito seja registrado."
+      },
+      {
+        "afirmacao": "Objetos indexados por id numérico não preservam ordem em JavaScript; tracks vem no texto como 1,2,5,3,4 e 2/25 reuniões têm raceIds fora da ordem de horário; ordenar por racesIds[]/races[].",
+        "origem": "resultados",
+        "status": "confirmado",
+        "evidencia": "Ordem das chaves de tracks no texto bruto: 1, 2, 5, 3, 4; grupos 3 e 4 sem a chave races. Programação: Monmore noite (…2237484, 2236542, 2237485…) e Yarmouth (2237151–54, 2236977–80, 2237155–56) com ids não crescentes na ordem de horário. racesIds = ids de races[] na ordem em 23/23."
+      },
+      {
+        "afirmacao": "Regras de parse de remarks: taxas por regra em N = 1178 strings (estilo 971, posLocal 13, posMov 4, saída 548, ritmo 134, incidente na largada 25, liderança 194, problema 473, final 283, chl 5, nrLn 44, limpa 24, naoCorreu 9, ht 10; desculpa 756) e cobertura de 100%.",
+        "origem": "remarks",
+        "status": "confirmado",
+        "evidencia": "Extração independente: 1.241 linhas, 1.187 únicas, 9 vazias, 1.178 strings, 571 distintas, 2.698 tokens por vírgula (206 distintos). Harness próprio em node com as regex transcritas do relato reproduz todas as taxas, inclusive os derivados (estilo fixo 824 e transição 147; lenta 447 e rápida 92; ALd 36, SnLd 5, Ld 153, 2 strings com dois trechos; problema com 2+ eventos 34, com local 471, sem local 2; 1 local 351 e 2+ locais 120); alguma regra dispara em 1178/1178. O tokenizador do analista, rodado sobre a minha extração, dá 2.697 tokens e 0 átomos desconhecidos; as 6 strings dos resultados são lidas corretamente.",
+        "correcao": "Limites: as regex não avisam token desconhecido ('Disq', 'DNF', 'OutPcd' não disparam nada) e 'problema' não é ancorada (um hipotético 'BCrd1' seria lido como Crd, perdendo o prefixo); 'estilo' e 'saída' pegam só a primeira ocorrência (1 string real com dois estilos: 'EP,W,VW'). Rodar sempre o tokenizador estrutural e registrar a lista 'desconhecido'."
+      },
+      {
+        "afirmacao": "Leitura do hífen em Ld: só 'de' = assumiu a ponta ali; só 'até' = liderou da largada até ali; liderança aberta venceu em 136 de 136; fechada tem 1 vitória em 58 e 31 segundos lugares; fechada em NrLn: 18 de 21 em 2º.",
+        "origem": "remarks",
+        "status": "confirmado",
+        "evidencia": "Reproduzido: aberta 136, todas com posição 1st; fechada 58 com 1 vitória ('QAw,Mid,Ld-3/4,Cm,Agn(HT)') e 31 segundos; fechada em NrLn 21, com 18 em 2º. Locais em ordem cronológica em 101/101 listas e 31/31 faixas; curvas 5 e 6 só em 575–630 m. 23 de 141 vencedores de corrida não têm token de liderança."
+      },
+      {
+        "afirmacao": "Fell, KO e Bd vêm com by = 'dist' e calcRTime = 0.00 (7 de 7); retiradas ocupam a string inteira com posição NR e calc 0.00 (9 de 9); (HT) coincide com sectional vazio (10 de 10).",
+        "origem": "remarks",
+        "status": "confirmado",
+        "evidencia": "7/7, 9/9 e 10/10 reproduzidos; nas demais 808 corridas de 400 m ou mais sem (HT) e sem NR o sectional existe sempre. A recíproca não vale: 2 das 9 linhas com posição e calc 0.00 não têm Fell/KO/Bd ('Mid,Crd2,Blk3' e 'Rls,Crd1/4').",
+        "correcao": "Decidir 'sem tempo' pelo calc = 0, nunca pelo comentário."
+      },
+      {
+        "afirmacao": "Dois dialetos de abreviação (formas: W, RnOn, Rls-Mid, Ld-1; resultados: Wide, RanOn, RlsToMid, LdTo1, 'SltCrd 1/2'); nos resultados withdrawreason traz o comentário abreviado e comment o extenso, só na corrida pedida.",
+        "origem": "remarks, resultados",
+        "status": "confirmado",
+        "evidencia": "withdrawreason e comment preenchidos em 6 de 106 linhas de resultado, todas da corrida 2236881, e vazios até no não corredor; nas 1.178 strings das formas não há 'Wide', 'RanOn' nem espaço (exceto 'In Season' e 'Non Arrival'). closeUpCmnt = remarks em 763/763 e texto idêntico entre as fontes em 54/54; '&' literal em 144 ocorrências e nenhum ';'."
+      },
+      {
+        "afirmacao": "Tempo escondido: com problema +0,125 s (n=300) contra −0,064 s sem problema (n=380); 1 local +0,104, 2+ locais +0,179; Blk +0,390; gradiente −0,140 / 0,000 / +0,102 / +0,153.",
+        "origem": "remarks",
+        "status": "confirmado",
+        "evidencia": "Recalculado do zero: 19 combinações cão/pista/distância com 6+ corridas, 680 corridas de 13 cães, 657 em Monmore; +0,125 (300) contra −0,064 (380); 1 local +0,104 (216), 2+ locais +0,179 (84); Blk +0,390 (12), Crd +0,123 (269), Fcd-Ck +0,112 (28); gradiente −0,140 (172), 0,000 (208), +0,101 (165), +0,154 (135); desvio-padrão típico 0,240 s. Coerência estilo/caixa 711/824 = 86,3%."
+      },
+      {
+        "afirmacao": "As quatro medidas do cão (pista, trap, grade, trap+grade) contam só corridas NT, na pista de hoje e sem NR; batem 44 de 44.",
+        "origem": "stats, dog",
+        "status": "confirmado",
+        "evidencia": "Recalculado com os históricos completos de 11 cães: 11/11 em cada medida. Alternativas falham: com trials 0/11 em pista; sem excluir NR 9/11; todas as pistas 9/11; exigindo tempo válido 8/11 (quedas contam como corrida). dogInfo.trapNum = trap do card em 11/11 e header idêntico entre os cães da mesma corrida (2 headers em 11 fichas)."
+      },
+      {
+        "afirmacao": "trapTrackRecords muda de significado: no card é trap + grade; na ficha é cópia de trapRecord com dogId; trapRecord também muda de forma entre os blocos.",
+        "origem": "stats",
+        "status": "confirmado",
+        "evidencia": "Card: trap+grade bate em 11/11 (trap+distância 1/11, trap+365 dias 1/11). Ficha: trapTrackRecords = trapRecord em wins/total/normalized nas 11 fichas. Item com dogId: stats.trapRecord no card e header.trapTrackRecords na ficha; item com percentual: o inverso."
+      },
+      {
+        "afirmacao": "performance (card) é o piso do percentual; perfomance (ficha) tem 2 casas; normalized = round(100 × total / maior total do grupo); contagens são strings e hasRun = total.",
+        "origem": "stats",
+        "status": "confirmado",
+        "evidencia": "Piso em 90/90; 2 casas em 249/249; normalized confere em 422/422 itens com arredondamento meio para cima (Math.round); com arredondamento bancário (round do Python) só 395/422. hasRun = total em 90/90 e 249/249; vacant 0 (card) e '' (ficha).",
+        "correcao": "Recalcular o percentual a partir de wins/total; se precisar reproduzir normalized, usar meio para cima."
+      },
+      {
+        "afirmacao": "recentTrapStats.total é o número de corridas da janela (igual nos 6 traps e igual à soma das vitórias: 72 em Monmore, 42 em Shelbourne Park); a janela não é informada e começa depois de 09/11.",
+        "origem": "stats",
+        "status": "confirmado",
+        "evidencia": "Soma das vitórias = total em 4/4 (72, 72, 72, 42); lista idêntica nas 3 corridas de Monmore (grades A10 e A5); sempre 6 itens mesmo com trap ausente. Corridas oficiais distintas de Monmore vistas nos históricos desde 09/11: 75 (69 desde 10/11), logo a janela de 72 começa depois de 09/11 se contar todas as corridas. A duração de cerca de 7 dias é inferência."
+      },
+      {
+        "afirmacao": "SP com grafias equivalentes: '10/3' (GB) e '100/30' (IRE).",
+        "origem": "resultados",
+        "status": "refutado",
+        "evidencia": "A equivalência existe, mas a atribuição por país é o contrário nos históricos: '100/30' aparece em pistas GB (Monmore 8 e Valley 1 no form; Monmore 11 no dog) e '10/3' numa pista irlandesa (Cork, 1 linha). Outras frações não reduzidas: 6/4 (16) e 4/6 (2). Sufixos: F 120, J 24, C 2; 'Evs' e 'EvsF' sem fração (no dog, numerador e denominador vazios em 2 linhas).",
+        "correcao": "Comparar sempre pelo valor numérico e não inferir país pela grafia; a regex N/D + letras ou Evs + letras casa 1.354/1.354 valores de oddsDesc, forecast e fract."
+      },
+      {
+        "afirmacao": "GB × IRE: pistas IRE só têm 274, 320, 480 e 503 m.",
+        "origem": "form",
+        "status": "parcial",
+        "evidencia": "Vale só para as 54 linhas de forma irlandesas. A programação de 28/11 tem 11 distâncias em 105 corridas irlandesas: 297, 302, 320, 366, 480 (78), 503, 526, 549, 668, 686 e 777 m; os resultados de 27/11 acrescentam 549 e 686 em Shelbourne Park.",
+        "correcao": "Não validar distância por lista fechada; todos os campos de distância são em metros e as jardas só aparecem nos títulos (36/36 títulos irlandeses com número batem com round(jardas × 0,9144))."
+      },
+      {
+        "afirmacao": "otherDogId é null com nome preenchido em 47 linhas; em GB só Valley, Romford, Sunderland e Doncaster.",
+        "origem": "form",
+        "status": "parcial",
+        "evidencia": "As 47 linhas conferem, mas incluem trials de Monmore (4), Hove (1), Romford (2) e de pistas irlandesas; a restrição às 4 pistas vale só para corridas do bloco form. No bloco dog há 9 linhas com otherDogId '' e nome, todas em Monmore (6 corridas e 3 trials, de 2023 a 2026). Tipos: inteiro ou null no form, inteiro ou '' no dog.",
+        "correcao": "Tratar otherDogId como opcional em qualquer pista; quando faltar, ligar pelo nome normalizado (os 68 casos com id conhecido têm nome idêntico ao dogName)."
+      },
+      {
+        "afirmacao": "topSpeed tem exatamente um '100' por corrida (15/15 arquivos), logo é relativo à corrida; '0' = sem dado.",
+        "origem": "card",
+        "status": "parcial",
+        "evidencia": "Vale nas 14 corridas da aba card. Na aba form são 16 de 17 corridas: Limerick tem os 6 cães com '0' e nenhum '100'. '0' em 3/75 (card) e 9/93 (form: Limerick 6, Monmore 2, Shelbourne 1).",
+        "correcao": "Aceitar corrida sem nenhum 100 (toda nula)."
+      },
+      {
+        "afirmacao": "brt é o melhor tempo calculado na mesma pista e distância numa janela de cerca de 3 meses, trials incluídos; '0' (card) ou '' (form) quando não há tempo; zeros finais cortados no card.",
+        "origem": "card, form",
+        "status": "confirmado",
+        "evidencia": "Com os históricos completos de 11 cães, o mínimo de calcRTimeS bate em 11/11 para janelas de 79 a 95 dias incluindo trials; sem trials nenhuma janela dá 11/11 (melhor 10); idade máxima de bestTimeGradeDate 91 dias (n=89). Formatos: card '99.99' 65, '99.9' 8, '0' 2; form '99.99' 89, '' 4; numericamente iguais em 75/75."
+      },
+      {
+        "afirmacao": "shortForm: mais antiga à esquerda, T = trial, não corredor omitido, empate vira código de 2 dígitos (regra confirmada em 75/75).",
+        "origem": "card",
+        "status": "confirmado",
+        "evidencia": "75/75 reproduzidos usando o rOutcomeId cru; trocando pelo dígito de outcomeDesc cai para 74/75 (o caso '413434' com '=3rd' = código 13). Tamanhos: 5 em 68, 4 em 6, 6 em 1; 'T' em 29 cães."
+      },
+      {
+        "afirmacao": "rOutcomeId não é posição nem é comparável entre fontes (form: '18' = NR, '13'/'12' = empates, '' = solo; dog: 'NR', '3='); derivar a posição de outcomeDesc/rOutcomeDesc.",
+        "origem": "form, dog",
+        "status": "confirmado",
+        "evidencia": "Form: ('18','NR') 4, ('13','=3rd') 1, ('12','=2nd') 1, ('',null) 28. Dog: ('NR','NR') 5, ('3=','=3rd') 1, ('','') 31. A regex ^(=)?(\\d)(st|nd|rd|th)$ casa 1.173/1.173 posições não vazias e não NR das duas fontes.",
+        "correcao": "A regra do analista de stats (vitória = rOutcomeId '1', NR = rOutcomeId 'NR') só funciona no bloco dog; reescrevê-la sobre a descrição da posição."
+      },
+      {
+        "afirmacao": "goingType tem tipo misto no dog (número JSON quando negativo, string '+N' quando positivo, 'N' quando zero); no card é sempre string.",
+        "origem": "dog",
+        "status": "confirmado",
+        "evidencia": "Dog: int negativo 206, string '+N' 290, 'N' 267; form: 'N' 186, '+N' 158, '-N' 134, sempre string; iguais como texto em 54/54 pares. No resultado, goTypeNum usa '0' (10 corridas de Shelbourne), '-10' (7) e '-20' (5): a regra do histórico (N ou sinal obrigatório) rejeitaria o '0'.",
+        "correcao": "Um único parser: 'N' e '0' viram 0; aceitar número, '+10', '10' e '-20'; definir uma unidade única (centésimos)."
+      },
+      {
+        "afirmacao": "countryCde é 'GB' em 763/763, inclusive na linha de Thurles; montar a tabela trackId → país a partir do bloco de reuniões; pista desconhecida cai em GB com aviso.",
+        "origem": "dog, form",
+        "status": "parcial",
+        "evidencia": "countryCde 'GB' em 763/763; a linha de Thurles (pista 56, IRE na programação) tem k = 0,0696. A tabela das capturas cobre 29 pistas (14 IRE), mas os históricos trazem 2 pistas fora dela: 73 Valley (5 linhas no form) e 7 Oxford (9 no dog). O normalizador de referência do form embute os 14 ids IRE e devolve GB sem aviso para qualquer outro id.",
+        "correcao": "Tabela alimentada por todas as capturas, com estado 'desconhecido' explícito e conferência pelo k estimado da própria pista."
+      },
+      {
+        "afirmacao": "Aceitar sem erro corpo vazio com status 200, corpo parcial e blocos pedidos que não voltam (card-pager, results-meeting-pager).",
+        "origem": "card, form, resultados",
+        "status": "confirmado",
+        "evidencia": "Status 200 em 59/59; corpo vazio em 3 (b001, b005, c052); card-pager 0/36 e results-meeting-pager 0/1 devolvidos; b006 só com o bloco card; params.track_id ausente em 4 arquivos de card; a programação foi capturada 5 vezes com conteúdo idêntico.",
+        "correcao": "Os 3 corpos vazios são exatamente as 3 requisições que pediram o bloco 'tips' (3/3, contra 0/56 nas demais): tratar como regra, não como falha esporádica."
+      },
+      {
+        "afirmacao": "Sectional e posições por curva: sectionalTime nunca existe em sprints (151 de 151) e falta com (HT); bndPos tem 3 formatos (DDDD, D-D-, vazio) e o último dígito não é a posição final; linhas por cão variam de 3 a 8.",
+        "origem": "form, dog",
+        "status": "confirmado",
+        "evidencia": "Form: 172 sem parcial, 151/151 nos sprints; bndPos DDDD 307 (todas de 400 m ou mais), D-D- 126 (todas abaixo de 400 m), vazio 45; último dígito = posição final em 160/307. Dog: sectional vazio em 160 (264 m 147/147); bndPos DDDD 598, D-D- 129, vazio 36. Linhas por cão no form: 5 em 83, 8 em 6 (todos de Central Park, sem causa visível nos cabeçalhos), 4 em 3, 3 em 1.",
+        "correcao": "bndPos pode conter '0' (dog: '6006', 1 linha): manter as 4 posições com null em vez de filtrar dígitos."
+      },
+      {
+        "afirmacao": "Distâncias irlandesas são jardas convertidas (m = round(jardas × 0,9144)); isIrish não é país; estado R ⇔ actBagsCde 'B' ou grade OR*, P ⇔ graduada não BAGS.",
+        "origem": "resultados",
+        "status": "confirmado",
+        "evidencia": "36/36 títulos irlandeses da programação com número de 3 dígitos batem com a conversão; 480 m em 78/105 corridas IRE. isIrish em 9 das 11 reuniões irlandesas (Thurles e Youghal são isSIS); flags um-de-cada em 25/25; bagsCode B 119, S 49, N 99. Estados: R = B não OR 94 + B OR 12 + IRE OR 12; P = IRE não OR 71 + GB SIS 32; a regra vale em 221/221. O significado de P e R é inferência."
+      }
+    ],
+    "lacunas": [
+      "Requisições que pedem o bloco 'tips' voltam sempre com corpo vazio e status 200 (3/3: página de corridas da reunião com blocks=header,tips,list e aba tips do card); nenhuma das outras 56 vem vazia. A lista de corridas por reunião só existe na programação do dia e em card-header.races, e os blocos *-pager nunca voltam (0/37).",
+      "Participação de um cão numa corrida não tem modelo único: a linha de resultado usa (raceId, dogId) e a linha de histórico usa dogId|raceTime|trackId, com semânticas diferentes para campos de mesmo nome (rpDistDesc incremental no resultado e acumulado no dog; calcRTimeS sem going no resultado e com going no histórico; position 'N' contra 'NR'; goTypeNum '0' contra goingType 'N'; comentário em dois dialetos). Não há nenhuma corrida presente nas duas fontes (0 ids em comum) para validar o mapeamento; a ponte possível é dogId + raceDate da corrida + trackId, que tem o mesmo formato de raceTime.",
+      "Linhas de histórico não trazem o número de corredores: com 9/14 cards de 5 cães, '5th' pode ser o último. Métricas de percentil de posição ou 'chegou em último' não são deriváveis; nas linhas lite de resultado (top-3) o tamanho do campo também é desconhecido e o favorito falta em 5/22 corridas.",
+      "Empates: só há '=2nd' (1) e '=3rd' (2), com by numérico normal e códigos '12'/'13' (form) e '3=' (dog). Empate em 1º nunca ocorre: não se sabe o código, se o by vira 'dh', se conta como vitória nas estatísticas do site, nem a estrutura de deadHeats (sempre []) e de forecast/tricast com dois vencedores. O normalizador de referência do form trata '=1st' como não vencedor.",
+      "Colocação sem tempo: 9 runs únicos com posição (3rd, 5th ou 6th), by 'dist' e calc 0.00 (quedas), mais 1 linha de Shelbourne com by '89', peso '0.0' e comentário nulo. Não existe código de DNF nem de desclassificação em nenhuma fonte (0 ocorrências de Disq/DNF em 1.187 runs e 73 linhas de resultado); como queda, desclassificação ou corrida anulada aparecem em resultados é desconhecido (position só tem '1'–'6' e 'N').",
+      "Handicap e hurdles: grade HP existe em 4 corridas da programação e 7 da lista de resultados, mas nenhuma foi capturada em card, resultado detalhado ou histórico (0 linhas HP em 1.187 runs); handicapMetre, otherDHandicapMetre e resultHandicap são sempre ''. Hurdles: raceType 'F' em 267/267 e 223/223 e 'Flat' em 17/17. Formato e efeito sobre trap, by e tempo são desconhecidos.",
+      "Grade deve ser enum aberto: nas capturas aparecem A1–A12, B1–B5, D1–D5, S1–S7, OR, OR1–OR3, ON2, ON3, HP, IV, KS, T, T2–T4 e ''. S significa stayers em GB (575–712 m) e sprint na Irlanda (297–366 m); gradeTitle vale 'Open Race' para OR, OR1 e OR3; nenhum analista lista o conjunto completo.",
+      "Trials: hora 00:00 em 149/149 linhas (a chave por data/hora não separa dois trials no mesmo dia e pista); id nulo em 16 linhas do form e 6 do dog; ids de sessão compartilhados; e dois trials solo com o mesmo tempo colidem na heurística de agrupamento (1 caso real). O título 'Reserves' (55 linhas de trial) não é título de corrida nem indica cão reserva.",
+      "Reserva e não corredor no dia da corrida: as 17 corridas de card são de véspera (raceStatus 0, allCardsFinal '1'); reserved, card-title.reserved, reservedTraps, isReserved, reserveYn, reservename e reserveDogId nunca vêm preenchidos; não há card de corrida já disputada. Qualquer regra para reserva ou retirada tardia é suposição.",
+      "Dados previstos ausentes por corrida: Shelbourne Park (IRE) sem chanceOfWin mas com forecast; Limerick (IRE) sem forecast, sem comentário e com topSpeed '0' nos 6 cães; trainerLocation '' em 9 de 12 cães de cards IRE. Só corridas GB/BAGS têm chanceOfWin, então não se sabe se a ausência depende do país ou do serviço; o painel precisa de ordenação alternativa (postPick, brt).",
+      "Caixa de nomes entre blocos: treinador \"J O'neill\" no card/form contra \"B O'Sullivan\" e 'J McGee' no resultado; pai e mãe em MAIÚSCULAS e cor em minúsculas ('bk') no resultado contra Title Case e 'BK' no card. Junções por nome (necessárias quando otherDogId falta) precisam de comparação sem diferenciar caixa e com apóstrofos preservados.",
+      "Tabela pista-país incompleta e sem fonte confiável na linha: pistas 7 (Oxford) e 73 (Valley) aparecem nos históricos e não na programação nem nos resultados; countryCde é sempre 'GB'. Os pesos irlandeses são libras inteiras convertidas (53/53) e a escala do sectional muda por pista (Limerick 480 m entre 1,33 e 1,54 s; Monmore 480 m entre 4,40 e 4,87 s), o que impede comparar esses campos entre pistas.",
+      "Estruturas vazias e ordem: coleções vazias chegam como [] (deadHeats, vacantTraps, reservedTraps) ou como chave ausente (races nos grupos 3 e 4 da lista de resultados; tricast de 1 das 12 corridas de c003; forecast e tricast de 1 das 10 de c051); o tipo quando preenchidas é desconhecido. A ordem das chaves numéricas (tracks 1,2,5,3,4) se perde no JSON.parse do navegador.",
+      "Invólucro sem carimbo de captura: não há como decidir qual captura da mesma rota é a mais nova (hoje só pelo nome ou pela data de modificação do arquivo); currentDate vem sem ano; raceReplayFileName da corrida pedida é URL com token temporário de vídeo e não deve ser persistida.",
+      "Títulos e textos como dado não confiável: títulos com URL ou '@' ('Join The Time Club www.timenutrition.ie', 'Monicafe @ Kilkenny Track Open 525'), apóstrofos em 25 títulos da programação, espaços duplos em 10, títulos repetidos em 5/25 reuniões; '&' literal em closeUpCmnt e em colorDesc ('White & Fawn'). Só o campo by contém entidade HTML."
+    ],
+    "contradicoes": [
+      "Tabela de shd/hd/nk: o analista de resultados propõe 0,05/0,1/0,25 corpo (inferência); form e dog usam 0,125/0,25/0,375 calibrados pelo tempo. Os dados sustentam form/dog (0,01/0,02/0,03 s em 14/14, 14/14 e 7/7; 'shd' = 0,01 s também no resultado completo).",
+      "rpDistDesc e calcRTimeS têm o mesmo nome e sentidos diferentes conforme o bloco: no resultado rpDistDesc é a distância para o cão da frente e calcRTimeS não tem going; no dog rpDistDesc é acumulado até o vencedor (margem de vitória no vencedor) e calcRTimeS já inclui going. Cada analista descreve o seu bloco e nenhum sinaliza o conflito.",
+      "Fuso: o analista de resultados manda preferir o epoch do card quando existir; o do card manda tratar a hora de parede como verdade e guardar o epoch à parte. Só a segunda posição é sustentada (strings validadas como hora local; epoch não testável fora do inverno).",
+      "Chave da reunião: card usa String(courseId); resultados usam track_id + data + hora de firstRace e afirmam que não existe id de reunião. courseId só existe em card-header.",
+      "Chave e tipo dos ids: form usa dogId + raceTime; dog e remarks usam dogId|raceTime|trackId; resultados usam (raceId, dogId). Resultados pedem String(raceId) e String(dogId); o normalizador do dog converte dogId e raceId para número; o do form mantém dogId string e raceId número ou null. Em um Map, '2237169' e 2237169 não casam.",
+      "Fusão form × dog: o analista do form recomenda escolher uma fonte por linha; o do dog recomenda fusão campo a campo com dog > card e exceções (trackName, grade de trial, distância batida divergente).",
+      "Normalizadores de referência incompatíveis entre si: going em segundos (form, divide por 100) contra centésimos (dog); bndPos '6006' vira [6,6] no form (descarta zeros, e o documento diz 'dígitos de 1 a 6') e [6,null,null,6] no dog; o form trata '=1st' como não vencedor.",
+      "Vitória e não corredor: stats define vitória = rOutcomeId '1' e NR = rOutcomeId 'NR' (válido só no bloco dog; no form NR é '18'); form e dog mandam nunca usar rOutcomeId; o card valida shortForm justamente com o rOutcomeId cru (75/75, contra 74/75 com a descrição).",
+      "Grafia de SP por país: resultados dizem '10/3' (GB) e '100/30' (IRE); nos históricos '100/30' aparece em Monmore e Valley (GB, 20 linhas) e '10/3' em Cork (IRE).",
+      "Distâncias irlandesas: o form afirma que pistas IRE só têm 274, 320, 480 e 503 m; a programação descrita por resultados e card tem 11 distâncias irlandesas (297 a 777 m).",
+      "otherDogId ausente: o form restringe a 4 pistas GB (Valley, Romford, Sunderland, Doncaster); o dog registra 9 linhas, todas em Monmore.",
+      "topSpeed: o card afirma exatamente um '100' por corrida; o form mostra Limerick com os 6 cães em '0' (16 de 17 corridas).",
+      "Trials: o form manda usar raceId só quando NT (sem agrupar trials); o dog propõe agrupar por (trackId, data, distância, tempo do vencedor), heurística que funde dois trials solo distintos na amostra.",
+      "País da pista: o form recomenda cair em GB 'com aviso', mas o seu normalizador devolve GB em silêncio para ids fora de uma lista fixa de 14; o dog recomenda tabela vinda do bloco de reuniões, que não contém as pistas 7 e 73 presentes nos históricos."
+    ]
+  },
+  "calibracao": {
+    "veredictos": [
+      {
+        "afirmacao": "Conjunto montado: 1.241 linhas brutas -> 1.187 runs únicos (54 presentes em /dog e /card), 93 cães (11 com histórico vitalício), 1.042 corridas + 145 trials, 876 corridas distintas, 84,8% em Monmore",
+        "origem": "Analista — resumo e achado 'Montagem do conjunto'",
+        "status": "confirmado",
+        "evidencia": "Reconstrução própria (parser e deduplicação escritos do zero, sem ler código nem CSVs do analista): 763 linhas de /dog + 478 de /card = 1.241 -> 1.187. As 54 duplicatas são todas pares /card+/dog, idênticas em 21 campos comparados salvo 'by' em 2 (1/4 de corpo). 93 cães: 11 com /dog (4 a 179 linhas; 4 cães somam 569) e 82 com 3-8 linhas. 1.042 não-trial (1.033 com posição, 9 NR) + 145 trials (58 T1, 22 T2, 61 T3, 4 T4). 19 linhas sem calc (9 NR, 9 'dist', 1 corrompida com by='89'). 19 pistas; Monmore 1.007 = 84,8% (480 m 714; 264 m 238; 630 m 53). 876 corridas distintas, 121 com >=2 cães da amostra. /results: 22 corridas (12 Central Park, 10 Shelbourne), 1 com os 6 cães. Checagem extra: para os 11 cães, vitórias/corridas em Monmore reconstruídas batem 11/11 com a aba stats do site (ex.: 10/139, 18/162, 22/126), inclusive por grade e por trap. Scripts e saídas em /private/tmp/claude-501/-Users-diego14b-Library-Application-Support-Claude-scratch-workspaces-84f53b54-ea4c-4263-a58b-9103dc53c4ba-b113444c-4b54-49ab-8ba8-5bbba2716d86-scratch-2026-11-27-761c43/753d0e77-7bc8-47de-9ac4-0124af66604e/scratchpad/analise/verif_calibracao (build_ds.py, q1_identity.py, q2_noise.py, q3_wf.py, q4_traffic.py, q5_q6.py, extra*.py, runs_v.json)."
+      },
+      {
+        "afirmacao": "(1) calc = tempo do vencedor + k x corpos + going/100, com k=0,08 s/corpo em GB e 0,07 nas pistas irlandesas; erro residual RMSE 0,0066 s",
+        "origem": "Analista — Q1 e parâmetro 'Conversão de margens e identidade do calc'",
+        "status": "confirmado",
+        "evidencia": "Meu número: vencedores (n=167) e trials solo (n=58) com resíduo 0,000 em 225/225; os 106 vencedores com going != 0 só fecham com o sinal +going/100. Não vencedores com 'by' numérico: GB k=0,08008 (ep 0,00007; n=876; pela origem 0,08047); pistas irlandesas k=0,07005 (ep 0,00016; n=32, 7 pistas). Misturando países k=0,0782 e RMSE 0,0196. shd/hd/nk = 0,01/0,02/0,03 s exatos (n=14/14/7). Modelo completo: RMSE 0,0066; MAE 0,0040; média +0,0023; 61,5% exatos; 98,5% dentro de +-0,01; máximo 0,03 (n=1.168). 3 empates com resíduo +0,01. /results: na única corrida completa o calc do vencedor (17,01) é igual ao winnersTimeS com going -10 e a margem é para o cão da frente (2 1/2 corpos = 0,20 s entre 2º e 3º).",
+        "correcao": "Parâmetro defensável. Ressalvas: shd/hd/nk só foram observados em GB (0 casos irlandeses); o país precisa vir de um mapa pista->país, porque o countryCde de /dog diz 'GB' nas 763 linhas, inclusive em Thurles; 'sem tempo' deve ser calc=0,00 e não by='dist' (há 1 vencedor de trial com by='dist' e calc válido 29,85); metade dos 2º colocados (84 de 167) tem +0,01 s, sinal de que 'by' é o tempo truncado em quartos de corpo — usar o calc do site, não reconstruí-lo a partir de 'by'."
+      },
+      {
+        "afirmacao": "(2) Ruído corrida a corrida do calc do mesmo cão na mesma pista+distância: ~0,19 s (sprint), ~0,28 s (padrão), ~0,30 s (longa)",
+        "origem": "Analista — Q2",
+        "status": "confirmado",
+        "evidencia": "Sem trials. Sprint: dp das diferenças consecutivas 0,239 (n=171; /raiz2 = 0,169); desvio vs mediana própria 0,187 (n=185; 22 cães); dp intra-cão agrupado 0,193. Padrão: 0,316 (n=661; /raiz2 = 0,223); 0,275 (n=708; 56 cães); 0,283. Longa: 0,355 (n=51; /raiz2 = 0,251); 0,296 (n=52; 3 cães, 46 linhas de um só); 0,296. Totais 883 pares e 945 desvios, iguais aos do relato. Com trials: 0,275/0,210 (sprint) e 0,321/0,277 (padrão).",
+        "correcao": "O dp intra-cão vitalício (0,28) inclui deriva de forma/idade: em pares do mesmo cão separados por <=14 dias o dp/raiz2 é 0,226 (n=923 pares) e por >365 dias 0,335 (n=7.323). O ruído de curto prazo é ~0,17/0,22/0,25 (diferenças consecutivas/raiz2); para o modelo vale o erro walk-forward, não o dp vitalício."
+      },
+      {
+        "afirmacao": "(3) Melhor previsor walk-forward = média ponderada por recência (0,8^i) das até 5 últimas (RMSE 0,252), empatada com a média simples das 5 (0,255); 'última' 0,302; 'melhor das N' 0,317-0,378 com viés +0,18 a +0,27 s",
+        "origem": "Analista — Q3 e parâmetro 'Estimador de mu'",
+        "status": "confirmado",
+        "evidencia": "Mesmo desenho (>=3 corridas não-trial na pista+distância em 120 dias, janela até 5): 674 alvos, 61 cães (584 alvos dos cães com /dog). MAE/RMSE/viés: ponderada 0,197/0,252/+0,008; média5 0,199/0,255/+0,008; média3 0,260; mediana5 0,263 (+0,021); última 0,302 (+0,010); melhor3 0,317 (+0,176); melhor5 0,350 (+0,230); janela 8: melhor8 0,378 (+0,267). Média5 - ponderada = +0,002 (IC95 por bootstrap de cães -0,0004 a +0,0039): empate. O ranking se mantém nos 4 cães dominantes (0,231 < 0,234 < 0,237 < 0,240 < 0,278 < 0,297 < 0,334) e nos demais 57 cães (0,292 < 0,293 < 0,302 < 0,306 < 0,345 < 0,355 < 0,379), em Monmore e na distância padrão; no sprint e nos cães do card o topo é o mesmo (média5/ponderada à frente), mas 'última' e 'melhor das N' se revezam no fim. O viés de 'melhor das N' fica entre +0,15 e +0,28 em todos os recortes; média, ponderada e última não têm viés detectável (|viés| <= 0,05, sempre dentro do erro amostral). Janela: nos mesmos 361 alvos (7 cães) RMSE 0,283/0,254/0,247/0,240/0,240/0,239/0,243/0,251 para 1/2/3/4/5/6/8/12 corridas — igual ao relato.",
+        "correcao": "Com peso igual por cão a ordem do topo inverte (média5 0,309; ponderada 0,312); decaimentos 0,7/0,8/0,9 dão 0,253/0,252/0,253 e tirar o limite de 120 dias não muda nada (0,251-0,254; n=699). Média simples das até 5 basta."
+      },
+      {
+        "afirmacao": "(3) RMSE walk-forward por classe 0,20 / 0,26 / 0,29 s, usado como sigma base (sprint 0,20; padrão 0,26; longa 0,30; regra 0,060 x T^0,43)",
+        "origem": "Analista — Q3 e parâmetro 'Sigma base por classe de distância'",
+        "status": "parcial",
+        "evidencia": "Replico os valores: sprint 0,201 (n=109; 20 cães), padrão 0,261 (n=525; 46 cães), longa 0,292 (n=40; 1 cão). Mas 4 cães veteranos somam 453 dos 674 alvos (67%): neles o RMSE é 0,184 (sprint) e 0,234 (padrão); nos outros 57 cães é 0,222 (n=46; 18 cães; IC95 por cão 0,171-0,268) e 0,309 (n=175; 42 cães; IC95 0,266-0,347). Com peso igual por cão: 0,223 e 0,332. Por período: antes de 2025 0,226 (3 cães); 2025 0,239; jan-jun/2026 0,246; jul-nov/2026 0,284 (n=243; 61 cães). O expoente da regra vai de 0,43 a 0,67 conforme a ponderação, e o ponto 'longa' é um único cão.",
+        "correcao": "Para o cão típico do card usar ~0,22 s (sprint) e ~0,31 s (padrão); tratar 0,20/0,26 como piso de veteranos consistentes. Longa segue sem base."
+      },
+      {
+        "afirmacao": "(4) Problema de trânsito aparece em 45% das corridas e custa em média +0,21 s (1 ocorrência 0,18; 2: 0,28; 3+: 0,35; Blk 0,48)",
+        "origem": "Analista — Q4",
+        "status": "confirmado",
+        "evidencia": "Classificador próprio (Crd, Bmp, Blk, Imp, Stmb, Ck, FcdW, HitRls, Awk, Fell, KO, Bd): 465/1.033 = 45,0% (sprint 39,4%; padrão 46,6%; longa 45,3%). Custo vs mediana local +-90 dias com >=3 outras corridas: +0,211 s (ep 0,016; 396 com problema x 495 limpas); com >=1 ou >=2 outras: +0,208/+0,212; efeito fixo cão x pista x distância +0,224 (ep 0,018; n=985); base só limpas +0,227. Por ocorrências: 1 -> +0,177 (n=309); 2 -> +0,268 (n=101); 3+ -> +0,359 (n=23); com Blk +0,452 (n=23). Vitória: 21,3% nas limpas (n=568) x 4,3% com problema (20/465).",
+        "correcao": "O ep 0,016 supõe independência: entre os 10 cães com >=5 corridas de cada tipo o custo vai de 0,13 a 0,48 (média 0,243; ep entre cães 0,036). Por classe: sprint +0,157 (ep 0,030; 77 x 123), padrão +0,232 (ep 0,019; 332 x 393), longa +0,064 (ep 0,071; 24 x 29). Encontrei 6 linhas com Fell/KO (todas sem tempo), não 7."
+      },
+      {
+        "afirmacao": "(5) Quem lidera na 1ª curva vence 46,1% x 5,6% de quem vem em 4º-6º",
+        "origem": "Analista — Q5(c)",
+        "status": "confirmado",
+        "evidencia": "1º caractere de bndPos = '1': 47/102 = 46,1% (Wilson95 36,7-55,7; bootstrap por cão 36,9-57,8), top-3 73,5%; 2º-3º: 19,2% (n=308); 4º-6º: 35/621 = 5,6% (Wilson95 4,1-7,7); n=1.031. Padrão 49,4% (n=83) x 6,9% (n=448); sprint 33,3% (n=15) x 1,5% (n=131). Nenhuma corrida com dois 'líderes'. Também replicados: dp do split em Monmore 480 m 0,068 (n=646; 47 cães) e +0,10 s no split -> +0,117 s no calc (ep 0,012; r=+0,35; n=710).",
+        "correcao": "Amostra enviesada para baixo: só 9,9% das linhas lideram (16,7% esperado); nos 11 cães de histórico longo 42,3% (n=52), nos cães do card 50,0% (n=50). Semântica (inferência): a 1ª chamada é a chegada à curva — concorda com a ordem do split em 143/151 pares da mesma corrida, 'QAw' = '1' em 62/63, e as 8 linhas com 'Ld1' só estão em 1º na 2ª chamada; quem lidera na 2ª chamada vence 59,3% (n=91)."
+      },
+      {
+        "afirmacao": "(6) Favorito isolado vence 33,9% (39/115); co-favorito 6/22 = 27,3%; todos os favoritos 45/139; em /results 6 de 22",
+        "origem": "Analista — Q11",
+        "status": "confirmado",
+        "evidencia": "Sufixo F em oddsDesc: 39/115 = 33,9% (Wilson95 25,9-43,0); todos os favoritos 45/139 = 32,4%; não favoritos 96/892 = 10,8% (n=1.031 com SP). /results: vencedor marcado F em 5 corridas e J em 1 -> 6/22 = 27,3% (Wilson95 13,2-48,2). Também batem: taxa total 13,7% x implícita média 19,0% (razão 0,72), favoritos com >=40% implícito 20/72 = 27,8%, retorno -0,14/-0,38 e as 9 faixas de probabilidade implícita.",
+        "correcao": "Co-favorito é 6/24 = 25,0% (J: 6/22; C: 0/2): o relato deixou as 2 linhas 'C' fora do denominador (115+22 não dá 139). Recorte: 21/70 = 30,0% nos 11 cães de histórico longo x 18/45 = 40,0% nos cães do card. O favFlag de /dog vale '1' nas 763 linhas e não serve para isso."
+      },
+      {
+        "afirmacao": "O walk-forward usa só informação anterior ao alvo (sem vazamento do futuro)",
+        "origem": "Pergunta de auditoria sobre Q3",
+        "status": "confirmado",
+        "evidencia": "Reimplementação independente com histórico estritamente anterior (data-hora < alvo) reproduz MAE, RMSE e viés do relato na terceira casa para todos os estimadores. Nos 674 alvos: 0 linhas de histórico com data-hora >= alvo, 0 na mesma data, 0 alvos repetidos no próprio histórico; após a deduplicação nenhum cão tem 2 linhas na mesma data. Controle negativo: com o alvo dentro da janela o RMSE cairia para 0,176 (ponderada) e 0,202 (média5), longe do relatado. Ajuste de trânsito fora da amostra: com custos estimados só com corridas anteriores a 2026 (0,141/0,238/0,224/0,346) e alvos de 2026 (n=351) o RMSE vai de 0,2728 a 0,2663, igual ao obtido com os parâmetros do analista (0,2664).",
+        "correcao": "Há otimismo residual, não vazamento: decaimento, janela e sigmas foram escolhidos e testados nos mesmos 674 alvos (a cobertura 70%/95% não é validação independente), e a métrica 'alvos limpos' (viés -0,074 -> +0,015; RMSE 0,243 -> 0,218; n=378) condiciona no comentário da própria corrida-alvo, desconhecido antes da largada."
+      },
+      {
+        "afirmacao": "Os níveis medidos (sigma, taxas de vitória) valem para o cão típico, apesar de o histórico longo vir de 11 cães de duas corridas A10 de Monmore",
+        "origem": "Pergunta de auditoria — viés de seleção (limitação declarada pelo analista)",
+        "status": "parcial",
+        "evidencia": "O analista declara a limitação, mas os parâmetros-base não a incorporam. Os 11 cães vencem 12,5% (85/680; a aba stats do site dá 84/673 em Monmore) contra 15,9% dos cães do card (56/353); lideram na 1ª chamada 7,6% x 14,2%; são favoritos em 12,5% x 15,3% das linhas. Erro walk-forward na distância padrão: 11 cães 0,252 (n=460) x cães só do card 0,320 (n=65; 36 cães; IC95 por cão 0,266-0,382), e 0,308 em Monmore (n=44; 27 cães). Não é efeito de janela curta: nos 11 cães, com janela truncada a 3 o RMSE é 0,257 e simulando só as 5 linhas visíveis no card 0,252; nem de época (11 cães em out-nov/2026: 0,248; n=44). Sprint: 0,194 (n=84) x 0,224 (n=25).",
+        "correcao": "Calibrar sigma sem os 4 cães dominantes (0,22 sprint; 0,31 padrão) e reportar erros-padrão por cão (cluster), não por linha."
+      },
+      {
+        "afirmacao": "As duplicatas entre /dog e /card foram identificadas e removidas corretamente (54 linhas)",
+        "origem": "Pergunta de auditoria — duplicatas entre fontes",
+        "status": "confirmado",
+        "evidencia": "Chave própria (cão, raceId) para corridas e conteúdo (data, pista, distância, tipo, trap, calc, tempo do vencedor) para trials: 54 grupos duplicados, todos /card+/dog; 0 grupos (cão, data) com mais de uma linha após a deduplicação; totais por cão batem com a aba stats (11/11). Nas 121 corridas com >=2 cães da amostra não há campo de corrida inconsistente (tempo do vencedor, going, grade, data), nem posição repetida, nem calc fora de ordem (0 de 161 pares adjacentes). raceId de trial é do evento (14 ids repetidos entre cães) e falta em 22 linhas.",
+        "correcao": "Nas 2 linhas em que 'by' diverge, o valor de /card (11 1/2 e 6 1/4) fecha a identidade exatamente e o de /dog erra 0,02 s; como o calc é igual nas duas fontes, nenhum resultado muda."
+      },
+      {
+        "afirmacao": "Não há mistura de distâncias nos estimadores e nos parâmetros",
+        "origem": "Pergunta de auditoria — mistura de distâncias",
+        "status": "parcial",
+        "evidencia": "O estimador de mu e o ruído intra-cão agrupam por pista+distância exatas (replicado assim; sem mistura). Mas parâmetros únicos saem de amostras que misturam classes: (a) trial solo -0,121 (n=30) = sprint -0,199 (n=14) + demais -0,052 (ep 0,068; n=16); (b) custo de trânsito +0,211 = sprint +0,157 e padrão +0,232 — aplicando 100% da tabela de desconto no sprint o RMSE piora (0,2010 -> 0,2026; mínimo 0,1984 com 50%), enquanto no padrão melhora (0,2613 -> 0,2547); (c) o RMSE global 0,252 é 78% padrão (525/674), e 96% do padrão é Monmore 480 m (504/525); (d) a classe longa é 1 cão; (e) o split não é comparável entre pistas (mediana 4,60 em Monmore 480; 3,14 em Central Park 491; 2,12 em Shelbourne 480; 1,46 em Limerick 480).",
+        "correcao": "Parametrizar por classe (ou em % do tempo) o desconto de trânsito e o ajuste de trial; nunca comparar split entre pistas ou distâncias."
+      },
+      {
+        "afirmacao": "Estimador de mu: média ponderada 0,8^i (ou simples) das até 5 corridas não-trial na mesma pista+distância nos últimos 120 dias, mínimo 3; as 5 linhas do card bastam",
+        "origem": "Parâmetro sugerido — Estimador de mu",
+        "status": "parcial",
+        "evidencia": "A escolha do estimador é robusta (ver item do walk-forward). O que não fecha é a cobertura: nos 17 cards de 28/11, só 58 dos 93 cães (62%) têm >=3 corridas não-trial com calc na pista+distância do card entre as 5 linhas mais recentes (73 = 78% contando trials). Por pista: Monmore 46/64; Central Park 5/6; Dunstall 4/6; Shelbourne 2/6; Hove 1/5; Limerick 0/6.",
+        "correcao": "Manter a média das até 5, mas definir e medir a regra para os ~38% sem 3 corridas: aceitar trials ou 2 corridas com sigma maior, e/ou encolher para a mediana do grade (ver item do fallback)."
+      },
+      {
+        "afirmacao": "sigma(n) = sigma0 x raiz(1+1/n) com sigma0 0,18/0,235/0,265; usar 0,30 s no padrão para cão <24 meses, dp próprio >0,30 ou fora de Monmore",
+        "origem": "Parâmetro sugerido — Sigma conforme a quantidade e o tipo de informação",
+        "status": "parcial",
+        "evidencia": "Componentes replicados: RMSE por nº de corridas na janela 0,308 (n=81) / 0,253 (n=71) / 0,246 (n=522); padrão <24 meses 0,298 (n=145) x 0,246 (n=380); dp próprio >0,30: 0,338 (n=81) x 0,245 (n=444); fora de Monmore no padrão 0,343 (n=21). Mas o salto em n=3 é troca de população (81 alvos de 61 cães, quase todos do card), não efeito de n: nos mesmos alvos, janela 3 x 5 dá 0,247 x 0,240. Aplicando a regra completa, o erro padronizado tem dp 0,93 nos 11 cães (cobertura +-1 sigma 74,7%; n=584) e 1,10 nos cães do card (63,3%; n=90). Cães do card com >=24 meses em Monmore/padrão: RMSE 0,311 (n=37; 23 cães), sem exceção que os cubra.",
+        "correcao": "Default do padrão com sigma0 ~0,28 (sigma ~0,31 com 5 corridas) e sprint ~0,20 (sigma ~0,22); reservar 0,26 para cães com histórico longo e dp próprio baixo."
+      },
+      {
+        "afirmacao": "Correlação entre cães da mesma corrida rho ~0,15; padrão sugerido: não aplicar",
+        "origem": "Parâmetro sugerido — Correlação entre cães da mesma corrida",
+        "status": "confirmado",
+        "evidencia": "Desvios vs mediana local de dois cães da amostra na mesma corrida: r=+0,113 (159 pares), igual ao relato. Mesma reunião em corridas diferentes: r=-0,034 (1.274 pares), ou seja, não sobra efeito de dia; a inclinação do desvio do calc em going é -0,001 (ep 0,056; n=818) e o ajuste de going reduz o dp do desvio de 0,288 para 0,245 em Monmore. Sigma da diferença por máxima verossimilhança nos 83 pares: 0,50 (IC95 0,29-1,88). Não aplicar rho é defensável."
+      },
+      {
+        "afirmacao": "Descontar do calc das corridas passadas 0,18 s (1 ocorrência), 0,28 (2), 0,35 (3+), 0,48 (Blk)",
+        "origem": "Parâmetro sugerido — Desconto de problema de trânsito no histórico",
+        "status": "parcial",
+        "evidencia": "Custos replicados (0,177/0,268/0,359; Blk 0,452) e ganho no walk-forward idêntico: RMSE 0,2545 -> 0,2494 com reposição de 0,101 s (IC95 da diferença por bootstrap de cães -0,013 a -0,001); alvos limpos viés -0,074 -> +0,015 (n=378). O ganho sobrevive fora da amostra (alvos de 2026: 0,2728 -> 0,2663; n=351). Varredura da fração de desconto: todos 0%/50%/75%/100%/150% = 0,2545/0,2496/0,2489/0,2494/0,2538; padrão melhor em 75-100%; sprint melhor em 50% e pior que sem desconto em 100% (0,2026 x 0,2010; n=109).",
+        "correcao": "Defensável no padrão (ganho real, mas de ~2%); no sprint aplicar metade da tabela ou nada."
+      },
+      {
+        "afirmacao": "Somar a mu o custo esperado de trânsito de hoje: (0,30 + 0,32 x fração de corridas com problema na janela) x 0,21 s; versão simples +0,10 s para todos",
+        "origem": "Parâmetro sugerido — Custo esperado de trânsito na corrida de hoje",
+        "status": "parcial",
+        "evidencia": "Replico P(problema) = 0,298 + 0,320 x fração (n=674) e as faixas: 0 de 5 -> 23,1% (12/52); 1 -> 37,0%; 2 -> 46,3%; 3 -> 45,8%; 4 -> 55,7% (44/79); 5 -> 54,2% (13/24). Porém dentro do mesmo cão a inclinação é 0,039: a persistência é um traço entre cães, identificado por 13 cães com janela cheia, e o ep 0,07 do relato é otimista.",
+        "correcao": "Preferir a versão simples (+0,10 s para todos, neutra na comparação par a par) ou uma taxa por cão com encolhimento; a reta dá 30% onde se observam 23% e 62% onde se observam 54%."
+      },
+      {
+        "afirmacao": "Trial solo de sprint +0,20 s; trial solo em outras distâncias +0,10 s; trial acompanhado 0; usar trials só com menos de 3 corridas",
+        "origem": "Parâmetro sugerido — Ajuste de trial",
+        "status": "parcial",
+        "evidencia": "Replico: trial - mediana das corridas a +-60 dias = -0,026 (ep 0,030; n=88; 32 cães; 57% mais rápidos); T1 -0,121 (ep 0,050; n=30); T3 +0,041 (n=44); sprint solo -0,199 (ep 0,069; n=14); padrão T3 +0,086 (ep 0,057; n=30). Medida direta que o relato não mostra: solo fora do sprint -0,052 (ep 0,068; n=16), compatível com 0; sprint acompanhado -0,073 (ep 0,037; n=18).",
+        "correcao": "Só o +0,20 s do sprint solo tem apoio (n=14). Fora do sprint usar 0 para qualquer trial; no sprint acompanhado os dados sugerem +0,07 s, e não 0, mas com n=18."
+      },
+      {
+        "afirmacao": "Ajuste por largada = 0 em mu; elasticidade +0,10 s no split = +0,12 s no final",
+        "origem": "Parâmetro sugerido — Ajuste por largada",
+        "status": "confirmado",
+        "evidencia": "Elasticidade dentro do cão replicada: +0,117 s por 0,10 s de split (ep 0,012; r=+0,35; n=710); dp do split em Monmore 480 m 0,068 (n=646; 47 cães). Sprint sem split (a única linha com valor traz o marcador 0,00). Não repliquei o teste de pares em que o split recente não previu a ordem na curva; zero como padrão é a opção conservadora."
+      },
+      {
+        "afirmacao": "Retorno de pausa: primeira corrida após 29+ dias -> +0,10 s em mu e sigma x 1,2",
+        "origem": "Parâmetro sugerido — Retorno de pausa",
+        "status": "incerto",
+        "evidencia": "Erro walk-forward por dias desde a última corrida: <=7 -0,001 (n=469); 8-14 +0,027 (n=174); 15-28 0,000 (n=22); 29+ +0,160 (ep 0,063; n=9; 6 cães) — replicado. Nesses 9 alvos o RMSE é 0,239, abaixo do global (0,255): não há apoio para inflar sigma. Só 9 das 20 pausas de 29+ dias da amostra são avaliáveis, porque o filtro de 3 corridas em 120 dias exclui as pausas longas.",
+        "correcao": "Se for usado, apenas o +0,10 s em mu e marcado como provisório; não aplicar o fator 1,2 sem dados."
+      },
+      {
+        "afirmacao": "Probabilidade de corrida sem tempo ~1% por cão por corrida",
+        "origem": "Parâmetro sugerido — Probabilidade de corrida sem tempo",
+        "status": "confirmado",
+        "evidencia": "9 linhas 'dist' sem calc + 1 linha corrompida (by='89', calc 0,00) em 1.033 corridas com posição = 0,9-1,0%; 6 delas trazem Fell/KO no comentário. Esses casos ficam fora de todos os sigmas."
+      },
+      {
+        "afirmacao": "Degrau de grade em Monmore 480 m = 0,145 s (264 m: 0,29; 630 m: 0,23); sem 3 corridas, mu = mediana do vencedor do grade + 0,33 s com sigma 0,35 s",
+        "origem": "Parâmetro sugerido — Degrau de grade e fallback de mu",
+        "status": "parcial",
+        "evidencia": "Degraus replicados com uma linha por corrida e tempo ajustado ao going: A4 28,81 (n=13), A5 28,90 (22), A6 29,05 (34), A7 29,21 (57), A8 29,31 (99), A9 29,44 (127), A10 29,64 (201): 0,145 s/degrau (ep 0,005; r=0,79; dp residual 0,177). 264 m: D3 15,80 (29) -> D4 16,09 (123). 630 m: S2 38,63 / S3 38,88 / S4 39,11 (0,230 s/degrau; ep 0,038). O fallback, que o relato não mediu, medi com mediana de grade calculada só com corridas anteriores: nos alvos de Monmore 480 m sem 3 corridas próprias, RMSE 0,284 e viés +0,033 (n=145; 49 cães); em todos os alvos 0,300 (n=475) contra 0,260 da média própria.",
+        "correcao": "Sigma 0,35 é conservador em Monmore 480 m (medido 0,28-0,30). Nos cães do card com 3-4 corridas o grade+0,33 (RMSE 0,282) foi tão bom ou melhor que a média própria (0,308; n=44; 27 cães): testar mistura das duas. Fora de Monmore não há tabela de grade nem medida."
+      },
+      {
+        "afirmacao": "Trap, variação de peso, mudança de grade e idade: sem ajuste (opcional +0,05 s para trap fora do estilo)",
+        "origem": "Parâmetro sugerido — Trap, peso, mudança de grade e idade",
+        "status": "parcial",
+        "evidencia": "Trap replicado: T1 16,0% (n=100), T2 11,1% (162), T3 14,4% (209), T4 16,2% (204), T5 10,5% (153), T6 13,7% (205; 61% das linhas de um único cão). Fonte não enviesada que o relato não usou, recentTrapStats da aba stats: Monmore 16/11/11/14/10/10 vitórias em 72 corridas (qui-quadrado 2,50; 5 gl) e Shelbourne 10/7/8/6/6/5 em 42 (2,29): sem efeito detectável. Peso, mudança de grade e idade não foram replicados por mim.",
+        "correcao": "'Sem ajuste' para trap tem apoio independente; para peso, grade e idade o veredicto fica em aberto."
+      },
+      {
+        "afirmacao": "Uso do mercado: P(vitória) ~ implícita do SP / 1,28 a 1,39; favorito isolado ~34%; em pares o SP acerta 70,9% contra 63,9% do modelo de tempos",
+        "origem": "Parâmetro sugerido — Uso do mercado",
+        "status": "parcial",
+        "evidencia": "Replico 39/115; soma das implícitas 1,278 na única corrida com os 6 SP; razão vitória/implícita 0,72; nos 83 pares de cães da amostra na mesma corrida (56 corridas, 48 cães) a média das 5 acertou a ordem em 53 (63,9%) e o SP em 56/79 (70,9%).",
+        "correcao": "O divisor 1,39 vem da amostra enviesada (cães que vencem 12,5-15,9% contra ~16,7% esperados) e 1,28 de uma única corrida: normalizar pela soma das implícitas da própria corrida quando houver os 6 preços, em vez de usar a faixa 1,28-1,39 como parâmetro."
+      }
+    ],
+    "lacunas": [
+      "Validação em campos completos: só 1 corrida de /results traz os 6 cães com calc e comentários; a probabilidade de vitória em campo de 6 nunca foi testada. A lista de /results só devolve o top-3; a resposta completa só veio na captura feita com race_id.",
+      "Sigma para a população real do card: 67% dos alvos do walk-forward vêm de 4 veteranos A10; faltam históricos /dog de cães de outros grades e pistas. Fora de Monmore há 31 alvos (14 cães; RMSE 0,315) e na distância longa 40 alvos de 1 cão.",
+      "Regra para cão sem 3 corridas na pista+distância (38% dos 93 cães dos cards de 28/11): não há medida de transferência entre pistas ou distâncias nem tabela de grade fora de Monmore; o fallback só pôde ser medido em Monmore 480 m.",
+      "Encolhimento da média própria em direção à mediana do grade: indício favorável em 44 alvos de 27 cães; precisa de amostra maior e de teste fora da amostra.",
+      "Sigma individual: o dp por cão vai de 0,09 a 0,42 s nos 31 grupos com >=5 corridas na distância padrão; um sigma por cão com encolhimento não foi testado.",
+      "Taxas não enviesadas por corrida (favorito, líder na 1ª curva, trap): exigem resultados completos; as linhas de forma são centradas em cães que perdem mais que a média. A aba stats tem recentTrapStats (72 corridas em Monmore, 42 em Shelbourne) e dogPerformance (vitórias/corridas vitalícias de cada cão do card), ambos não usados.",
+      "Pistas irlandesas: k=0,07 vem de 32 linhas; shd/hd/nk nunca observados; a conversão de margem em /results irlandês não pôde ser checada (sem calc nas listas top-3).",
+      "calcRTimeS de /results sem going: n=1. Confirmar capturando o /dog de um cão dessa corrida depois que ela entrar na forma.",
+      "Semântica das 4 chamadas de bndPos (4 dígitos; 'N-N-' em 216 sprints; 4 dígitos também em corridas de 630 m): a leitura '1ª chamada = 1ª curva' é inferência.",
+      "Campos com 5 cães (9 dos 17 cards têm trap vago): a base de vitória muda de 16,7% para 20% e isso não foi modelado. Trap vago aparece como cão ausente da lista (ex.: traps 1,2,3,4,6).",
+      "Não há na amostra: corridas com obstáculos ou handicap (rTypeFlag sempre 'F'; handicapMetre sempre vazio) nem empate em 1º (só '=2nd'/'=3rd', n=3).",
+      "Peso, mudança de grade, idade e coerência trap/estilo não foram replicados nesta verificação.",
+      "Parser — país: countryCde de /dog é 'GB' nas 763 linhas, inclusive em Thurles (IRE); o k tem de sair de um mapa pista->país (campo country de /meeting e /results). As pistas 7 (Oxford) e 73 (Valley) aparecem na forma sem país em nenhuma captura.",
+      "Parser — posição: rOutcomeId não é posição (/dog usa '3=' e 'NR'; /card usa códigos '12' para =2nd, '13' para =3rd, '18' para NR); usar outcomeDesc/rOutcomeDesc. Trial T1 não tem posição, 'by' nem SP.",
+      "Parser — going: em /dog os negativos vêm como inteiro, os positivos como string '+10' e o zero como 'N'; em /card tudo string; em /results é goTypeNum por corrida.",
+      "Parser — margem: '&frac14;' em /dog e '&frac14' sem ponto-e-vírgula em /card; no vencedor 'by' é a margem sobre o 2º (11/11 corridas conferidas); em /results a margem é para o cão da frente; existem 'dist' e um valor corrompido ('89').",
+      "Parser — marcadores de ausência: calc '0.00'; split '0.00' e '6.00' (queda); bndPos vazio em 2 corridas com posição; SP vazio em 2 corridas irlandesas; peso ausente em 5 linhas.",
+      "Parser — flags inúteis: favFlag de /dog é sempre '1' (favorito só pelo sufixo F/J/C de oddsDesc); na aba form nonRunner='Y' e isVacant=false para os 93 cães, enquanto na aba card vêm vazios.",
+      "Parser — /results: entrada de não corredor com position 'N' e fract vazio; calcRTimeS ora número, ora string vazia; os comentários vêm no campo withdrawreason com outro vocabulário ('SltCrd 1/2', 'RanOn', 'MidToWide', 'LdTo1'); raceReplayFileName traz URL com token, que não deve ser gravada.",
+      "Parser — trials: horário 00:00; raceId nulo em 22 linhas e, quando existe, é do evento (14 ids repetidos entre cães); em /card o gradeCde traz 'T', 'T2', 'T3', 'T4' e em /dog vem vazio.",
+      "Parser — 3 das 59 capturas têm corpo vazio com status 200; nomes de campo diferem entre endpoints (calcRTimeS x calcRTimes, secTimeS x sectionalTime, rInstId string x raceId inteiro, distMetre x distanceTitle '480m', trackShortName x shortTracName)."
+    ],
+    "contradicoes": [
+      "Favoritos: o relato dá 39/115 isolados e 6/22 co-favoritos, mas 45/139 no total; 115+22 = 137. Faltam as 2 linhas com sufixo 'C' (0 vitórias): co-favorito é 6/24 = 25,0%, não 27,3%.",
+      "Ruído x erro de previsão: o resumo chama de 'ruído intra-cão' 0,28 s (padrão), valor maior que o RMSE walk-forward de 0,26 s, que já inclui o erro da média. Só fecha porque 0,28 é dp vitalício com deriva; o ruído de curto prazo é 0,22 (o próprio '/raiz2 = 0,223' do relato).",
+      "Regra sigma(n): o relato justifica raiz(1+1/n) com RMSE 0,308/0,253/0,246 para 3/4/5 corridas, mas a fórmula com sigma0=0,235 dá 0,271 para n=3, e nos mesmos alvos janela 3 x 5 rende 0,247 x 0,240. O 0,308 é efeito de população (cães do card), não de n.",
+      "Sigma base x exceções: 0,26 fica como base 'em Monmore', mas cães do card em Monmore/padrão têm RMSE 0,308 (n=44) e os de >=24 meses 0,311 (n=37), sem se enquadrar em nenhuma exceção; com a regra completa a cobertura de +-1 sigma nos cães do card é 63% (n=90).",
+      "Sigma da diferença por máxima verossimilhança (0,50 no relato e na minha replicação) é apresentado como 'compatível com raiz2 x 0,26 = 0,37', mas corresponde a 0,35 por cão; é coerente com o sigma maior dos cães não dominantes (raiz2 x 0,31 = 0,44), não evidência a favor de 0,26.",
+      "Ajuste de trial: o +0,10 s para solo fora do sprint sai do agregado 'solo' -0,121 (n=30), puxado pelos 14 sprints (-0,199); os 16 solos fora do sprint dão -0,052 (ep 0,068). E 'trial acompanhado = 0' convive com -0,073 (ep 0,037; n=18) no sprint.",
+      "Desconto de trânsito único para todas as distâncias, embora o custo medido no sprint seja menor (+0,157 x +0,232) e o desconto integral piore o RMSE do sprint (0,2010 -> 0,2026).",
+      "Custo esperado de hoje: a reta 0,30 + 0,32 x fração dá 30% e 62% nos extremos, onde se observam 23% (12/52) e 54% (13/24); o ep 0,07 trata como independentes observações cuja variação é quase toda entre cães (inclinação dentro do cão 0,039).",
+      "Retorno de pausa: 'sigma x 1,2' não tem número que o sustente; nos 9 alvos com 29+ dias o RMSE é 0,239, abaixo do global.",
+      "'As 5 linhas do card bastam': vale para o tamanho da janela, mas só 58 dos 93 cães dos cards de 28/11 têm 3 corridas não-trial na pista+distância entre essas 5 linhas; para os outros 35 o relato remete a um fallback cujo sigma declara não ter medido.",
+      "Quedas: o relato cita 7 linhas com queda/KO sem tempo; encontro 6 com Fell/KO (as 9 linhas 'dist' sem calc incluem 3 sem queda).",
+      "Identidade: o relato dá 62,2% de linhas exatas; obtenho 61,5% (718/1.168). Diferença irrelevante, mas não reproduzida.",
+      "Uso do mercado: a faixa de divisor 1,28-1,39 junta um valor de uma única corrida (1,278) com outro derivado de amostra que o próprio relato classifica como enviesada (razão 0,72)."
+    ]
+  }
+}

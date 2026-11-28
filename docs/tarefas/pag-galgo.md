@@ -1,0 +1,19 @@
+# Tarefa: ficha do galgo — `fonte/ui/pag-galgo.js`
+
+Arquivo seu: só `fonte/ui/pag-galgo.js` (registra a tela `galgo`, com `grupo: 'galgos'`).
+Para quem é: o apostador quer entender um galgo em um minuto — idade, como corre, se está melhorando, onde rende mais. A idade é fator decisivo para ele: dê destaque.
+Dados: `var p = G.motor.perfil(id, { cao: G.banco.cao, runsDe: G.banco.runsDe, pista: G.banco.pista, corridas: function () { return Object.keys(G.banco.dados.corridas).map(function (k) { return G.banco.dados.corridas[k]; }); }, agora: Date.now() })` (seção 7 do contrato; guarde em cache por id + `G.estado.versaoDados`).
+
+- Endereço `#/galgo/<dogId>`. Cão inexistente → `c.vazio` com link para `#/galgos`.
+- Cabeçalho: título = nome; migalha = link "Galgos". Ação: se houver `p.proximaCorrida`, botão-link "Próxima corrida: Monmore 08:01" para `#/corrida/<id>`.
+- Linha de fatos (`.linha`): idade por extenso com `c.idade` + faixa escrita ("2a 5m · no auge"), sexo (macho/fêmea), cor, nascimento (`f.data(.., true)`), pai × mãe, treinador, cio (só fêmeas com data), e chip "ficha completa" (bom) ou "só as últimas corridas" (contorno, com dica: abrir a ficha do galgo no site traz o histórico de vida).
+- `c.tiles`: Corridas oficiais · Vitórias (n e %) · Top 3 (n e %) · Melhor tempo (na pista+distância principal, com o rótulo dela na nota) · Dias desde a última corrida.
+- Seletor de pista+distância (`c.selecao`, id `sel-pistadist`) com as combinações de `p.porPistaDist` ("Monmore 480 m · 38 corridas"); padrão = a da próxima corrida se existir nela, senão a mais frequente. Ele comanda os dois gráficos seguintes:
+  - `G.g.linha` "Tempo calculado ao longo do tempo": x = `run.inicio`, y = calc, `rotuloX` = `f.data(run.data)`, `inverterY: true`, sub "mais alto = mais rápido; cada ponto é uma corrida", `estado` = 'problema' quando `run.leitura.limpa === false`, 'trial' quando `run.trial`, `detalhe` = "A9 · T2 · 3º · Rls,Crd1" (grade, trap, colocação, obs). Uma série só (`cor: 'var(--acento-marca)'`). Se houver previsão do modelo para a próxima corrida nessa pista+distância (`G.banco.analise(proxima.id)` ok → `mu` do cão), acrescente `referencias: [{ y: mu, rotulo: 'tempo esperado ' + f.tempo(mu) }]`.
+  - `G.g.linha` "Tempo seccional (largada)" com os `split` (omita o gráfico se houver menos de 3 pontos; sprints não têm seccional).
+- "Idade e desempenho" (seção própria, porque é o fator que o usuário mais valoriza): `c.tabela` de `p.porIdade` (faixa por extenso, corridas, vitórias %, top 3 %, e "tempo vs o normal dele" = `calcMedioRel` com `f.delta` e 2 casas, dica: negativo = mais rápido que o normal dele) + uma frase-resumo honesta gerada dos dados (ex.: "Rendeu melhor como jovem; como veterano está 0.24 s mais lento que o seu normal." — só afirme quando houver pelo menos 5 corridas na faixa; senão diga que ainda há poucos dados).
+- "Onde rende mais": três tabelas compactas lado a lado em `.grade-3`: por trap (`c.trap` + corridas, vitórias %, top 3 %, posição média), por categoria (`c.grade`), por distância (classe). Abaixo, por pista+distância (pista, distância, corridas, melhor, mediana, último).
+- "Como corre": colunas das colocações (`G.g.colunas` de `p.posicoes`, rótulos 1º…6º), e uma lista `c.def`: Estilo (por dentro, junto à cerca / pelo meio / por fora), Largada (seccional típico, "largou rápido em N de M", "largou devagar em N de M"), Trânsito ("teve problema em N das últimas M corridas", com os tipos mais comuns traduzidos via glossário), Peso (último e variação; `G.g.centelha` dos pesos).
+- "Histórico completo": `c.tabelaForma({ id: 'tab-historico', runs: p.runs, limite: 15 })`.
+- Rodapé pequeno e discreto lembrando que estatística com poucas corridas engana (mostre sempre o n).
+- Exporte `G.telas.galgo = { dadosDoGrafico: fn, fraseIdade: fn }` (funções puras) para teste.

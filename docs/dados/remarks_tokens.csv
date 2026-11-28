@@ -1,0 +1,310 @@
+token,contagem,categoria,significado_pt,efeito,nivel
+Mid,439,posicao,Middle: correu pelo meio da pista [validado nos resultados],neutro; tempo escondido: não; caixa média 3.62 (n=439),base
+Crd,397,problema,Crowded: apertado/espremido entre adversários [validado nos resultados],"negativo; tempo escondido: sim; pos. final média 4.04, vitórias 5% (n=388); dCalc +0.12 s (n=268)",base
+SAw,289,largada,Slow away: saída lenta das caixas [validado nos resultados],"negativo; tempo escondido: parcial (custa cerca de 0.14 s frente às corridas limpas do próprio cão, mas é traço habitual); 1º ponto do bndPos: média 5.57, 0% entre os 2 primeiros; sectional +0.048 s vs mediana do cão (n=199); pos. final média 4.01, vitórias 6% (n=275)",base
+W,248,posicao,"Wide: correu aberto, por fora (nos resultados aparece como 'Wide') [validado nos resultados]",neutro; tempo escondido: não; caixa média 5.70 (n=248),base
+Ld,155,lideranca,"Led: liderou; o formato define o sentido (ver variantes Ld{N}, Ld-{N}, Ld{N}-{N}, LdNrLn, LdRnIn) [validado nos resultados]","depende do formato; tempo escondido: não; pos. final média 1.76, vitórias 64% (n=137); dCalc -0.15 s (n=87)",base
+Rls,146,posicao,Rails: correu junto à cerca interna [validado nos resultados],neutro; tempo escondido: não; caixa média 1.50 (n=146),base
+MsdBrk,145,largada,Missed break: perdeu a largada (144 de 145 em Monmore; mais brando que SAw nos dados) [inferência coerente com os dados],"negativo; tempo escondido: parcial; 1º ponto do bndPos: média 4.34, 4% entre os 2 primeiros; sectional +0.014 s vs mediana do cão (n=97); pos. final média 3.93, vitórias 6% (n=142)",base
+RnOn,135,final,"Ran on: seguiu forte no final, ganhando terreno (nos resultados: 'RanOn') [validado nos resultados]","positivo; tempo escondido: não; pos. final média 2.43, vitórias 9% (n=129); ganhou posição depois do último ponto do bndPos em 56% (perdeu em 6%); dCalc -0.13 s (n=91)",base
+EP,128,largada,Early pace: velocidade inicial até a 1ª curva [validado nos resultados],"positivo; tempo escondido: não; 1º ponto do bndPos: média 2.55, 61% entre os 2 primeiros; sectional -0.038 s vs mediana do cão (n=80); pos. final média 2.78, vitórias 26% (n=125)",base
+EvCh,106,final,Every chance: teve todas as chances (bem colocado e não venceu) [inferência coerente com os dados],"neutro (sem desculpa); tempo escondido: não (tempo confiável); pos. final média 3.49, vitórias 0% (n=85); ganhou posição depois do último ponto do bndPos em 11% (perdeu em 45%); dCalc -0.06 s (n=51)",base
+QAw,88,largada,Quick away: saída rápida [inferência coerente com os dados],"positivo; tempo escondido: não; 1º ponto do bndPos: média 1.05, 100% entre os 2 primeiros; sectional -0.074 s vs mediana do cão (n=45); pos. final média 2.33, vitórias 47% (n=79)",base
+Rls-Mid,59,posicao,Rails to middle: da cerca para o meio (nos resultados: 'RlsToMid') [validado nos resultados],neutro; tempo escondido: não; caixa média 1.97 (n=59),base
+Mid-Rls,50,posicao,Middle to rails: do meio para a cerca (caixa média entre a de Rls e a de Mid) [inferência coerente com os dados],neutro; tempo escondido: não; caixa média 2.68 (n=50),base
+Fcd-Ck,46,problema,"Forced to check: forçado a frear (inclui a grafia Fcd-Ckd, 7 vezes) [inferência coerente com os dados]","negativo; tempo escondido: sim; pos. final média 4.50, vitórias 0% (n=44); dCalc +0.11 s (n=28)",base
+Mid-W,38,posicao,Middle to wide: do meio para fora (nos resultados: 'MidToWide') [validado nos resultados],neutro; tempo escondido: não; caixa média 4.76 (n=38),base
+ALd,36,lideranca,Always led: liderou de ponta a ponta [inferência coerente com os dados],"positivo; tempo escondido: não; pos. final média 1.00, vitórias 100% (n=29); dCalc -0.29 s (n=14)",base
+Blk,30,problema,Baulked: bloqueado/barrado por outro cão (interferência forte) [inferência coerente com os dados],"negativo; tempo escondido: sim (o maior desvio de tempo); pos. final média 4.87, vitórias 0% (n=30); dCalc +0.39 s (n=12)",base
+ClrRn,23,outro,"Clear run: corrida limpa, sem interferência [inferência coerente com os dados]","neutro (sem desculpa); tempo escondido: não (tempo confiável); pos. final média 3.68, vitórias 0% (n=19); dCalc +0.13 s (n=11)",base
+FnWll,23,final,Finished well: terminou bem/forte (só em Monmore) [inferência coerente com os dados],"positivo; tempo escondido: não; pos. final média 1.65, vitórias 48% (n=23); ganhou posição depois do último ponto do bndPos em 83% (perdeu em 0%); dCalc -0.19 s (n=19)",base
+VSAw,13,largada,Very slow away: saída muito lenta [validado nos resultados],"negativo; tempo escondido: sim (perda grande na saída); 1º ponto do bndPos: média 5.30, 10% entre os 2 primeiros; sectional +0.161 s vs mediana do cão (n=7); pos. final média 3.80, vitórias 10% (n=10)",base
+HldOn,12,final,Held on: segurou a vitória (só em Monmore) [inferência coerente com os dados],"positivo; tempo escondido: não; pos. final média 1.00, vitórias 100% (n=12); dCalc -0.17 s (n=9)",base
+Stmb,11,problema,Stumbled: tropeçou (9 de 11 na largada: 8 em Stt e 1 em Trps) [inferência coerente com os dados],"negativo; tempo escondido: sim; pos. final média 4.90, vitórias 0% (n=10); dCalc +0.20 s (n=5)",base
+Bmp,10,problema,Bumped: levou trombada [inferência],"negativo; tempo escondido: sim; pos. final média 3.70, vitórias 0% (n=10)",base
+EvAw,9,largada,"Even away: saiu no mesmo nível dos demais (só em Cork, Limrk, Nwbrdg, ShelPk e Galway) [inferência]","neutro; tempo escondido: não; 1º ponto do bndPos: média 4.25, 12% entre os 2 primeiros",base
+LckdEP,6,largada,Lacked early pace: faltou velocidade inicial [inferência coerente com os dados],"negativo; tempo escondido: não (limitação do cão, não desculpa); 1º ponto do bndPos: média 5.20, 0% entre os 2 primeiros; pos. final média 5.00, vitórias 0% (n=5)",base
+Chl,5,final,Challenged: desafiou a liderança no local indicado (nos resultados: 'ChlTo1' = desafiou até a 1ª curva) [validado nos resultados],"neutro/positivo; tempo escondido: não; pos. final média 2.00, vitórias 40% (n=5)",base
+Fell,5,problema,Fell: caiu (5 de 5 com by=dist e calcRTime=0.00) [inferência coerente com os dados],negativo; tempo escondido: sim (sem tempo válido),base
+HitRls,5,problema,Hit rails: bateu na cerca [inferência],negativo; tempo escondido: sim,base
+SnLd,5,lideranca,Soon led: logo assumiu a ponta (SnLd-RnIn = liderou até a reta final) [inferência coerente com os dados],positivo; tempo escondido: não,base
+VW,5,posicao,"Very wide: muito aberto; com local indica onde abriu (VW2, VW1/4, VW1-2) [inferência]","negativo; tempo escondido: parcial (perda de terreno); pos. final média 4.60, vitórias 0% (n=5)",base
+DrewClr,4,lideranca,Drew clear: abriu vantagem (4 de 4 venceram) [inferência coerente com os dados],positivo; tempo escondido: não,base
+A2nd,3,lideranca,Always 2nd: sempre em 2º (bndPos 2222 nos 3 casos) [inferência coerente com os dados],neutro; tempo escondido: não,base
+Imp,3,problema,Impeded: impedido/atrapalhado [inferência],negativo; tempo escondido: sim,base
+Lame,3,outro,Lame: retirado por estar manco (posição NR) [inferência coerente com os dados],neutro (não correu); tempo escondido: não se aplica,base
+NnArrvl,3,outro,Non arrival: não compareceu (posição NR; 1 das 3 vezes escrito 'Non Arrival') [inferência coerente com os dados],neutro (não correu); tempo escondido: não se aplica,base
+A3rd,2,lideranca,Always 3rd: sempre em 3º (bndPos 3333 nos 2 casos) [inferência coerente com os dados],neutro; tempo escondido: não,base
+CmAgn,2,final,Came again: reagiu de novo depois de perder a ponta (2 de 2 venceram) [inferência coerente com os dados],positivo; tempo escondido: não,base
+FAw,2,largada,Fast away: saída rápida (só em ShelPk e Limrk; 1º no 1º ponto do bndPos nos 2 casos) [inferência],positivo; tempo escondido: não,base
+FcdW,2,problema,Forced wide: forçado a abrir [inferência],negativo; tempo escondido: sim (perda de terreno),base
+NvrShwd,2,final,Never showed: nunca apareceu (5º e 6º nos 2 casos) [inferência coerente com os dados],negativo; tempo escondido: não (sem desculpa),base
+ToRls,2,posicao,To rails: deslocou-se para a cerca [inferência],neutro; tempo escondido: não,base
+VQAw,2,largada,Very quick away: saída muito rápida [inferência],positivo; tempo escondido: não,base
+2nd,1,lideranca,2ndFr1-4: em 2º da curva 1 até a 4 [inferência],neutro; tempo escondido: não,base
+AHandy,1,lideranca,"Always handy: sempre bem colocado, perto dos líderes [inferência]",neutro; tempo escondido: não,base
+Awk,1,problema,Awkward: desajeitado na curva indicada [inferência],negativo; tempo escondido: sim,base
+Bd,1,problema,Provável 'brought down' (derrubado): by=dist e calcRTime=0.00 no único caso [inferência],negativo; tempo escondido: sim (sem tempo válido),base
+ByStwds,1,outro,By stewards: retirado pelos comissários (posição NR) [inferência coerente com os dados],neutro (não correu); tempo escondido: não se aplica,base
+Cght,1,lideranca,Caught: alcançado (Ld-CghtNrLn = liderou até ser alcançado perto da linha) [inferência],neutro; tempo escondido: não,base
+Ckd,1,problema,Checked: freou [inferência],negativo; tempo escondido: sim,base
+CrdW,1,problema,Crowded wide: apertado e levado para fora [inferência],negativo; tempo escondido: sim,base
+CutIn,1,posicao,Cut in: cortou para dentro na curva indicada [inferência],neutro; tempo escondido: não,base
+Fdd,1,final,Faded: perdeu rendimento no fim [inferência],negativo; tempo escondido: não,base
+GngWll,1,final,Going well: ia bem (aparece após 'CrdRnIn') [inferência],positivo; tempo escondido: não,base
+In Season,1,outro,"In season: cadela no cio, retirada (posição NR) [inferência coerente com os dados]",neutro (não correu); tempo escondido: não se aplica,base
+KO,1,problema,"Knocked over: derrubado (by=dist, calcRTime=0.00) [inferência]",negativo; tempo escondido: sim (sem tempo válido),base
+MsdTrbl,1,outro,Missed trouble: escapou da confusão [inferência],positivo (circunstancial); tempo escondido: não,base
+RnW,1,posicao,Ran wide: abriu na curva indicada [inferência],negativo; tempo escondido: parcial (perda de terreno),base
+Sn2nd,1,lideranca,Soon 2nd: logo em 2º [inferência],neutro; tempo escondido: não,base
+StydWll,1,final,Stayed well: sustentou bem a distância [inferência],positivo; tempo escondido: não,base
+WtVartn,1,outro,Weight variation: retirado por variação de peso (posição NR) [inferência coerente com os dados],neutro (não correu); tempo escondido: não se aplica,base
+Ld{N},67,lideranca,"Assumiu a ponta na curva/fração N (Ld1, Ld3, Ld1/2...) e não a perdeu","positivo; tempo escondido: não; pos. final média 1.00, vitórias 100% (n=59); dCalc -0.24 s (n=42)",variante
+LdNrLn,21,lideranca,Led near line: assumiu a ponta perto da linha de chegada,"positivo; tempo escondido: não; pos. final média 1.00, vitórias 100% (n=21); dCalc -0.03 s (n=13)",variante
+Ld-{N},20,lideranca,"Liderou da largada até N e perdeu a ponta (Ld-1/2, Ld-3; nos resultados 'LdTo1'); as 2 vitórias vêm de retomada (outro Ld ou CmAgn depois)","neutro (perdeu a ponta); tempo escondido: não; pos. final média 3.33, vitórias 11% (n=18); dCalc -0.05 s (n=8)",variante
+Ld{N}-NrLn,14,lideranca,Liderou de N até perto da linha e foi alcançado,"positivo (corrida boa sem vitória); tempo escondido: não; pos. final média 2.21, vitórias 0% (n=14); dCalc -0.21 s (n=9)",variante
+Ld{N}-{N},10,lideranca,"Liderou de N até M (Ld1-4, Ld3-5) e perdeu a ponta; a única vitória vem de retomada (LdNrLn depois)","neutro (perdeu a ponta); tempo escondido: não; pos. final média 3.88, vitórias 12% (n=8)",variante
+LdRnIn,8,lideranca,Led run-in: assumiu a ponta na reta final,"positivo; tempo escondido: não; pos. final média 1.00, vitórias 100% (n=6); dCalc -0.18 s (n=5)",variante
+Ld-NrLn,5,lideranca,Liderou da largada até perto da linha e foi alcançado,"positivo (corrida boa sem vitória); tempo escondido: não; pos. final média 2.25, vitórias 0% (n=4)",variante
+Ld-RnIn,3,lideranca,Liderou da largada até a reta final,"neutro (perdeu a ponta); tempo escondido: não; pos. final média 2.00, vitórias 0% (n=3)",variante
+Ld{N}-CrdRnIn,2,lideranca,Liderou de N até ser apertado na reta final,negativo; tempo escondido: sim (perdeu a ponta por interferência),variante
+LdRnUp,1,lideranca,Led run-up: liderou já na corrida até a 1ª curva,positivo; tempo escondido: não,variante
+Ld{N}-RnIn,1,lideranca,Liderou de N até a reta final,neutro (perdeu a ponta); tempo escondido: não,variante
+Ld{N}-Crd{N},1,lideranca,Liderou de N até ser apertado na curva M (Ld1-Crd3),negativo; tempo escondido: sim (perdeu a ponta por interferência),variante
+Ld{N}-CrdNrLn,1,lideranca,Liderou de N até ser apertado perto da linha,negativo; tempo escondido: sim (perdeu a ponta por interferência),variante
+Ld-CghtNrLn,1,lideranca,Liderou até ser alcançado perto da linha,positivo (corrida boa sem vitória); tempo escondido: não,variante
+SnLd-RnIn,2,lideranca,Logo assumiu a ponta e liderou até a reta final (2 de 2 terminaram em 2º),neutro (perdeu a ponta); tempo escondido: não,variante
+CrdStt,15,largada,Crowded start: apertado na largada (sozinho ou em lista: CrdStt&1),"negativo; tempo escondido: sim; pos. final média 4.36, vitórias 14% (n=14); dCalc +0.03 s (n=13)",variante
+StmbStt,8,largada,Stumbled start: tropeçou na largada (inclui StmbSltStt = tropeçou levemente),"negativo; tempo escondido: sim; pos. final média 4.71, vitórias 0% (n=7)",variante
+StmbTrps,1,largada,Stumbled traps: tropeçou na saída das caixas,negativo; tempo escondido: sim,variante
+Blk&FellStt,1,largada,Bloqueado e caiu na largada,negativo; tempo escondido: sim (sem tempo válido),variante
+CrdRnUp,17,problema,Apertado na corrida até a 1ª curva,"negativo; tempo escondido: sim; pos. final média 4.29, vitórias 6% (n=17); dCalc +0.13 s (n=11)",variante
+CrdRnIn,16,problema,Apertado na reta final,"negativo; tempo escondido: sim; pos. final média 3.81, vitórias 0% (n=16); dCalc +0.08 s (n=7)",variante
+1,296,outro,LOCAL do evento: curva 1,neutro (local do evento),local
+3,110,outro,LOCAL do evento: curva 3,neutro (local do evento),local
+2,93,outro,LOCAL do evento: curva 2,neutro (local do evento),local
+1/4,66,outro,LOCAL do evento: a 1/4 do percurso (entre as curvas 1 e 2 na ordem das listas),neutro (local do evento),local
+4,65,outro,LOCAL do evento: curva 4,neutro (local do evento),local
+NrLn,44,outro,LOCAL do evento: near line: perto da linha de chegada,neutro (local do evento),local
+RnIn,40,outro,LOCAL do evento: run-in: reta final,neutro (local do evento),local
+1/2,31,outro,LOCAL do evento: na metade do percurso (entre as curvas 2 e 3; nos resultados = 'half'),neutro (local do evento),local
+Stt,24,outro,LOCAL do evento: start: na largada,neutro (local do evento),local
+RnUp,22,outro,LOCAL do evento: run-up: corrida da largada até a 1ª curva,neutro (local do evento),local
+3/4,17,outro,LOCAL do evento: a 3/4 do percurso (entre as curvas 3 e 4),neutro (local do evento),local
+5,5,outro,LOCAL do evento: curva 5 (provas longas),neutro (local do evento),local
+6,3,outro,LOCAL do evento: curva 6 (provas longas),neutro (local do evento),local
+Trps,1,outro,LOCAL do evento: traps: nas caixas de largada,neutro (local do evento),local
+Slt,2,outro,"Slightly: levemente (prefixo em SltCrd, sufixo em StmbSltStt; nos resultados 'slightly crowded' = SltCrd)",atenua o problema que acompanha,modificador
+V (prefixo),20,outro,"Very: muito (VSAw, VQAw, VW)",intensifica a palavra que acompanha,modificador
+A (prefixo),42,outro,"Always: sempre (ALd, A2nd, A3rd, AHandy)",neutro,modificador
+Sn (prefixo),6,outro,"Soon: logo (SnLd, Sn2nd)",neutro,modificador
+&,144,outro,CONECTOR 'e': une locais do mesmo evento (Crd1&2) ou eventos no mesmo local (Blk&Fell1),neutro,conector
+- (transição),147,outro,"CONECTOR 'para' entre posições: Rls-Mid, Mid-Rls, Mid-W (nos resultados 'To': RlsToMid)",neutro,conector
+- (faixa),62,outro,CONECTOR 'até': Ld1-4 = da curva 1 até a 4; Ld-1/2 = até a metade (nos resultados 'To': LdTo1),neutro,conector
+Fr,1,outro,CONECTOR 'from': 2ndFr1-4 = em 2º da curva 1 até a 4,neutro,conector
+(HT),10,outro,Hand timed: cronometragem manual (10 de 10 linhas com sectionalTime vazio),neutro; tempo menos confiável e sem sectional,marcador
+Mid,435,posicao,pelo meio,neutro; tempo escondido: não,inteiro
+SAw,289,largada,saída lenta,"negativo; tempo escondido: parcial (custa cerca de 0.14 s frente às corridas limpas do próprio cão, mas é traço habitual)",inteiro
+W,245,posicao,aberto (por fora),neutro; tempo escondido: não,inteiro
+MsdBrk,145,largada,perdeu a largada,negativo; tempo escondido: parcial,inteiro
+Rls,144,posicao,junto à cerca,neutro; tempo escondido: não,inteiro
+Crd1,139,problema,apertado na curva 1,negativo; tempo escondido: sim,inteiro
+RnOn,135,final,seguiu forte no final,positivo; tempo escondido: não,inteiro
+EP,128,largada,velocidade inicial,positivo; tempo escondido: não,inteiro
+EvCh,106,final,teve todas as chances,neutro (sem desculpa); tempo escondido: não (tempo confiável),inteiro
+QAw,88,largada,saída rápida,positivo; tempo escondido: não,inteiro
+Rls-Mid,59,posicao,da cerca para o meio,neutro; tempo escondido: não,inteiro
+Mid-Rls,50,posicao,do meio para a cerca,neutro; tempo escondido: não,inteiro
+Crd3,44,problema,apertado na curva 3,negativo; tempo escondido: sim,inteiro
+Mid-W,38,posicao,do meio para fora,neutro; tempo escondido: não,inteiro
+ALd,36,lideranca,liderou de ponta a ponta,positivo; tempo escondido: não,inteiro
+Crd1/4,29,problema,apertado a 1/4 do percurso,negativo; tempo escondido: sim,inteiro
+Crd2,24,problema,apertado na curva 2,negativo; tempo escondido: sim,inteiro
+ClrRn,23,outro,corrida limpa,neutro (sem desculpa); tempo escondido: não (tempo confiável),inteiro
+FnWll,23,final,terminou bem,positivo; tempo escondido: não,inteiro
+LdNrLn,21,lideranca,assumiu a ponta perto da linha,positivo (terminou na frente),inteiro
+Crd1&2,15,problema,apertado na curva 1 e na curva 2,negativo; tempo escondido: sim,inteiro
+Ld1,15,lideranca,assumiu a ponta na curva 1,positivo (terminou na frente),inteiro
+Ld4,14,lideranca,assumiu a ponta na curva 4,positivo (terminou na frente),inteiro
+Blk1,13,problema,bloqueado na curva 1,negativo; tempo escondido: sim (o maior desvio de tempo),inteiro
+VSAw,13,largada,saída muito lenta,negativo; tempo escondido: sim (perda grande na saída),inteiro
+Crd4,12,problema,apertado na curva 4,negativo; tempo escondido: sim,inteiro
+Fcd-Ck1,12,problema,forçado a frear na curva 1,negativo; tempo escondido: sim,inteiro
+HldOn,12,final,segurou a vitória,positivo; tempo escondido: não,inteiro
+Crd1&1/4,11,problema,apertado na curva 1 e a 1/4 do percurso,negativo; tempo escondido: sim,inteiro
+Ld3,11,lideranca,assumiu a ponta na curva 3,positivo (terminou na frente),inteiro
+Crd1&3,10,problema,apertado na curva 1 e na curva 3,negativo; tempo escondido: sim,inteiro
+(HT),9,outro,cronometragem manual,cronometragem manual (tempo menos confiável),inteiro
+EvAw,9,largada,saída no nível dos demais,neutro; tempo escondido: não,inteiro
+Ld2,9,lideranca,assumiu a ponta na curva 2,positivo (terminou na frente),inteiro
+LdRnIn,8,lideranca,assumiu a ponta na reta final,positivo (terminou na frente),inteiro
+Bmp1,7,problema,levou trombada na curva 1,negativo; tempo escondido: sim,inteiro
+CrdRnIn,7,problema,apertado na reta final,negativo; tempo escondido: sim,inteiro
+CrdRnUp,7,problema,apertado na corrida até a 1ª curva,negativo; tempo escondido: sim,inteiro
+Ld1/2,7,lideranca,assumiu a ponta na metade do percurso,positivo (terminou na frente),inteiro
+StmbStt,7,largada,tropeçou na largada,negativo; tempo escondido: sim,inteiro
+Crd3/4,6,problema,apertado a 3/4 do percurso,negativo; tempo escondido: sim,inteiro
+CrdStt,6,largada,apertado na largada,negativo; tempo escondido: sim,inteiro
+CrdStt&1,6,problema,apertado na largada e na curva 1,negativo; tempo escondido: sim,inteiro
+LckdEP,6,largada,faltou velocidade inicial,"negativo; tempo escondido: não (limitação do cão, não desculpa)",inteiro
+Ld-1/2,6,lideranca,liderou até a metade do percurso,neutro (liderou e perdeu a ponta),inteiro
+Ld1-NrLn,6,lideranca,liderou desde a curva 1 até perto da linha,"positivo (liderou até perto da linha, sem vencer)",inteiro
+Crd1&4,5,problema,apertado na curva 1 e na curva 4,negativo; tempo escondido: sim,inteiro
+Crd1/2,5,problema,apertado na metade do percurso,negativo; tempo escondido: sim,inteiro
+Fcd-Ck3,5,problema,forçado a frear na curva 3,negativo; tempo escondido: sim,inteiro
+Ld-3,5,lideranca,liderou até a curva 3,neutro (liderou e perdeu a ponta),inteiro
+Ld-NrLn,5,lideranca,liderou até perto da linha,"positivo (liderou até perto da linha, sem vencer)",inteiro
+Blk3,4,problema,bloqueado na curva 3,negativo; tempo escondido: sim (o maior desvio de tempo),inteiro
+Crd1&RnIn,4,problema,apertado na curva 1 e na reta final,negativo; tempo escondido: sim,inteiro
+Crd1/4&2,4,problema,apertado a 1/4 do percurso e na curva 2,negativo; tempo escondido: sim,inteiro
+Crd2&3,4,problema,apertado na curva 2 e na curva 3,negativo; tempo escondido: sim,inteiro
+Ld-4,4,lideranca,liderou até a curva 4,neutro (liderou e perdeu a ponta),inteiro
+A2nd,3,lideranca,sempre em 2º,neutro; tempo escondido: não,inteiro
+Blk&Fell1,3,problema,bloqueado na curva 1; caiu na curva 1,negativo; tempo escondido: sim (o maior desvio de tempo) | negativo; tempo escondido: sim (sem tempo válido),inteiro
+Crd1&2&3,3,problema,"apertado na curva 1, na curva 2 e na curva 3",negativo; tempo escondido: sim,inteiro
+Crd1/4&3,3,problema,apertado a 1/4 do percurso e na curva 3,negativo; tempo escondido: sim,inteiro
+Crd3&4,3,problema,apertado na curva 3 e na curva 4,negativo; tempo escondido: sim,inteiro
+DrewClr,3,lideranca,abriu vantagem,positivo; tempo escondido: não,inteiro
+Fcd-Ck1/2,3,problema,forçado a frear na metade do percurso,negativo; tempo escondido: sim,inteiro
+Fcd-Ckd1,3,problema,forçado a frear na curva 1,negativo; tempo escondido: sim,inteiro
+Lame,3,outro,retirado: manco,neutro (não correu); tempo escondido: não se aplica,inteiro
+Ld-RnIn,3,lideranca,liderou até a reta final,neutro (liderou e perdeu a ponta),inteiro
+Ld3/4,3,lideranca,assumiu a ponta a 3/4 do percurso,positivo (terminou na frente),inteiro
+Ld4-NrLn,3,lideranca,liderou desde a curva 4 até perto da linha,"positivo (liderou até perto da linha, sem vencer)",inteiro
+Ld6,3,lideranca,assumiu a ponta na curva 6,positivo (terminou na frente),inteiro
+SnLd,3,lideranca,logo assumiu a ponta,positivo; tempo escondido: não,inteiro
+A3rd,2,lideranca,sempre em 3º,neutro; tempo escondido: não,inteiro
+Blk1/2,2,problema,bloqueado na metade do percurso,negativo; tempo escondido: sim (o maior desvio de tempo),inteiro
+Blk2,2,problema,bloqueado na curva 2,negativo; tempo escondido: sim (o maior desvio de tempo),inteiro
+Crd,2,problema,apertado,negativo; tempo escondido: sim,inteiro
+Crd&Fcd-Ck1,2,problema,apertado na curva 1; forçado a frear na curva 1,negativo; tempo escondido: sim,inteiro
+Crd1&1/2,2,problema,apertado na curva 1 e na metade do percurso,negativo; tempo escondido: sim,inteiro
+Crd1&2&4,2,problema,"apertado na curva 1, na curva 2 e na curva 4",negativo; tempo escondido: sim,inteiro
+Crd1&3/4,2,problema,apertado na curva 1 e a 3/4 do percurso,negativo; tempo escondido: sim,inteiro
+CrdRnUp&1,2,problema,apertado na corrida até a 1ª curva e na curva 1,negativo; tempo escondido: sim,inteiro
+CrdRnUp&2,2,problema,apertado na corrida até a 1ª curva e na curva 2,negativo; tempo escondido: sim,inteiro
+FAw,2,largada,saída rápida,positivo; tempo escondido: não,inteiro
+Fcd-Ck&Blk2,2,problema,forçado a frear na curva 2; bloqueado na curva 2,negativo; tempo escondido: sim | negativo; tempo escondido: sim (o maior desvio de tempo),inteiro
+Fcd-Ck&Crd1,2,problema,forçado a frear na curva 1; apertado na curva 1,negativo; tempo escondido: sim,inteiro
+Fcd-Ck2,2,problema,forçado a frear na curva 2,negativo; tempo escondido: sim,inteiro
+Fcd-Ck4,2,problema,forçado a frear na curva 4,negativo; tempo escondido: sim,inteiro
+Fcd-CkRnIn,2,problema,forçado a frear na reta final,negativo; tempo escondido: sim,inteiro
+Fcd-Ckd2,2,problema,forçado a frear na curva 2,negativo; tempo escondido: sim,inteiro
+HitRls1,2,problema,bateu na cerca na curva 1,negativo; tempo escondido: sim,inteiro
+HitRls2,2,problema,bateu na cerca na curva 2,negativo; tempo escondido: sim,inteiro
+Ld-1,2,lideranca,liderou até a curva 1,neutro (liderou e perdeu a ponta),inteiro
+Ld1-4,2,lideranca,liderou desde a curva 1 até a curva 4,neutro (liderou e perdeu a ponta),inteiro
+Ld2-NrLn,2,lideranca,liderou desde a curva 2 até perto da linha,"positivo (liderou até perto da linha, sem vencer)",inteiro
+Ld3-4,2,lideranca,liderou desde a curva 3 até a curva 4,neutro (liderou e perdeu a ponta),inteiro
+MidRnIn,2,posicao,pelo meio na reta final,neutro; tempo escondido: não,inteiro
+NnArrvl,2,outro,retirado: não compareceu,neutro (não correu); tempo escondido: não se aplica,inteiro
+NvrShwd,2,final,nunca apareceu,negativo; tempo escondido: não (sem desculpa),inteiro
+RlsRnIn,2,posicao,junto à cerca na reta final,neutro; tempo escondido: não,inteiro
+SnLd-RnIn,2,lideranca,logo assumiu a ponta e liderou até a reta final,neutro (liderou e perdeu a ponta),inteiro
+ToRls,2,posicao,foi para a cerca,neutro; tempo escondido: não,inteiro
+VQAw,2,largada,saída muito rápida,positivo; tempo escondido: não,inteiro
+2ndFr1-4,1,lideranca,em 2º desde a curva 1 até a curva 4,neutro; tempo escondido: não,inteiro
+AHandy,1,lideranca,sempre bem colocado,neutro; tempo escondido: não,inteiro
+Awk2,1,problema,desajeitado na curva 2,negativo; tempo escondido: sim,inteiro
+Bd1/4,1,problema,derrubado (provável 'brought down') a 1/4 do percurso,negativo; tempo escondido: sim (sem tempo válido),inteiro
+Blk&FellStt,1,largada,bloqueado na largada; caiu na largada,negativo; tempo escondido: sim (o maior desvio de tempo) | negativo; tempo escondido: sim (sem tempo válido),inteiro
+Blk&Stmb1,1,problema,bloqueado na curva 1; tropeçou na curva 1,negativo; tempo escondido: sim (o maior desvio de tempo) | negativo; tempo escondido: sim,inteiro
+Blk1/4,1,problema,bloqueado a 1/4 do percurso,negativo; tempo escondido: sim (o maior desvio de tempo),inteiro
+Blk4,1,problema,bloqueado na curva 4,negativo; tempo escondido: sim (o maior desvio de tempo),inteiro
+Bmp1&1/4,1,problema,levou trombada na curva 1 e a 1/4 do percurso,negativo; tempo escondido: sim,inteiro
+Bmp5,1,problema,levou trombada na curva 5,negativo; tempo escondido: sim,inteiro
+ByStwds,1,outro,retirado pelos comissários,neutro (não correu); tempo escondido: não se aplica,inteiro
+Chl&Crd4,1,final,desafiou na curva 4; apertado na curva 4,neutro/positivo; tempo escondido: não | negativo; tempo escondido: sim,inteiro
+Chl1/2,1,final,desafiou na metade do percurso,neutro/positivo; tempo escondido: não,inteiro
+Chl3,1,final,desafiou na curva 3,neutro/positivo; tempo escondido: não,inteiro
+ChlNrLn,1,final,desafiou perto da linha,neutro/positivo; tempo escondido: não,inteiro
+ChlRnIn,1,final,desafiou na reta final,neutro/positivo; tempo escondido: não,inteiro
+Ckd1,1,problema,freou na curva 1,negativo; tempo escondido: sim,inteiro
+CmAgn,1,final,reagiu de novo,positivo; tempo escondido: não,inteiro
+CmAgn(HT),1,final,reagiu de novo (cronometragem manual),positivo; tempo escondido: não | cronometragem manual (tempo menos confiável),inteiro
+Crd&Fcd-Ck3,1,problema,apertado na curva 3; forçado a frear na curva 3,negativo; tempo escondido: sim,inteiro
+Crd&Fell4,1,problema,apertado na curva 4; caiu na curva 4,negativo; tempo escondido: sim | negativo; tempo escondido: sim (sem tempo válido),inteiro
+Crd&Ld1-NrLn,1,problema,apertado na curva 1; liderou desde a curva 1 até perto da linha,"negativo; tempo escondido: sim | positivo (liderou até perto da linha, sem vencer)",inteiro
+Crd&Ld3/4,1,problema,apertado a 3/4 do percurso; assumiu a ponta a 3/4 do percurso,negativo; tempo escondido: sim | positivo (terminou na frente),inteiro
+Crd&Ld4,1,problema,apertado na curva 4; assumiu a ponta na curva 4,negativo; tempo escondido: sim | positivo (terminou na frente),inteiro
+Crd&Stmb1/4,1,problema,apertado a 1/4 do percurso; tropeçou a 1/4 do percurso,negativo; tempo escondido: sim,inteiro
+Crd&VW2,1,problema,apertado na curva 2; muito aberto na curva 2,negativo; tempo escondido: sim | negativo; tempo escondido: parcial (perda de terreno),inteiro
+Crd1&1/4&3,1,problema,"apertado na curva 1, a 1/4 do percurso e na curva 3",negativo; tempo escondido: sim,inteiro
+Crd1&1/4&4,1,problema,"apertado na curva 1, a 1/4 do percurso e na curva 4",negativo; tempo escondido: sim,inteiro
+Crd1&1/4&RnIn,1,problema,"apertado na curva 1, a 1/4 do percurso e na reta final",negativo; tempo escondido: sim,inteiro
+Crd1&2&3&4,1,problema,"apertado na curva 1, na curva 2, na curva 3 e na curva 4",negativo; tempo escondido: sim,inteiro
+Crd1/4&2&3,1,problema,"apertado a 1/4 do percurso, na curva 2 e na curva 3",negativo; tempo escondido: sim,inteiro
+Crd1/4&3&4,1,problema,"apertado a 1/4 do percurso, na curva 3 e na curva 4",negativo; tempo escondido: sim,inteiro
+Crd2&3&4,1,problema,"apertado na curva 2, na curva 3 e na curva 4",negativo; tempo escondido: sim,inteiro
+Crd2&4,1,problema,apertado na curva 2 e na curva 4,negativo; tempo escondido: sim,inteiro
+Crd3&RnIn,1,problema,apertado na curva 3 e na reta final,negativo; tempo escondido: sim,inteiro
+Crd3/4&4,1,problema,apertado a 3/4 do percurso e na curva 4,negativo; tempo escondido: sim,inteiro
+Crd4&RnIn,1,problema,apertado na curva 4 e na reta final,negativo; tempo escondido: sim,inteiro
+Crd5,1,problema,apertado na curva 5,negativo; tempo escondido: sim,inteiro
+CrdRnUp&1&1/4,1,problema,"apertado na corrida até a 1ª curva, na curva 1 e a 1/4 do percurso",negativo; tempo escondido: sim,inteiro
+CrdRnUp&1&2,1,problema,"apertado na corrida até a 1ª curva, na curva 1 e na curva 2",negativo; tempo escondido: sim,inteiro
+CrdRnUp&1/2&3,1,problema,"apertado na corrida até a 1ª curva, na metade do percurso e na curva 3",negativo; tempo escondido: sim,inteiro
+CrdRnUp&1/4&2,1,problema,"apertado na corrida até a 1ª curva, a 1/4 do percurso e na curva 2",negativo; tempo escondido: sim,inteiro
+CrdRnUp&2&3&3/4,1,problema,"apertado na corrida até a 1ª curva, na curva 2, na curva 3 e a 3/4 do percurso",negativo; tempo escondido: sim,inteiro
+CrdStt&1&1/4,1,problema,"apertado na largada, na curva 1 e a 1/4 do percurso",negativo; tempo escondido: sim,inteiro
+CrdStt&1/4&2,1,problema,"apertado na largada, a 1/4 do percurso e na curva 2",negativo; tempo escondido: sim,inteiro
+CrdStt&RnUp,1,problema,apertado na largada e na corrida até a 1ª curva,negativo; tempo escondido: sim,inteiro
+CrdW1,1,problema,apertado e levado para fora na curva 1,negativo; tempo escondido: sim,inteiro
+CutIn1,1,posicao,cortou para dentro na curva 1,neutro; tempo escondido: não,inteiro
+DrewClr1,1,lideranca,abriu vantagem na curva 1,positivo; tempo escondido: não,inteiro
+Fcd-Ck&Bmp1,1,problema,forçado a frear na curva 1; levou trombada na curva 1,negativo; tempo escondido: sim,inteiro
+Fcd-Ck&Crd1/4,1,problema,forçado a frear a 1/4 do percurso; apertado a 1/4 do percurso,negativo; tempo escondido: sim,inteiro
+Fcd-Ck3/4,1,problema,forçado a frear a 3/4 do percurso,negativo; tempo escondido: sim,inteiro
+Fcd-Ck3/4&4,1,problema,forçado a frear a 3/4 do percurso e na curva 4,negativo; tempo escondido: sim,inteiro
+Fcd-CkNrLn,1,problema,forçado a frear perto da linha,negativo; tempo escondido: sim,inteiro
+Fcd-CkRnUp,1,problema,forçado a frear na corrida até a 1ª curva,negativo; tempo escondido: sim,inteiro
+Fcd-Ckd1&3,1,problema,forçado a frear na curva 1 e na curva 3,negativo; tempo escondido: sim,inteiro
+Fcd-Ckd3,1,problema,forçado a frear na curva 3,negativo; tempo escondido: sim,inteiro
+FcdW1/2,1,problema,forçado a abrir na metade do percurso,negativo; tempo escondido: sim (perda de terreno),inteiro
+FcdW2,1,problema,forçado a abrir na curva 2,negativo; tempo escondido: sim (perda de terreno),inteiro
+Fdd,1,final,perdeu rendimento no fim,negativo; tempo escondido: não,inteiro
+GngWll,1,final,ia bem,positivo; tempo escondido: não,inteiro
+HitRls,1,problema,bateu na cerca,negativo; tempo escondido: sim,inteiro
+Imp1,1,problema,impedido na curva 1,negativo; tempo escondido: sim,inteiro
+Imp3,1,problema,impedido na curva 3,negativo; tempo escondido: sim,inteiro
+ImpRnIn,1,problema,impedido na reta final,negativo; tempo escondido: sim,inteiro
+In Season,1,outro,retirada: cadela no cio,neutro (não correu); tempo escondido: não se aplica,inteiro
+KO1,1,problema,derrubado na curva 1,negativo; tempo escondido: sim (sem tempo válido),inteiro
+Ld-1/4,1,lideranca,liderou até 1/4 do percurso,neutro (liderou e perdeu a ponta),inteiro
+Ld-3/4,1,lideranca,liderou até 3/4 do percurso,neutro (liderou e perdeu a ponta),inteiro
+Ld-5,1,lideranca,liderou até a curva 5,neutro (liderou e perdeu a ponta),inteiro
+Ld-CghtNrLn,1,lideranca,liderou até ser alcançado perto da linha,"positivo (liderou até perto da linha, sem vencer)",inteiro
+Ld1-1/2,1,lideranca,liderou desde a curva 1 até a metade do percurso,neutro (liderou e perdeu a ponta),inteiro
+Ld1-2,1,lideranca,liderou desde a curva 1 até a curva 2,neutro (liderou e perdeu a ponta),inteiro
+Ld1-Crd3,1,lideranca,liderou desde a curva 1 até ser apertado na curva 3,negativo; tempo escondido: sim (perdeu a ponta por interferência),inteiro
+Ld1-RnIn,1,lideranca,liderou desde a curva 1 até a reta final,neutro (liderou e perdeu a ponta),inteiro
+Ld1/2-CrdRnIn,1,lideranca,liderou desde a metade do percurso até ser apertado na reta final,negativo; tempo escondido: sim (perdeu a ponta por interferência),inteiro
+Ld1/2-NrLn,1,lideranca,liderou desde a metade do percurso até perto da linha,"positivo (liderou até perto da linha, sem vencer)",inteiro
+Ld1/4,1,lideranca,assumiu a ponta a 1/4 do percurso,positivo (terminou na frente),inteiro
+Ld1/4-4,1,lideranca,liderou desde 1/4 do percurso até a curva 4,neutro (liderou e perdeu a ponta),inteiro
+Ld1/4-NrLn,1,lideranca,liderou desde 1/4 do percurso até perto da linha,"positivo (liderou até perto da linha, sem vencer)",inteiro
+Ld2-3,1,lideranca,liderou desde a curva 2 até a curva 3,neutro (liderou e perdeu a ponta),inteiro
+Ld2-4,1,lideranca,liderou desde a curva 2 até a curva 4,neutro (liderou e perdeu a ponta),inteiro
+Ld2-CrdRnIn,1,lideranca,liderou desde a curva 2 até ser apertado na reta final,negativo; tempo escondido: sim (perdeu a ponta por interferência),inteiro
+Ld3-5,1,lideranca,liderou desde a curva 3 até a curva 5,neutro (liderou e perdeu a ponta),inteiro
+Ld4-CrdNrLn,1,lideranca,liderou desde a curva 4 até ser apertado perto da linha,negativo; tempo escondido: sim (perdeu a ponta por interferência),inteiro
+Ld5,1,lideranca,assumiu a ponta na curva 5,positivo (terminou na frente),inteiro
+LdRnUp,1,lideranca,assumiu a ponta na corrida até a 1ª curva,positivo (terminou na frente),inteiro
+Mid1,1,posicao,pelo meio na curva 1,neutro; tempo escondido: não,inteiro
+MidRnUp,1,posicao,pelo meio na corrida até a 1ª curva,neutro; tempo escondido: não,inteiro
+MsdTrbl,1,outro,escapou da confusão,positivo (circunstancial); tempo escondido: não,inteiro
+Non Arrival,1,outro,retirado: não compareceu,neutro (não correu); tempo escondido: não se aplica,inteiro
+RnW2,1,posicao,abriu na curva 2,negativo; tempo escondido: parcial (perda de terreno),inteiro
+SltCrd&Ld1,1,problema,levemente apertado na curva 1; assumiu a ponta na curva 1,negativo; tempo escondido: sim | positivo (terminou na frente),inteiro
+Sn2nd,1,lideranca,logo em 2º,neutro; tempo escondido: não,inteiro
+StmbSltStt,1,largada,tropeçou levemente na largada,negativo; tempo escondido: sim,inteiro
+StmbTrps,1,largada,tropeçou nas caixas,negativo; tempo escondido: sim,inteiro
+StydWll,1,final,sustentou bem a distância,positivo; tempo escondido: não,inteiro
+VW,1,posicao,muito aberto,negativo; tempo escondido: parcial (perda de terreno),inteiro
+VW1-2,1,posicao,muito aberto desde a curva 1 até a curva 2,negativo; tempo escondido: parcial (perda de terreno),inteiro
+VW1/4,1,posicao,muito aberto a 1/4 do percurso,negativo; tempo escondido: parcial (perda de terreno),inteiro
+VW2,1,posicao,muito aberto na curva 2,negativo; tempo escondido: parcial (perda de terreno),inteiro
+WRnIn,1,posicao,aberto (por fora) na reta final,neutro; tempo escondido: não,inteiro
+WRnUp,1,posicao,aberto (por fora) na corrida até a 1ª curva,neutro; tempo escondido: não,inteiro
+WRnUp&RnIn,1,posicao,aberto (por fora) na corrida até a 1ª curva e na reta final,neutro; tempo escondido: não,inteiro
+WtVartn,1,outro,retirado: variação de peso,neutro (não correu); tempo escondido: não se aplica,inteiro

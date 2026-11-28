@@ -1,0 +1,46 @@
+bloco,amostra,chave,n,v1,v2,v3,v4,v5
+por_trap,todas as linhas nao trial,1,100,3.59,0.16,0.47,3.26,0.46
+por_trap,todas as linhas nao trial,2,162,3.574,0.1111,0.463,3.683,0.5617
+por_trap,todas as linhas nao trial,3,209,3.488,0.1435,0.4641,3.675,0.5263
+por_trap,todas as linhas nao trial,4,204,3.377,0.1618,0.5147,4.01,0.4461
+por_trap,todas as linhas nao trial,5,153,3.667,0.1046,0.4575,4.283,0.4771
+por_trap,todas as linhas nao trial,6,205,3.688,0.1366,0.4049,4.059,0.2634
+por_trap,Monmore 480 m,1,53,3.566,0.1887,0.4528,3.283,0.3208
+por_trap,Monmore 480 m,2,120,3.517,0.1167,0.4833,3.583,0.575
+por_trap,Monmore 480 m,3,142,3.465,0.169,0.4648,3.746,0.5
+por_trap,Monmore 480 m,4,128,3.414,0.1484,0.5156,4.086,0.4531
+por_trap,Monmore 480 m,5,87,3.69,0.1149,0.4598,4.425,0.5287
+por_trap,Monmore 480 m,6,132,3.735,0.1212,0.3939,4.038,0.3182
+por_trap,Monmore 264 m,1,21,3.857,0.0952,0.4286,3.429,0.5714
+por_trap,Monmore 264 m,2,22,3.727,0.0909,0.3636,4.0,0.4091
+por_trap,Monmore 264 m,3,32,3.875,0.0625,0.375,3.531,0.6562
+por_trap,Monmore 264 m,4,32,4.25,0.0625,0.3125,3.75,0.4375
+por_trap,Monmore 264 m,5,26,4.115,0.0,0.2692,4.077,0.4231
+por_trap,Monmore 264 m,6,50,3.74,0.16,0.38,4.24,0.08
+por_trap,82 caes card (todas as pistas),1,61,3.426,0.1803,0.5082,3.016,0.4754
+por_trap,82 caes card (todas as pistas),2,68,3.529,0.1618,0.4706,3.716,0.5294
+por_trap,82 caes card (todas as pistas),3,45,3.667,0.0667,0.4222,3.6,0.5556
+por_trap,82 caes card (todas as pistas),4,63,3.286,0.1905,0.5556,3.444,0.4127
+por_trap,82 caes card (todas as pistas),5,59,3.542,0.1017,0.5254,3.655,0.4576
+por_trap,82 caes card (todas as pistas),6,57,3.298,0.2281,0.4561,3.228,0.3509
+por_trap,11 caes hist. completo,1,39,3.846,0.1282,0.4103,3.641,0.4359
+por_trap,11 caes hist. completo,2,94,3.606,0.0745,0.4574,3.66,0.5851
+por_trap,11 caes hist. completo,3,164,3.439,0.1646,0.4756,3.695,0.5183
+por_trap,11 caes hist. completo,4,141,3.418,0.1489,0.4965,4.262,0.461
+por_trap,11 caes hist. completo,5,94,3.745,0.1064,0.4149,4.67,0.4894
+por_trap,11 caes hist. completo,6,148,3.838,0.1014,0.3851,4.378,0.2297
+desvio_por_trap,todas,1,77,-0.0138,0.0295,,,
+desvio_por_trap,todas,2,138,0.0091,0.0206,,,
+desvio_por_trap,todas,3,181,0.0437,0.0218,,,
+desvio_por_trap,todas,4,183,0.021,0.0187,,,
+desvio_por_trap,todas,5,129,0.0369,0.0235,,,
+desvio_por_trap,todas,6,183,0.0047,0.0146,,,
+coerencia,todos,coerente,794,0.015,0.0091,713,3.565,0.4118
+coerencia,todos,adjacente,166,0.0453,0.022,146,3.458,0.5904
+coerencia,todos,oposto,38,-0.003,0.0511,23,3.553,0.4737
+coerencia,11 caes hist. completo,coerente,543,0.0081,0.0102,526,3.613,0.4088
+coerencia,11 caes hist. completo,adjacente,113,0.0743,0.0239,107,3.522,0.5929
+coerencia,11 caes hist. completo,oposto,18,-0.0083,0.0673,15,3.611,0.3889
+coerencia,82 caes card,coerente,251,0.0344,0.0195,187,3.462,0.4183
+coerencia,82 caes card,adjacente,53,-0.0342,0.0483,39,3.321,0.5849
+coerencia,82 caes card,oposto,20,0.0069,0.0815,8,3.5,0.55

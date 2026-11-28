@@ -1,0 +1,22 @@
+nome,valor,evidencia,confianca
+k_corpos_GB,"0,08 s por corpo","regressao em 876 linhas GB: k=0,0801 (ep 0,00007); RMSE 0,007 s",alta
+k_corpos_IRE,"0,07 s por corpo","regressao em 32 linhas de pistas irlandesas: k=0,0700 (ep 0,0002)",media (n=32)
+margens_curtas,"shd=0,01 s; hd=0,02 s; nk=0,03 s","14/14/7 linhas, todas exatas",alta
+identidade_calc,calc = tempo_vencedor + k*corpos + going/100 ('N'=0); 'dist' ou calc 0.00 => sem tempo,"n=1168: RMSE 0,0066 s; 98,5% dentro de ±0,01 s",alta
+estimador_mu,"media ponderada por recencia (peso 0,8^i, i=0 a mais recente) das ate 5 ultimas corridas nao-trial na mesma pista+distancia, <=120 dias, minimo 3","walk-forward n=674: RMSE 0,252 (media simples das 5: 0,255; mediana5 0,263; ultima 0,302; melhor3 0,317; melhor5 0,350)",media-alta
+desconto_transito_no_historico,"subtrair do calc das corridas passadas: 1 ocorrencia 0,18 s; 2 ocorrencias 0,28 s; 3+ 0,35 s; Blk 0,48 s","custos medidos vs corridas limpas (n=282/93/21/19); no walk-forward reduz RMSE de 0,255 para 0,249",media
+custo_esperado_transito_hoje,"somar a mu: (0,30 + 0,32*fracao de corridas com problema na janela) * 0,21 s (~0,06 a 0,13 s); global 0,10 s","45% das corridas tem problema; persistencia medida (inclinacao 0,32, ep 0,07)",media
+sigma_base_sprint,"0,20 s","RMSE walk-forward 0,201 (n=109, 20 caes); dp intra-cao 0,19",media
+sigma_base_padrao,"0,26 s (usar 0,30 para caes <24 meses, com <5 corridas na janela ou com dp proprio das ultimas 5 > 0,30 s)","RMSE walk-forward 0,261 (n=525, 46 caes); 0,252 nos 10 caes de historico longo e 0,320 nos 36 caes do card",media
+sigma_base_longa,"0,30 s","RMSE 0,292 (n=40, 1 cao); dp intra-cao 0,30 (3 caes)",baixa
+sigma_escala,"sigma ~ 0,060 * T^0,43 (T = tempo tipico em s); RMSE/T = 1,22% / 0,88% / 0,75%",ajuste aos tres pontos sprint/padrao/longa,baixa-media
+sigma_por_n_corridas,"sigma(n) = sigma0*sqrt(1+1/n); sigma0 = 0,18 / 0,235 / 0,265","RMSE por n. de corridas anteriores: 3->0,308; 4->0,253; 5->0,246",media
+correlacao_intra_corrida,"rho ~ 0,15 (opcional: multiplicar sqrt(sA^2+sB^2) por sqrt(1-rho) ~ 0,92)","r=+0,24 (83 pares) e r=+0,11 (159 pares; IC95 -0,06 a +0,27)",baixa
+ajuste_trial,"trial solo de sprint: +0,20 s; demais trials: 0; usar trials so quando houver <3 corridas na janela","trial - corridas: -0,026 (ep 0,030; n=88); sprint solo -0,199 (ep 0,069; n=14); padrao T3 +0,086 (ep 0,057; n=30)",baixa
+ajuste_largada,"0 em mu (ja embutido no calc de cada corrida); elasticidades para modulo opcional: +0,10 s no split => +0,117 s no final; +1 posicao na 1a curva => +0,04 s",em 70-83 pares o split recente nao previu a ordem na 1a curva (50-55%) nem melhorou a ordem final,baixa
+retorno_de_pausa,">=29 dias sem correr: +0,10 s em mu e sigma*1,2","1a corrida apos pausa: +0,09 (ep 0,09; n=11) a +0,16 (ep 0,06; n=9)",baixa
+prob_sem_tempo,~1% por corrida (queda/distanciado),9 de 1033 corridas sem calc,media
+degrau_de_grade,"Monmore 480 m: 0,145 s por degrau A (A4 28,81 ... A10 29,64); 264 m: 0,29 s (D3->D4); 630 m: 0,23 s por degrau S",n=553 / 152 / 51 corridas,"alta (480), media (264/630)"
+fallback_mu_por_grade,"mediana do tempo ajustado do vencedor do grade + 0,33 s","calc mediano dos caes da amostra - mediana do vencedor, por grade (0,25 a 0,40)",baixa-media
+mercado,"P(vitoria) ~ prob. implicita do SP / 1,28-1,39; favorito isolado vence ~34%","39/115 favoritos (IC95 26-43%); sobre-round 1,278 na unica corrida com 6 SP; razao real/implicita 0,72 na amostra",media-baixa
+peso_grade_trap_idade,sem ajuste,"efeitos dentro do ruido (ver Q6, Q7, Q8)",media

@@ -1,0 +1,85 @@
+bloco,linha_de_base,categoria,n,desvio_medio_s,ep,desvio_mediano_s,dp,custo_vs_limpas_s
+limpa x problema,dev_all,limpa (sem problema),502,-0.0633,0.0105,-0.07,0.2354,0.0
+limpa x problema,dev_all,com problema (qualquer),398,0.1335,0.0127,0.0975,0.2531,0.1968
+limpa x problema,dev_loc,limpa (sem problema),495,-0.074,0.0096,-0.08,0.2135,0.0
+limpa x problema,dev_loc,com problema (qualquer),396,0.1368,0.0125,0.11,0.2496,0.2108
+limpa x problema,dev_cln,limpa (sem problema),410,0.0099,0.0101,0.0,0.2052,0.0
+limpa x problema,dev_cln,com problema (qualquer),306,0.225,0.0144,0.2025,0.2527,0.2152
+por gravidade,dev_loc,0 limpa,495,-0.074,0.0096,-0.08,0.2135,0.0
+por gravidade,dev_loc,1 leve (1 Crd/FcdW/Awk),237,0.0923,0.0141,0.08,0.2164,0.1663
+por gravidade,dev_loc,2 moderada (Bmp/Imp/Ck/Stmb ou 2 oc.),117,0.1615,0.0247,0.15,0.267,0.2355
+por gravidade,dev_loc,3 forte (Blk/HitRls ou >=3 oc.),42,0.3189,0.0441,0.25,0.2858,0.3929
+por n. de ocorrencias,dev_loc,0 ocorrencias,495,-0.074,0.0096,-0.08,0.2135,0.0
+por n. de ocorrencias,dev_loc,1 ocorrencia,282,0.1056,0.0136,0.1,0.2283,0.1796
+por n. de ocorrencias,dev_loc,2 ocorrencias,93,0.2008,0.0291,0.215,0.2806,0.2747
+por n. de ocorrencias,dev_loc,3+ ocorrencias,21,0.2721,0.0631,0.18,0.2892,0.3461
+por tipo,dev_loc,so Crd x1,236,0.0911,0.0141,0.08,0.2159,0.1651
+por tipo,dev_loc,so Crd x2,72,0.1534,0.0326,0.085,0.2768,0.2274
+por tipo,dev_loc,so Crd x3+,18,0.2658,0.0705,0.15,0.299,0.3398
+por tipo,dev_loc,contem Bmp,2,0.18,0.16,0.18,0.2263,0.254
+por tipo,dev_loc,contem Blk (sem queda),19,0.4066,0.0605,0.37,0.2635,0.4805
+por tipo,dev_loc,contem Fcd-Ck/Ckd,37,0.1335,0.0378,0.15,0.2302,0.2075
+por tipo,dev_loc,contem Stmb,9,0.2822,0.0731,0.23,0.2192,0.3562
+por tipo,dev_loc,contem Imp,2,0.425,0.185,0.425,0.2616,0.499
+por tipo,dev_loc,contem HitRls,2,-0.0225,0.0275,-0.0225,0.0389,0.0515
+por tipo,dev_loc,contem FcdW,1,0.39,,0.39,,0.464
+por gravidade,dev_cln,0 limpa,410,0.0099,0.0101,0.0,0.2052,0.0
+por gravidade,dev_cln,1 leve (1 Crd/FcdW/Awk),188,0.1809,0.0159,0.1775,0.2184,0.171
+por gravidade,dev_cln,2 moderada (Bmp/Imp/Ck/Stmb ou 2 oc.),86,0.2606,0.0287,0.255,0.2658,0.2508
+por gravidade,dev_cln,3 forte (Blk/HitRls ou >=3 oc.),32,0.3886,0.057,0.335,0.3226,0.3787
+por n. de ocorrencias,dev_cln,0 ocorrencias,410,0.0099,0.0101,0.0,0.2052,0.0
+por n. de ocorrencias,dev_cln,1 ocorrencia,217,0.192,0.0155,0.18,0.2288,0.1822
+por n. de ocorrencias,dev_cln,2 ocorrencias,72,0.2979,0.0344,0.28,0.2923,0.2881
+por n. de ocorrencias,dev_cln,3+ ocorrencias,17,0.3376,0.0685,0.33,0.2826,0.3278
+por tipo,dev_cln,so Crd x1,187,0.1794,0.0159,0.175,0.2181,0.1696
+por tipo,dev_cln,so Crd x2,56,0.2541,0.0375,0.245,0.2809,0.2443
+por tipo,dev_cln,so Crd x3+,14,0.3207,0.0773,0.2725,0.2894,0.3109
+por tipo,dev_cln,contem Blk (sem queda),14,0.4796,0.0944,0.365,0.3531,0.4698
+por tipo,dev_cln,contem Fcd-Ck/Ckd,27,0.2402,0.0401,0.25,0.2083,0.2303
+por tipo,dev_cln,contem Stmb,6,0.3808,0.135,0.4375,0.3308,0.371
+por tipo,dev_cln,contem Imp,1,0.665,,0.665,,0.6551
+por tipo,dev_cln,contem HitRls,1,-0.02,,-0.02,,-0.0299
+por tipo,dev_cln,contem FcdW,1,0.45,,0.45,,0.4401
+limpa x problema — sprint,dev_loc,limpa (sem problema),109,-0.0519,0.0153,-0.055,0.1592,0.0
+limpa x problema — sprint,dev_loc,com problema (qualquer),65,0.1263,0.0265,0.115,0.2135,0.1782
+por n. de ocorrencias — sprint,dev_loc,0 ocorrencias,109,-0.0519,0.0153,-0.055,0.1592,0.0
+por n. de ocorrencias — sprint,dev_loc,1 ocorrencia,54,0.0974,0.0274,0.105,0.201,0.1493
+por n. de ocorrencias — sprint,dev_loc,2 ocorrencias,9,0.2589,0.0744,0.3,0.2231,0.3108
+por n. de ocorrencias — sprint,dev_loc,3+ ocorrencias,2,0.31,0.23,0.31,0.3253,0.3619
+limpa x problema — padrao,dev_loc,limpa (sem problema),360,-0.0865,0.0118,-0.0975,0.2247,0.0
+limpa x problema — padrao,dev_loc,com problema (qualquer),312,0.1418,0.0144,0.1125,0.2541,0.2284
+por n. de ocorrencias — padrao,dev_loc,0 ocorrencias,360,-0.0865,0.0118,-0.0975,0.2247,0.0
+por n. de ocorrencias — padrao,dev_loc,1 ocorrencia,212,0.1108,0.0159,0.1,0.2312,0.1974
+por n. de ocorrencias — padrao,dev_loc,2 ocorrencias,82,0.1919,0.0313,0.21,0.2838,0.2784
+por n. de ocorrencias — padrao,dev_loc,3+ ocorrencias,18,0.2792,0.0705,0.205,0.2992,0.3657
+limpa x problema — longa,dev_loc,limpa (sem problema),26,0.0075,0.0461,-0.07,0.2349,0.0
+limpa x problema — longa,dev_loc,com problema (qualquer),19,0.09,0.0674,0.06,0.2937,0.0825
+por n. de ocorrencias — longa,dev_loc,0 ocorrencias,26,0.0075,0.0461,-0.07,0.2349,0.0
+por n. de ocorrencias — longa,dev_loc,1 ocorrencia,16,0.0647,0.0704,0.045,0.2815,0.0572
+por n. de ocorrencias — longa,dev_loc,2 ocorrencias,2,0.3025,0.3625,0.3025,0.5127,0.295
+por n. de ocorrencias — longa,dev_loc,3+ ocorrencias,1,0.07,,0.07,,0.0625
+limpa x problema — 11 caes hist. completo,dev_loc,limpa (sem problema),362,-0.066,0.0107,-0.0775,0.204,0.0
+limpa x problema — 11 caes hist. completo,dev_loc,com problema (qualquer),286,0.1257,0.0139,0.1,0.2358,0.1918
+limpa x problema — 82 caes card,dev_loc,limpa (sem problema),133,-0.0956,0.0206,-0.09,0.2371,0.0
+limpa x problema — 82 caes card,dev_loc,com problema (qualquer),110,0.1656,0.0268,0.1475,0.2813,0.2612
+por local (1 ocorrencia),dev_loc,0 ocorrencias,495,-0.074,0.0096,-0.08,0.2135,0.0
+por local (1 ocorrencia),dev_loc,1 ocorrencia em '1',131,0.0918,0.0202,0.095,0.2311,0.1657
+por local (1 ocorrencia),dev_loc,1 ocorrencia em '3',41,0.173,0.0356,0.13,0.2283,0.247
+por local (1 ocorrencia),dev_loc,1 ocorrencia em '1/4',25,0.0814,0.04,0.095,0.2002,0.1554
+por local (1 ocorrencia),dev_loc,1 ocorrencia em '2',23,0.167,0.0488,0.14,0.2341,0.2409
+por local (1 ocorrencia),dev_loc,1 ocorrencia em '4',13,0.0696,0.0829,0.14,0.2989,0.1436
+por local (1 ocorrencia),dev_loc,1 ocorrencia em '?',10,0.0735,0.0653,0.0525,0.2065,0.1475
+por local (1 ocorrencia),dev_loc,1 ocorrencia em '1/2',6,0.2142,0.0766,0.1525,0.1877,0.2881
+por local (1 ocorrencia),dev_loc,1 ocorrencia em 'Stt',8,0.1631,0.0764,0.2325,0.2161,0.2371
+por local (1 ocorrencia),dev_loc,1 ocorrencia em 'RnIn',7,0.0607,0.0529,0.05,0.1399,0.1347
+por local (1 ocorrencia),dev_loc,1 ocorrencia em 'RnUp',7,0.0693,0.0854,0.115,0.226,0.1433
+por local (1 ocorrencia),dev_loc,1 ocorrencia em '3/4',7,0.0329,0.0767,-0.055,0.2029,0.1068
+largada × transito,dev_loc,sem SAw/MsdBrk e sem transito,261,-0.1278,0.0129,-0.14,0.2083,-0.0538
+largada × transito,dev_loc,SAw (sem transito),149,-0.0083,0.0176,-0.02,0.2147,0.0656
+largada × transito,dev_loc,MsdBrk (sem transito),75,-0.0329,0.0215,-0.04,0.1861,0.0411
+largada × transito,dev_loc,VSAw (sem transito),10,0.0435,0.0465,0.055,0.1471,0.1175
+largada × transito,dev_loc,QAw/VQAw/FAw (sem transito),54,-0.1785,0.0304,-0.1875,0.2235,-0.1045
+largada × transito,dev_loc,EP (sem transito),82,-0.1349,0.0208,-0.145,0.1879,-0.0609
+largada × transito,dev_loc,SAw/MsdBrk + transito,148,0.1557,0.0194,0.145,0.2365,0.2297
+largada × transito,dev_loc,largada normal + transito,248,0.1255,0.0163,0.1,0.2569,0.1995
+largada × transito,dev_loc,ClrRn,15,-0.0417,0.0466,-0.025,0.1803,0.0323

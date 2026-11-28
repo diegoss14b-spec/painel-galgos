@@ -1,0 +1,343 @@
+/* Banco local do painel: guarda tudo no navegador (IndexedDB), com espelho em memória.
+   A normalização e a mescla são do motor (G.motor.normalizar / G.motor.mesclar); aqui ficam
+   só a persistência, a ingestão e as consultas usadas pelas telas. Nada sai do computador. */
+(function (G) {
+  'use strict';
+  var NOME = 'painel-galgos', VERSAO = 1;
+  var LOJAS = ['corridas', 'caes', 'runs', 'resultados', 'pistas', 'meta'];
+  var TEM = Object.prototype.hasOwnProperty;
+  var db = null;
+  var B = { dados: null, persistente: false, erro: null };
+  var cacheAnalise = Object.create(null);
+
+  function chaveSegura(k) {
+    if (k === null || k === undefined || k === '') return false;
+    var s = String(k);
+    return s !== '__proto__' && !(s in Object.prototype);
+  }
+
+  function vazio() { return G.motor.bancoVazio(); }
+
+  // ---------- IndexedDB ----------
+  function abrir() {
+    return new Promise(function (ok) {
+      try {
+        if (!window.indexedDB) { ok(null); return; }
+        var req = indexedDB.open(NOME, VERSAO);
+        req.onupgradeneeded = function () {
+          var d = req.result;
+          LOJAS.forEach(function (l) { if (!d.objectStoreNames.contains(l)) d.createObjectStore(l, { keyPath: 'id' }); });
+        };
+        req.onsuccess = function () { ok(req.result); };
+        req.onerror = function () { B.erro = String(req.error && req.error.message || 'IndexedDB indisponível'); ok(null); };
+        req.onblocked = function () { ok(null); };
+      } catch (e) { B.erro = String(e && e.message || e); ok(null); }
+    });
+  }
+  function lerLoja(nome) {
+    return new Promise(function (ok) {
+      try {
+        var req = db.transaction(nome, 'readonly').objectStore(nome).getAll();
+        req.onsuccess = function () { ok(req.result || []); };
+        req.onerror = function () { ok([]); };
+      } catch (e) { ok([]); }
+    });
+  }
+  function transacao(fn) {
+    return new Promise(function (ok) {
+      if (!db) { ok(false); return; }
+      try {
+        var tx = db.transaction(LOJAS, 'readwrite');
+        tx.oncomplete = function () { ok(true); };
+        tx.onerror = tx.onabort = function () { B.erro = String(tx.error && tx.error.message || 'falha ao gravar'); ok(false); };
+        fn(tx);
+      } catch (e) { B.erro = String(e && e.message || e); ok(false); }
+    });
+  }
+
+  /** Abre o banco e carrega tudo para a memória. Sempre resolve (cai para "só memória" se o navegador negar). */
+  function iniciar() {
+    B.dados = vazio();
+    return abrir().then(function (d) {
+      db = d;
+      B.persistente = !!d;
+      if (!d) return B;
+      return Promise.all(LOJAS.map(lerLoja)).then(function (listas) {
+        var dados = vazio();
+        listas[0].forEach(function (x) { if (x && chaveSegura(x.id)) dados.corridas[x.id] = x; });
+        listas[1].forEach(function (x) { if (x && chaveSegura(x.id)) dados.caes[x.id] = x; });
+        listas[2].forEach(function (x) { if (x && chaveSegura(x.id)) dados.runs[x.id] = x.runs || {}; });
+        listas[3].forEach(function (x) { if (x && chaveSegura(x.id)) dados.resultados[x.id] = x; });
+        listas[4].forEach(function (x) { if (x && chaveSegura(x.id)) dados.pistas[x.id] = x; });
+        listas[5].forEach(function (x) {
+          if (x && x.id === 'meta' && x.valor && typeof x.valor === 'object') {
+            Object.keys(x.valor).forEach(function (k) { if (chaveSegura(k)) dados.meta[k] = x.valor[k]; });
+          }
+        });
+        B.dados = dados;
+        return B;
+      });
+    });
+  }
+
+  function gravar(mud) {
+    return transacao(function (tx) {
+      (mud.corridas || []).forEach(function (id) { if (B.dados.corridas[id]) tx.objectStore('corridas').put(B.dados.corridas[id]); });
+      (mud.caes || []).forEach(function (id) { if (B.dados.caes[id]) tx.objectStore('caes').put(B.dados.caes[id]); });
+      (mud.runs || []).forEach(function (id) { if (B.dados.runs[id]) tx.objectStore('runs').put({ id: String(id), runs: B.dados.runs[id] }); });
+      (mud.resultados || []).forEach(function (id) { if (B.dados.resultados[id]) tx.objectStore('resultados').put(B.dados.resultados[id]); });
+      (mud.pistas || []).forEach(function (id) { if (B.dados.pistas[id]) tx.objectStore('pistas').put(B.dados.pistas[id]); });
+      tx.objectStore('meta').put({ id: 'meta', valor: B.dados.meta });
+    });
+  }
+
+  function tudoMudou() {
+    return { corridas: Object.keys(B.dados.corridas), caes: Object.keys(B.dados.caes), runs: Object.keys(B.dados.runs), resultados: Object.keys(B.dados.resultados), pistas: Object.keys(B.dados.pistas) };
+  }
+
+  /** Sem argumento: esquece todas as análises. Com a lista de mudanças de uma ingestão: esquece só as corridas afetadas. */
+  function invalidar(mud) {
+    G.estado.versaoDados++;
+    if (!mud) { cacheAnalise = Object.create(null); return; }
+    var corridasAfetadas = Object.create(null);
+    (mud.corridas || []).concat(mud.resultados || []).forEach(function (id) { corridasAfetadas[id] = 1; });
+    var caesMudados = Object.create(null);
+    (mud.caes || []).concat(mud.runs || []).forEach(function (id) { caesMudados[id] = 1; });
+    var pistasMudadas = Object.create(null);
+    (mud.pistas || []).forEach(function (pid) { pistasMudadas[pid] = 1; });
+    (mud.runs || []).forEach(function (dogId) {
+      var m = TEM.call(B.dados.runs, dogId) ? B.dados.runs[dogId] : null;
+      if (!m) return;
+      Object.keys(m).forEach(function (k) { if (m[k] && m[k].pistaId) pistasMudadas[String(m[k].pistaId)] = 1; });
+    });
+    if (Object.keys(caesMudados).length || Object.keys(pistasMudadas).length) {
+      Object.keys(cacheAnalise).forEach(function (chave) {
+        var rid = chave.split('|')[0];
+        var cor = TEM.call(B.dados.corridas, rid) ? B.dados.corridas[rid] : null;
+        if (!cor) { corridasAfetadas[rid] = 1; return; }
+        if (cor.pistaId && pistasMudadas[String(cor.pistaId)]) { corridasAfetadas[rid] = 1; return; }
+        var cs = cor.corredores || [];
+        for (var i = 0; i < cs.length; i++) { if (cs[i] && cs[i].dogId && caesMudados[cs[i].dogId]) { corridasAfetadas[rid] = 1; break; } }
+      });
+    }
+    Object.keys(cacheAnalise).forEach(function (chave) { if (corridasAfetadas[chave.split('|')[0]]) delete cacheAnalise[chave]; });
+  }
+
+  /** Recebe capturas brutas [{ rota, params, corpo, ts }] (do favorito, de um arquivo ou do exemplo), normaliza e guarda.
+      Devolve um resumo { itens, aceitos, ignorados, erros, corridas, caes, runs, resultados }. */
+  function ingerir(itens, origem) {
+    var resumo = { itens: 0, aceitos: 0, ignorados: 0, erros: 0, corridas: 0, caes: 0, runs: 0, resultados: 0, origem: origem || 'captura' };
+    var mud = { corridas: {}, caes: {}, runs: {}, resultados: {}, pistas: {} };
+    (itens || []).forEach(function (item) {
+      resumo.itens++;
+      var lote;
+      try { lote = G.motor.normalizar(item); } catch (e) { resumo.erros++; console.warn('captura ignorada', e); return; }
+      if (!lote || lote.vazio) { resumo.ignorados++; return; }
+      var m;
+      try { m = G.motor.mesclar(B.dados, lote); } catch (e2) { resumo.erros++; console.warn('falha ao mesclar', e2); return; }
+      resumo.aceitos++;
+      ['corridas', 'caes', 'runs', 'resultados', 'pistas'].forEach(function (k) { (m[k] || []).forEach(function (id) { mud[k][id] = 1; }); });
+    });
+    var lista = {};
+    Object.keys(mud).forEach(function (k) { lista[k] = Object.keys(mud[k]); });
+    resumo.corridas = lista.corridas.length; resumo.caes = lista.caes.length; resumo.runs = lista.runs.length; resumo.resultados = lista.resultados.length;
+    if (resumo.aceitos) {
+      var agora = Date.now();
+      B.dados.meta.capturas = (B.dados.meta.capturas || 0) + resumo.aceitos;
+      B.dados.meta.ultimaCaptura = agora;
+      if (!B.dados.meta.primeiraCaptura) B.dados.meta.primeiraCaptura = agora;
+      if (origem === 'exemplo') B.dados.meta.exemplo = true;
+      else if (origem !== 'copia') B.dados.meta.temDadosProprios = true;
+      invalidar(lista);
+      gravar(lista);
+    }
+    return resumo;
+  }
+
+  /** Cópia de segurança completa (objeto pronto para JSON.stringify). */
+  function exportar() { return { tipo: 'galgos:copia', v: 1, criado: Date.now(), dados: B.dados }; }
+
+  /** Mescla um banco inteiro (cópia de segurança ou exemplo embutido) e grava. patchMeta: campos extras para banco.meta. */
+  function carregarBanco(dados, patchMeta) {
+    G.motor.mesclarBancos(B.dados, dados);
+    if (patchMeta) Object.keys(patchMeta).forEach(function (k) { if (chaveSegura(k)) B.dados.meta[k] = patchMeta[k]; });
+    invalidar();
+    return gravar(tudoMudou());
+  }
+
+  /** Restaura/mescla uma cópia de segurança feita por exportar(). */
+  function importarCopia(obj) {
+    if (!obj || obj.tipo !== 'galgos:copia' || !obj.dados || typeof obj.dados !== 'object') throw new Error('Este arquivo não é uma cópia de segurança do painel.');
+    return carregarBanco(obj.dados, { temDadosProprios: true });
+  }
+
+  /** Apaga tudo (banco e memória). */
+  function limpar() {
+    B.dados = vazio();
+    invalidar();
+    return transacao(function (tx) { LOJAS.forEach(function (l) { tx.objectStore(l).clear(); }); });
+  }
+
+  /** Remove corridas e resultados anteriores a `dataIso` (os históricos dos cães são mantidos). */
+  function apagarAntesDe(dataIso) {
+    var foraSet = Object.create(null);
+    Object.keys(B.dados.corridas).forEach(function (id) {
+      if (B.dados.corridas[id] && B.dados.corridas[id].data && B.dados.corridas[id].data < dataIso) {
+        foraSet[id] = 1;
+        delete B.dados.corridas[id];
+        delete B.dados.resultados[id];
+      }
+    });
+    Object.keys(B.dados.resultados).forEach(function (id) {
+      if (B.dados.resultados[id] && B.dados.resultados[id].data && B.dados.resultados[id].data < dataIso) {
+        foraSet[id] = 1;
+        delete B.dados.resultados[id];
+      }
+    });
+    var fora = Object.keys(foraSet);
+    invalidar();
+    return transacao(function (tx) { fora.forEach(function (id) { tx.objectStore('corridas').delete(id); tx.objectStore('resultados').delete(id); }); }).then(function () { return fora.length; });
+  }
+
+  // ---------- consultas ----------
+  function corrida(id) { var k = String(id); return TEM.call(B.dados.corridas, k) ? B.dados.corridas[k] : null; }
+  function cao(id) { var k = String(id); return TEM.call(B.dados.caes, k) ? B.dados.caes[k] : null; }
+  function resultado(id) { var k = String(id); return TEM.call(B.dados.resultados, k) ? B.dados.resultados[k] : null; }
+  function pista(id) { var k = String(id); return TEM.call(B.dados.pistas, k) ? B.dados.pistas[k] : null; }
+  /** Histórico do cão, do mais recente para o mais antigo. */
+  function runsDe(dogId) {
+    var k = String(dogId);
+    var mapa = TEM.call(B.dados.runs, k) ? B.dados.runs[k] : null;
+    if (!mapa) return [];
+    return Object.keys(mapa).map(function (ch) { return mapa[ch]; }).sort(function (a, b) { return (b.inicio || 0) - (a.inicio || 0); });
+  }
+
+  var cacheAgenda = { versao: -1, datas: null, porData: null };
+  function garantirAgenda() {
+    if (cacheAgenda.versao === G.estado.versaoDados && cacheAgenda.datas) return cacheAgenda;
+    var porData = Object.create(null);
+    Object.keys(B.dados.corridas).forEach(function (id) {
+      var c = B.dados.corridas[id];
+      if (!c || !c.data) return;
+      if (!porData[c.data]) porData[c.data] = [];
+      porData[c.data].push(c);
+    });
+    var listaDatas = Object.keys(porData).sort().map(function (d) {
+      porData[d].sort(function (a, b) { return (a.inicio || 0) - (b.inicio || 0) || String(a.pista).localeCompare(String(b.pista)); });
+      return { data: d, corridas: porData[d].length };
+    });
+    cacheAgenda = { versao: G.estado.versaoDados, datas: listaDatas, porData: porData };
+    return cacheAgenda;
+  }
+
+  /** Datas (do Reino Unido) que têm corridas guardadas, em ordem crescente. */
+  function datas() { return garantirAgenda().datas; }
+  /** Corridas de uma data, por horário. */
+  function corridasDoDia(dataIso) {
+    var m = garantirAgenda().porData;
+    return dataIso && m[dataIso] ? m[dataIso].slice() : [];
+  }
+
+  var cachePar = { versao: -1, mapa: null };
+  /** Tempo típico do vencedor (mediana, já ajustada pelo going) nas corridas guardadas daquela pista + distância + categoria.
+      Devolve { mediana, n } quando há pelo menos 5 corridas distintas; senão null. Calculado uma vez por versão dos dados. */
+  function parDaCategoria(pistaId, dist, grade) {
+    if (cachePar.versao !== G.estado.versaoDados) {
+      var grupos = Object.create(null), vistos = Object.create(null);
+      Object.keys(B.dados.runs).forEach(function (dogId) {
+        var mapa = B.dados.runs[dogId];
+        Object.keys(mapa).forEach(function (k) {
+          var r = mapa[k];
+          if (!r || r.trial || !r.grade || !(r.tempoVenc > 0) || !r.dist || r.going === null || r.going === undefined) return;
+          var corridaK = r.pistaId + '|' + r.data + ' ' + r.hora;      // a mesma corrida aparece no histórico de vários cães
+          if (vistos[corridaK]) return;
+          vistos[corridaK] = 1;
+          var g = r.pistaId + '|' + r.dist + '|' + r.grade;
+          (grupos[g] = grupos[g] || []).push(r.tempoVenc + r.going / 100);
+        });
+      });
+      var pronto = Object.create(null);
+      Object.keys(grupos).forEach(function (g) { if (grupos[g].length >= 5) pronto[g] = { mediana: G.util.mediana(grupos[g]), n: grupos[g].length }; });
+      cachePar = { versao: G.estado.versaoDados, mapa: pronto };
+    }
+    return cachePar.mapa[pistaId + '|' + dist + '|' + grade] || null;
+  }
+
+  /** Análise do motor para uma corrida (com cache). opc: { fora: [traps retirados à mão] } */
+  function analise(raceId, opc) {
+    var c = corrida(raceId);
+    if (!c) return null;
+    var fora = (opc && opc.fora ? opc.fora.slice().sort().join(',') : '');
+    var chave = raceId + '|' + fora;
+    if (!cacheAnalise[chave]) {
+      cacheAnalise[chave] = G.motor.analisar(c, {
+        cao: cao, runsDe: runsDe, pista: pista, resultado: resultado, parDaCategoria: parDaCategoria,
+        fora: opc && opc.fora ? opc.fora : []
+      });
+    }
+    return cacheAnalise[chave];
+  }
+
+  var cacheContagens = { versao: -1, valor: null };
+  function contagens() {
+    if (cacheContagens.versao === G.estado.versaoDados && cacheContagens.valor) return cacheContagens.valor;
+    var nRuns = 0;
+    Object.keys(B.dados.runs).forEach(function (id) { nRuns += Object.keys(B.dados.runs[id]).length; });
+    var val = { corridas: Object.keys(B.dados.corridas).length, caes: Object.keys(B.dados.caes).length, runs: nRuns, resultados: Object.keys(B.dados.resultados).length, pistas: Object.keys(B.dados.pistas).length };
+    cacheContagens = { versao: G.estado.versaoDados, valor: val };
+    return val;
+  }
+
+  var cacheTamanho = { versao: -1, bytes: 0 };
+  /** Tamanho aproximado dos dados guardados, em bytes. */
+  function tamanho() {
+    if (cacheTamanho.versao === G.estado.versaoDados) return cacheTamanho.bytes;
+    var n = 0;
+    try { n = JSON.stringify(B.dados).length; } catch (e) { n = 0; }
+    cacheTamanho = { versao: G.estado.versaoDados, bytes: n };
+    return n;
+  }
+
+  /** Mescla um lote já convertido (ex.: resultados oficiais da GBGB) no banco e grava apenas o que mudou. */
+  function mesclarLote(lote, origem) {
+    var vazioRes = { corridas: 0, caes: 0, runs: 0, resultados: 0, pistas: 0 };
+    if (!lote || lote.vazio) return vazioRes;
+    var m = G.motor.mesclar(B.dados, lote);
+    var res = {
+      corridas: (m.corridas || []).length,
+      caes: (m.caes || []).length,
+      runs: (m.runs || []).length,
+      resultados: (m.resultados || []).length,
+      pistas: (m.pistas || []).length
+    };
+    if (res.corridas || res.caes || res.runs || res.resultados || res.pistas) {
+      B.dados.meta.ultimaCaptura = Date.now();
+      if (origem === 'gbgb') B.dados.meta.ultimoGbgb = Date.now();
+      else if (origem !== 'exemplo' && origem !== 'copia') B.dados.meta.temDadosProprios = true;
+      invalidar(m);
+      gravar(m);
+    }
+    return res;
+  }
+
+  B.iniciar = iniciar;
+  B.ingerir = ingerir;
+  B.mesclarLote = mesclarLote;
+  B.exportar = exportar;
+  B.importarCopia = importarCopia;
+  B.carregarBanco = carregarBanco;
+  B.limpar = limpar;
+  B.apagarAntesDe = apagarAntesDe;
+  B.corrida = corrida;
+  B.cao = cao;
+  B.resultado = resultado;
+  B.pista = pista;
+  B.runsDe = runsDe;
+  B.datas = datas;
+  B.corridasDoDia = corridasDoDia;
+  B.analise = analise;
+  B.parDaCategoria = parDaCategoria;
+  B.contagens = contagens;
+  B.tamanho = tamanho;
+  G.banco = B;
+})(window.G);
