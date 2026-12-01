@@ -13,7 +13,7 @@ const CAP = process.argv[2] || process.env.GALGOS_CAP || path.resolve(__dirname,
 if (!CAP || !fs.existsSync(CAP)) { console.error('Informe a pasta de capturas: node fonte/testes/telas.test.js <pasta>'); process.exit(2); }
 
 dom.instalar();
-const MOTOR = ['motor/util.js', 'motor/dominio.js', 'motor/remarks.js', 'motor/normalizar.js', 'motor/gbgb.js', 'motor/racehub.js', 'motor/perfil.js', 'motor/modelo.js', 'motor/protocolo.js', 'motor/placar.js'];
+const MOTOR = ['motor/util.js', 'motor/dominio.js', 'motor/remarks.js', 'motor/normalizar.js', 'motor/gbgb.js', 'motor/racehub.js', 'motor/perfil.js', 'motor/modelo.js', 'motor/protocolo-aus.js', 'motor/protocolo.js', 'motor/placar.js'];
 const UI = ['ui/nucleo.js', 'ui/componentes.js', 'ui/graficos.js', 'ui/banco.js', 'ui/ponte.js', 'ui/gbgb-sync.js', 'ui/aus-sync.js'];
 const faltando = [];
 MOTOR.concat(UI).forEach((arq) => { const c = path.join(FONTE, arq); if (fs.existsSync(c)) require(c); else faltando.push(arq); });

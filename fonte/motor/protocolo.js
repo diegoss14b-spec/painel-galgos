@@ -287,6 +287,9 @@
     if (!corrida || !analise || !analise.ok || !Array.isArray(analise.caes)) {
       return { ok: false, motivo: (analise && analise.falta) || 'sem_analise' };
     }
+    if (corrida.pais === 'AUS' && G.motor && typeof G.motor.protocoloAus === 'function') {
+      return G.motor.protocoloAus(corrida, analise, acesso, opcoes);
+    }
     acesso = acesso || {};
     opcoes = opcoes || {};
     var oddsInformadas = opcoes.oddsVencedor && typeof opcoes.oddsVencedor === 'object' ? opcoes.oddsVencedor : {};

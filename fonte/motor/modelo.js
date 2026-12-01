@@ -186,7 +186,8 @@
     var paisAnt = ultimaOficial && ctx.paisDaPista ? ctx.paisDaPista(ultimaOficial.pistaId) : null;
     var movimentoGrade = gradeAnterior && ctx.grade ? G.motor.grades.comparar(gradeAnterior, ctx.grade, paisAnt, ctx.pais) : null;
 
-    // Corridas comparáveis (10.1): mesma pista, |dist - D| <= 5 m, mesmo tipo, não HP, calc válido
+    // Corridas comparáveis (10.1): mesma pista, |dist - D| <= 5 m (10 m na Austrália), mesmo tipo, não HP, calc válido
+    var tolDistComp = ctx.pais === 'AUS' ? 10 : 5;
     var todasComp = [], comp240 = [];
     if (pistaAlvo !== null && distNum !== null) {
       for (i = 0; i < participacoes.length; i++) {
@@ -195,7 +196,7 @@
         if (!okEstado) continue;
         if (typeof r.calc !== 'number' || !isFinite(r.calc) || !(r.calc > 0)) continue;
         if (String(r.pistaId) !== pistaAlvo) continue;
-        if (typeof r.dist !== 'number' || Math.abs(r.dist - distNum) > 5) continue;
+        if (typeof r.dist !== 'number' || Math.abs(r.dist - distNum) > tolDistComp) continue;
         if ((r.tipo || 'F') !== tipoAlvo) continue;
         if (/^HP/i.test(String(r.grade || ''))) continue;
         var dias = diasAntes(r, ctx);
@@ -785,8 +786,105 @@
       d.dadosFracos = pr.dadosFracos; d.motivoFraco = pr.motivoFraco;
     });
 
-    // Resolve "sem base" (mu === null) nos cães que vão correr (10.5c)
+    // Metodologia Austrália (Pilares 1 e 3): hierarquia Nível 1/2/3 para quem não correu na pista atual + adaptação regional (Inside 1–3, Middle 4–5, Outside 6–8)
     var ativos = caes.filter(function (d) { return !d.fora; });
+    if (paisCorrida === 'AUS' && ativos.length > 0) {
+      var ehRetaHoje = /straight|healesville|capalaba/i.test(String(corrida.pistaId || corrida.pista || ''));
+      var vencsHoje = [];
+      ativos.forEach(function (d) {
+        (runsPorCao[d.dogId] || []).forEach(function (r0) {
+          if (r0 && !r0.trial && String(r0.pistaId) === String(corrida.pistaId) && distNum && Math.abs((r0.dist || 0) - distNum) <= 10 && r0.tempoVenc > 0) {
+            vencsHoje.push(r0.tempoVenc);
+          }
+        });
+      });
+      var musN1 = ativos.filter(function (d) { return d.nComp > 0 && typeof d.mu === 'number' && isFinite(d.mu); }).map(function (d) { return d.mu; });
+      var refVencAus = vencsHoje.length >= 2 ? u.mediana(vencsHoje)
+        : musN1.length ? (u.mediana(musN1) - 0.28)
+        : (tempoTipicoDist(distNum) - 0.25);
+
+      var regiaoBox = function (bx) { return bx >= 1 && bx <= 3 ? 'inside' : bx >= 4 && bx <= 5 ? 'middle' : bx >= 6 && bx <= 8 ? 'outside' : null; };
+      var rotReg = { inside: 'Inside (1–3)', middle: 'Middle (4–5)', outside: 'Outside (6–8)' };
+
+      ativos.forEach(function (d) {
+        var rAnt = (runsPorCao[d.dogId] || []).filter(function (x) { return x && !x.trial && x.estado !== 'nr'; });
+
+        // Nível 2 e Nível 3 quando o galgo nunca correu nesta pista+distância (ou só tinha par genérico)
+        if ((d.nComp || 0) === 0 && rAnt.length > 0 && distNum) {
+          var comRelogio = rAnt.filter(function (x) { return x.calc > 0 && x.tempoVenc > 0; });
+          var runsN2 = comRelogio.filter(function (x) {
+            var ehRetaRun = /straight|healesville|capalaba/i.test(String(x.pistaId || x.pista || ''));
+            return ehRetaRun === ehRetaHoje && Math.abs((x.dist || 0) - distNum) <= 25;
+          });
+          if (runsN2.length > 0) {
+            var deltas2 = runsN2.slice(0, 5).map(function (x) { return u.clamp(x.calc - x.tempoVenc, -0.35, 1.40); });
+            var dm2 = u.mediana(deltas2);
+            d.base = arred3(refVencAus + dm2);
+            d.mu = arred3(d.base + 0.07);
+            d.sigma = arred3(u.clamp(1.25 * (SIGMA_BASE[classeDist] || 0.31), 0.20, 0.65));
+            d.fonteTempo = 'nível 2 (mesma distância em outra pista)';
+            d.dadosFracos = runsN2.length < 2;
+            d.motivoFraco = 'estreante na pista; comparado por Nível 2 (' + runsN2.length + (runsN2.length === 1 ? ' corrida' : ' corridas') + ' na mesma distância em outra pista)';
+            d.ajustes = [{ chave: 'nivel2_aus', seg: 0.07, texto: 'cautela de estreia na pista (Nível 2)' }];
+          } else if (comRelogio.length > 0) {
+            var deltas3 = comRelogio.slice(0, 5).map(function (x) {
+              var fator = x.dist > 0 ? (distNum / x.dist) : 1;
+              return u.clamp((x.calc - x.tempoVenc) * fator, -0.25, 1.50);
+            });
+            var dm3 = u.mediana(deltas3);
+            d.base = arred3(refVencAus + dm3);
+            d.mu = arred3(d.base + 0.14);
+            d.sigma = arred3(u.clamp(1.48 * (SIGMA_BASE[classeDist] || 0.31), 0.24, 0.65));
+            d.fonteTempo = 'nível 3 (outra pista e distância — cautela)';
+            d.dadosFracos = true;
+            d.motivoFraco = 'sem corridas na pista ou distância equivalente; comparado por Nível 3 com cautela';
+            d.ajustes = [{ chave: 'nivel3_aus', seg: 0.14, texto: 'cautela elevada: outra pista e distância (Nível 3)' }];
+          }
+        }
+
+        // Pilar 1: adaptação histórica por região de traps (Inside 1–3, Middle 4–5, Outside 6–8) combinando tempos e colocações
+        if (typeof d.mu === 'number' && isFinite(d.mu)) {
+          var regHoje = regiaoBox(d.trap);
+          if (regHoje) {
+            var accR = { inside: [], middle: [], outside: [] };
+            rAnt.forEach(function (x) {
+              var rg = regiaoBox(x.trap);
+              if (!rg) return;
+              var dv = (x.calc > 0 && x.tempoVenc > 0) ? u.clamp(x.calc - x.tempoVenc, -0.35, 1.50)
+                : (typeof x.pos === 'number' && x.pos >= 1) ? 0.11 * (x.pos - 1) : null;
+              if (dv === null) return;
+              var penPos = (typeof x.pos === 'number' && x.pos >= 1) ? 0.05 * (x.pos - 3.5) : 0;
+              accR[rg].push(dv + penPos);
+            });
+            var indReg = {};
+            ['inside', 'middle', 'outside'].forEach(function (rg) {
+              indReg[rg] = accR[rg].length ? { n: accR[rg].length, ind: u.media(accR[rg]) } : { n: 0, ind: null };
+            });
+            var melhorRg = null;
+            ['inside', 'middle', 'outside'].forEach(function (rg) {
+              if (indReg[rg].n >= 2 && (melhorRg === null || indReg[rg].ind < indReg[melhorRg].ind)) melhorRg = rg;
+            });
+            var stHoje = indReg[regHoje];
+            if (stHoje.n >= 2 && stHoje.ind <= 0.24 && (!melhorRg || regHoje === melhorRg || (stHoje.ind - indReg[melhorRg].ind) <= 0.08)) {
+              d.mu = arred3(d.mu - 0.045);
+              d.trapCoerente = true;
+              d.ajustes.push({ chave: 'trap_aus', seg: -0.045, texto: 'adaptado à faixa ' + rotReg[regHoje] });
+            } else if (melhorRg && melhorRg !== regHoje && indReg[melhorRg].n >= 3 && indReg[melhorRg].ind <= 0.28) {
+              var caiNaRegiao = stHoje.n >= 2 && (stHoje.ind - indReg[melhorRg].ind) >= 0.16;
+              var extremoOpostoSemHist = stHoje.n === 0 && indReg[melhorRg].n >= 4 &&
+                ((melhorRg === 'inside' && regHoje === 'outside') || (melhorRg === 'outside' && regHoje === 'inside'));
+              if (caiNaRegiao || extremoOpostoSemHist) {
+                d.mu = arred3(d.mu + 0.055);
+                d.trapCoerente = false;
+                d.ajustes.push({ chave: 'trap_aus', seg: 0.055, texto: 'fora da zona habitual (' + rotReg[melhorRg] + ' → ' + rotReg[regHoje] + ')' });
+              }
+            }
+          }
+        }
+      });
+    }
+
+    // Resolve "sem base" (mu === null) nos cães que vão correr (10.5c)
     var musConhecidos = ativos.filter(function (d) { return typeof d.mu === 'number' && isFinite(d.mu); }).map(function (d) { return d.mu; });
     var medOutros = musConhecidos.length ? u.mediana(musConhecidos) : tempoTipicoDist(distNum);
     ativos.forEach(function (d) {
