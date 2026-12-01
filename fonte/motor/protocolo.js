@@ -40,6 +40,19 @@
     return m ? m.map(Number) : [];
   }
 
+  /** Verifica se na corrida o galgo atuou como recuperador genuíno, avançando ao menos 1 posição a cada curva/bend
+      (ex.: 6543->2º, 5432->1º, 4321->1º em 4 curvas; ou 5-4-->3º, 3-1-->1º em 2 curvas) sem perder posição na reta final. */
+  function avancouACadaCurva(cs, pos) {
+    if (!Array.isArray(cs) || cs.length < 2 || typeof pos !== 'number' || pos < 1 || pos > 6) return false;
+    if (cs[0] < 3) return false; // quem já dobra a 1ª curva em 1º ou 2º não vem em recuperação de trás
+    for (var i = 1; i < cs.length; i++) {
+      if (!(cs[i] <= cs[i - 1] - 1)) return false; // exige avançar pelo menos 1 posição em CADA curva
+    }
+    if (pos > cs[cs.length - 1]) return false; // não pode devolver posição na chegada
+    if (cs.length === 2 && cs[1] > 1 && !(pos <= cs[1] - 1)) return false; // em 2 curvas (se não já era 1º na 2ª), exige avançar também na reta
+    return true;
+  }
+
   function direcaoDeEstilo(estilo, semente) {
     if (estilo === 'rails') return 'dentro';
     if (estilo === 'meio') return 'meio';
@@ -111,6 +124,7 @@
     var iniList = [], fimCurvaList = [], ganhoCurvasList = [], ganhoRetaList = [], ganhoTotList = [];
     var liderouC1 = 0, sustentouVit = 0, sustentouTop3 = 0;
     var finaisPos = 0, finaisNeg = 0;
+    var corridasRecuperando = 0, exemplosRecuperacao = [];
 
     basePercurso.forEach(function (r) {
       var cs = extrairCurvas(r.curvas);
@@ -123,6 +137,10 @@
         ganhoCurvasList.push(cIni - cFim); // > 0 = ganhou posições entre a 1ª e a última curva
         ganhoRetaList.push(cFim - pos);    // > 0 = ganhou posições da última curva até a linha
         ganhoTotList.push(cIni - pos);     // > 0 = terminou melhor do que dobrou a 1ª curva
+        if (avancouACadaCurva(cs, pos)) {
+          corridasRecuperando++;
+          exemplosRecuperacao.push(cs.join('') + '→' + pos + 'º');
+        }
         if (cIni === 1) {
           liderouC1++;
           if (pos === 1) sustentouVit++;
@@ -146,10 +164,11 @@
     var ganhoTotal = nCurvas ? arred2(u.media(ganhoTotList)) : null;
 
     var perfilRitmo = 'amostra insuficiente';
-    if (nCurvas >= 3) {
+    if (nCurvas >= 2 && corridasRecuperando >= 2 && corridasRecuperando >= Math.floor(nCurvas / 2) && ganhoTotal > 0) {
+      perfilRitmo = 'recuperador';
+    } else if (nCurvas >= 3) {
       if (mediaIni <= 2.3 && ganhoTotal >= -0.5 && finaisNeg === 0) perfilRitmo = 'ponteiro firme';
       else if (mediaIni <= 2.4 && (ganhoTotal <= -0.9 || ganhoReta <= -0.6 || finaisNeg >= 2)) perfilRitmo = 'ponteiro que perde força';
-      else if (mediaIni >= 3.3 && (ganhoTotal >= 1.0 || ganhoReta >= 0.6 || finaisPos >= 2)) perfilRitmo = 'recuperador forte';
       else if (ganhoTotal <= -1.0) perfilRitmo = 'cede posições no percurso';
       else if (ganhoTotal >= 0.8) perfilRitmo = 'ganha terreno ao longo da prova';
       else perfilRitmo = 'ritmo constante';
@@ -229,6 +248,8 @@
         ganhoCurvas: ganhoCurvas,
         ganhoRetaFinal: ganhoReta,
         ganhoTotal: ganhoTotal,
+        corridasRecuperando: corridasRecuperando,
+        exemplosRecuperacao: exemplosRecuperacao,
         sustenta: { liderou: liderouC1, venceu: sustentouVit, top3: sustentouTop3 },
         finaisPositivos: finaisPos,
         finaisNegativos: finaisNeg,
@@ -298,7 +319,7 @@
         ? {
             comp: [], naClasse: { n: 0, vit: 0, top3: 0, melhorCalc: null }, correuSuperior: { n: 0, melhorCalc: null, posMedia: null },
             largada: { splitMed: null, melhorSplit: null, nSplit: 0, rapidas: 0, lentas: 0, deObs: 0, posCurva1: null, lider: { n: 0, de: 0 }, converteLargada: null },
-            percurso: { nCurvas: 0, mediaIni: null, mediaFimCurva: null, ganhoCurvas: null, ganhoRetaFinal: null, ganhoTotal: null, sustenta: { liderou: 0, venceu: 0, top3: 0 }, finaisPositivos: 0, finaisNegativos: 0, perfilRitmo: 'fora' },
+            percurso: { nCurvas: 0, mediaIni: null, mediaFimCurva: null, ganhoCurvas: null, ganhoRetaFinal: null, ganhoTotal: null, corridasRecuperando: 0, exemplosRecuperacao: [], sustenta: { liderou: 0, venceu: 0, top3: 0 }, finaisPositivos: 0, finaisNegativos: 0, perfilRitmo: 'fora' },
             trapBase: { trap: d.trap, estilo: null, semente: null, direcao: 'indefinido', fonteDirecao: null, noTrap: { c: 0, v: 0, fonte: 'ficha' } },
             remarks: { limpas: 0, comProblema: 0, de: 0, contatosCedo: 0, contatosTarde: 0, desconhecidos: [] }
           }
@@ -417,8 +438,8 @@
       var perc = p.hist.percurso;
       if (perc.perfilRitmo === 'ponteiro que perde força') {
         p.deltaDinamica += ehLonga ? 0.04 : ehSprint ? 0.02 : 0.03;
-      } else if (perc.perfilRitmo === 'recuperador forte' && conflitosGerais.length >= 2 && !ehSprint) {
-        // Quando há briga intensa na frente, o recuperador ganha cenário favorável
+      } else if (perc.perfilRitmo === 'recuperador' && conflitosGerais.length >= 2 && !ehSprint) {
+        // Quando há briga intensa na frente, o recuperador que avança curva a curva ganha cenário favorável
         p.deltaDinamica -= 0.025;
       }
       p.deltaDinamica = Math.max(-0.06, Math.min(0.06, arred3(p.deltaDinamica)));
@@ -518,11 +539,15 @@
       else if (h.largada.deObs > 0) txtLargada += ' · saídas rápidas ' + h.largada.rapidas + '/' + h.largada.deObs + ', lentas ' + h.largada.lentas + '/' + h.largada.deObs + '.';
 
       // Leitura de curvas e resistência
-      var txtPercurso = h.percurso.nCurvas >= 3
-        ? 'Perfil: ' + h.percurso.perfilRitmo + ' (média ' + h.percurso.mediaIni.toFixed(1) + 'º na 1ª curva → ' +
-          (h.percurso.ganhoTotal >= 0 ? 'ganha +' : 'perde ') + h.percurso.ganhoTotal.toFixed(1) + ' pos. até a chegada' +
-          (h.percurso.sustenta.liderou > 0 ? '; quando dobrou 1º na curva 1, ficou no Top 3 em ' + h.percurso.sustenta.top3 + '/' + h.percurso.sustenta.liderou : '') + ').'
-        : 'Amostra de curvas insuficiente (' + h.percurso.nCurvas + ') para cravar padrão de recuperação ou cansaço.';
+      var txtPercurso = h.percurso.perfilRitmo === 'recuperador'
+        ? 'Perfil: recuperador — avançou ao menos 1 posição a cada curva em ' + h.percurso.corridasRecuperando + ' de ' + h.percurso.nCurvas +
+          ' corridas (' + h.percurso.exemplosRecuperacao.slice(0, 3).join(', ') + '; média +' + h.percurso.ganhoTotal.toFixed(1) + ' pos. até a chegada).'
+        : h.percurso.nCurvas >= 3
+          ? 'Perfil: ' + h.percurso.perfilRitmo + ' (média ' + h.percurso.mediaIni.toFixed(1) + 'º na 1ª curva → ' +
+            (h.percurso.ganhoTotal >= 0 ? 'ganha +' : 'perde ') + h.percurso.ganhoTotal.toFixed(1) + ' pos. até a chegada' +
+            (h.percurso.corridasRecuperando === 1 ? '; avançou a cada curva apenas em 1/' + h.percurso.nCurvas + ' (' + h.percurso.exemplosRecuperacao[0] + ')' : '') +
+            (h.percurso.sustenta.liderou > 0 ? '; quando dobrou 1º na curva 1, ficou no Top 3 em ' + h.percurso.sustenta.top3 + '/' + h.percurso.sustenta.liderou : '') + ').'
+          : 'Amostra de curvas insuficiente (' + h.percurso.nCurvas + ') para cravar padrão de recuperação ou cansaço.';
 
       // Leitura de trap e vizinhos
       var vizD = p.trap > 1 && mapaPart[p.trap - 1] && !mapaPart[p.trap - 1].fora ? mapaPart[p.trap - 1] : null;
@@ -654,8 +679,8 @@
       if (ps.largada.splitMed && rankSplitMap[p.trap] === 1) {
         favs.push('Melhor split mediano comparável do campo (' + fmtT(ps.largada.splitMed) + ' s)' +
           (ps.percurso.perfilRitmo === 'ponteiro firme' ? ', sustentando o ritmo até o fim.' : '.'));
-      } else if (ps.percurso.perfilRitmo === 'recuperador forte') {
-        favs.push('Forte recuperação final (ganha em média +' + ps.percurso.ganhoTotal.toFixed(1) + ' posições da 1ª curva até a chegada).');
+      } else if (ps.percurso.perfilRitmo === 'recuperador') {
+        favs.push('Recuperador consistente: avançou ao menos 1 posição a cada curva em ' + ps.percurso.corridasRecuperando + ' de ' + ps.percurso.nCurvas + ' corridas (' + ps.percurso.exemplosRecuperacao.slice(0, 2).join(', ') + ').');
       } else if (ps.percurso.perfilRitmo === 'ponteiro firme') {
         favs.push('Costuma correr perto da ponta (' + ps.percurso.mediaIni.toFixed(1) + 'º na 1ª curva) e sustentar até a linha.');
       }
@@ -699,10 +724,10 @@
           trap: p.trap, nome: p.nome,
           motivo: 'Fora do Top 3 pela média irregular, mas já marcou ' + fmtT(d.melhor) + ' s nesta pista/distância — se repetir o teto sem trânsito, briga na chegada.'
         });
-      } else if (ps.percurso.perfilRitmo === 'recuperador forte' && conflitosGerais.length > 0) {
+      } else if (ps.percurso.perfilRitmo === 'recuperador' && conflitosGerais.length > 0) {
         candidatosSurpresa.push({
           trap: p.trap, nome: p.nome,
-          motivo: 'Recuperador de fim de prova (+' + ps.percurso.ganhoTotal.toFixed(1) + ' pos. médias): pode herdar o pódio se o conflito inicial travar os ponteiros.'
+          motivo: 'Recuperador curva a curva (' + ps.percurso.corridasRecuperando + '/' + ps.percurso.nCurvas + ' corridas avançando a cada bend, ex.: ' + (ps.percurso.exemplosRecuperacao[0] || '') + '): pode buscar o pódio se o conflito inicial travar os ponteiros.'
         });
       } else if (rankSplitMap[p.trap] === 1 && ehSprint) {
         candidatosSurpresa.push({

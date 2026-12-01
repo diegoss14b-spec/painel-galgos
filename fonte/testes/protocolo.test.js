@@ -189,7 +189,9 @@ testar('3. Dinâmica de vizinhos (cruzamento wide×rails), curvas/resistência, 
   var p4 = pr.participantes.filter(function (x) { return x.trap === 4; })[0];
   assert.strictEqual(p1.percurso.perfilRitmo, 'ponteiro que perde força');
   assert.strictEqual(p2.percurso.perfilRitmo, 'ponteiro firme');
-  assert.strictEqual(p4.percurso.perfilRitmo, 'recuperador forte');
+  assert.strictEqual(p4.percurso.perfilRitmo, 'recuperador');
+  assert.strictEqual(p4.percurso.corridasRecuperando, 3);
+  assert.ok(p4.percurso.leitura.indexOf('avançou ao menos 1 posição a cada curva em 3 de 3') >= 0);
 
   // Código desconhecido ZZZ9 reportado sem inventar significado
   assert.ok(p4.remarks.desconhecidos.indexOf('ZZZ9') >= 0);
@@ -205,6 +207,130 @@ testar('3. Dinâmica de vizinhos (cruzamento wide×rails), curvas/resistência, 
   // Pós-corrida aponta que o 1º previsto (T2) sofreu tráfego real (Blk1)
   assert.ok(pr.posCorrida);
   assert.ok(pr.posCorrida.ponderadoDiferente.some(function (x) { return x.indexOf('Blk1') >= 0; }));
+});
+
+testar('4. Regra estrita de recuperador: só classifica quem avança ao menos 1 posição a CADA curva/bend', function () {
+  // Caso real: Monmore Corrida 1 (2237169) — #3 Bombay Lucky tem 480m com curvas 6333->4, 6554->3 (estagna nas curvas, NÃO avança a cada bend)
+  var corReal = banco.corridas['2237169'];
+  var anReal = M.analisar(corReal, acessoReal);
+  var prReal = M.protocolo(corReal, anReal, acessoReal, {});
+  var bombay = prReal.participantes.filter(function (x) { return x.trap === 3; })[0];
+  assert.strictEqual(bombay.percurso.corridasRecuperando, 0, 'Bombay Lucky não avançou a cada curva em 480m');
+  assert.notStrictEqual(bombay.percurso.perfilRitmo, 'recuperador', 'Bombay Lucky não deve ser classificado como recuperador');
+
+  // Casos sintéticos em 4 curvas (480m): estagnado vs salto inicial vs cede na reta vs recuperador genuíno curva a curva
+  var b4 = M.bancoVazio();
+  b4.pistas['4'] = { id: '4', nome: 'Monmore', abrev: 'Monmr', pais: 'GB' };
+  var ini = Date.UTC(2026, 10, 28, 16, 0, 0);
+  var defs4 = [
+    // T1: ganha posições no total (6->3, 5->2), mas repete posição entre curvas (6544->3, 5544->2, 6333->3) -> NÃO é recuperador
+    { trap: 1, id: 'c1', nome: 'Estagna Curva', runs: [
+      { calc: 29.10, split: 4.58, curvas: '6544', pos: 3, obs: 'SAw,Mid,RnOn' },
+      { calc: 29.12, split: 4.60, curvas: '5544', pos: 2, obs: 'SAw,Mid,RnOn' },
+      { calc: 29.15, split: 4.59, curvas: '6333', pos: 3, obs: 'SAw,Mid' }
+    ] },
+    // T2: salta logo para a ponta (5111->1, 3111->1, 4111->1) -> NÃO é recuperador curva a curva
+    { trap: 2, id: 'c2', nome: 'Salto Cedo', runs: [
+      { calc: 29.05, split: 4.45, curvas: '5111', pos: 1, obs: 'EP,Mid,Ld2' },
+      { calc: 29.08, split: 4.44, curvas: '3111', pos: 1, obs: 'EP,Mid,Ld2' },
+      { calc: 29.10, split: 4.46, curvas: '4111', pos: 1, obs: 'EP,Mid,Ld2' }
+    ] },
+    // T3: avança nas curvas mas devolve na reta final (6543->5, 5432->4, 6543->4) -> NÃO é recuperador
+    { trap: 3, id: 'c3', nome: 'Cede Na Reta', runs: [
+      { calc: 29.35, split: 4.62, curvas: '6543', pos: 5, obs: 'SAw,Wknd' },
+      { calc: 29.32, split: 4.60, curvas: '5432', pos: 4, obs: 'SAw,Tiring' },
+      { calc: 29.38, split: 4.61, curvas: '6543', pos: 4, obs: 'SAw' }
+    ] },
+    // T4: avança pelo menos 1 posição em CADA curva sem ceder na chegada (6543->2, 5432->1, 4321->1) -> É recuperador!
+    { trap: 4, id: 'c4', nome: 'Recuperador CurvaACurva', runs: [
+      { calc: 29.02, split: 4.64, curvas: '6543', pos: 2, obs: 'SAw,Mid,RnOn' },
+      { calc: 29.00, split: 4.62, curvas: '5432', pos: 1, obs: 'SAw,Mid,LdRnIn' },
+      { calc: 29.04, split: 4.59, curvas: '4321', pos: 1, obs: 'Mid,FnWll' }
+    ] }
+  ];
+
+  var corrs4 = defs4.map(function (d) {
+    b4.caes[d.id] = { id: d.id, nome: d.nome, sexo: 'D', nascimento: '2024-02-01', completo: true };
+    b4.runs[d.id] = {};
+    d.runs.forEach(function (r, idx) {
+      var t = ini - (idx + 1) * 7 * 86400000;
+      var dt = new Date(t).toISOString().slice(0, 10);
+      var ch = dt + ' 15:00|4';
+      b4.runs[d.id][ch] = {
+        chave: ch, data: dt, hora: '15:00', inicio: t, pistaId: '4', pista: 'Monmore', dist: 480,
+        estado: 'correu', trap: d.trap, split: r.split, curvas: r.curvas, pos: r.pos, calc: r.calc,
+        obs: r.obs, grade: 'A6', trial: false, tipo: 'F', going: 0, tempoVenc: 28.98
+      };
+    });
+    return { trap: d.trap, dogId: d.id, nome: d.nome, vago: false, reserva: false, naoCorre: false, semente: 'M' };
+  });
+  var corrida4 = {
+    id: 'REC4', pistaId: '4', pista: 'Monmore', pais: 'GB', data: '2026-11-28', hora: '16:00',
+    inicio: ini, numero: 6, grade: 'A6', distancia: 480, tipo: 'F', corredores: corrs4,
+    fontes: { lista: 1, card: 1, form: 1, stats: 0 }
+  };
+  b4.corridas.REC4 = corrida4;
+  var ac4 = criarAcesso(b4);
+  var pr4 = M.protocolo(corrida4, M.analisar(corrida4, ac4), ac4, {});
+
+  var r1 = pr4.participantes.filter(function (x) { return x.trap === 1; })[0];
+  var r2 = pr4.participantes.filter(function (x) { return x.trap === 2; })[0];
+  var r3 = pr4.participantes.filter(function (x) { return x.trap === 3; })[0];
+  var r4 = pr4.participantes.filter(function (x) { return x.trap === 4; })[0];
+
+  assert.strictEqual(r1.percurso.corridasRecuperando, 0);
+  assert.notStrictEqual(r1.percurso.perfilRitmo, 'recuperador');
+  assert.strictEqual(r2.percurso.corridasRecuperando, 0);
+  assert.notStrictEqual(r2.percurso.perfilRitmo, 'recuperador');
+  assert.strictEqual(r3.percurso.corridasRecuperando, 0);
+  assert.notStrictEqual(r3.percurso.perfilRitmo, 'recuperador');
+  assert.strictEqual(r4.percurso.corridasRecuperando, 3);
+  assert.strictEqual(r4.percurso.perfilRitmo, 'recuperador');
+
+  // Caso em sprint de 2 curvas (264m): 5-4-->4 não basta (só 1 pos.); 5-4-->3, 4-3-->2 e 3-1-->1 avançam a cada etapa
+  var b2 = M.bancoVazio();
+  b2.pistas['4'] = { id: '4', nome: 'Monmore', abrev: 'Monmr', pais: 'GB' };
+  var defs2 = [
+    { trap: 1, id: 'sp1', nome: 'Sprint Quase', runs: [
+      { calc: 15.85, curvas: '5-4-', pos: 4, obs: 'SAw' },
+      { calc: 15.88, curvas: '6-5-', pos: 5, obs: 'SAw' },
+      { calc: 15.82, curvas: '4-3-', pos: 3, obs: 'Mid' }
+    ] },
+    { trap: 2, id: 'sp2', nome: 'Sprint Recuperador', runs: [
+      { calc: 15.65, curvas: '5-4-', pos: 3, obs: 'SAw,RnOn' },
+      { calc: 15.62, curvas: '4-3-', pos: 2, obs: 'Mid,FnWll' },
+      { calc: 15.60, curvas: '3-1-', pos: 1, obs: 'EP,Ld2' }
+    ] }
+  ];
+  var corrs2 = defs2.map(function (d) {
+    b2.caes[d.id] = { id: d.id, nome: d.nome, sexo: 'D', nascimento: '2024-02-01', completo: true };
+    b2.runs[d.id] = {};
+    d.runs.forEach(function (r, idx) {
+      var t = ini - (idx + 1) * 7 * 86400000;
+      var dt = new Date(t).toISOString().slice(0, 10);
+      var ch = dt + ' 15:30|4';
+      b2.runs[d.id][ch] = {
+        chave: ch, data: dt, hora: '15:30', inicio: t, pistaId: '4', pista: 'Monmore', dist: 264,
+        estado: 'correu', trap: d.trap, split: null, curvas: r.curvas, pos: r.pos, calc: r.calc,
+        obs: r.obs, grade: 'D2', trial: false, tipo: 'F', going: 0, tempoVenc: 15.58
+      };
+    });
+    return { trap: d.trap, dogId: d.id, nome: d.nome, vago: false, reserva: false, naoCorre: false, semente: 'M' };
+  });
+  var corrida2 = {
+    id: 'REC2', pistaId: '4', pista: 'Monmore', pais: 'GB', data: '2026-11-28', hora: '16:30',
+    inicio: ini, numero: 7, grade: 'D2', distancia: 264, tipo: 'F', corredores: corrs2,
+    fontes: { lista: 1, card: 1, form: 1, stats: 0 }
+  };
+  b2.corridas.REC2 = corrida2;
+  var ac2 = criarAcesso(b2);
+  var pr2 = M.protocolo(corrida2, M.analisar(corrida2, ac2), ac2, {});
+  var s1 = pr2.participantes.filter(function (x) { return x.trap === 1; })[0];
+  var s2 = pr2.participantes.filter(function (x) { return x.trap === 2; })[0];
+  assert.strictEqual(s1.percurso.corridasRecuperando, 0);
+  assert.notStrictEqual(s1.percurso.perfilRitmo, 'recuperador');
+  assert.strictEqual(s2.percurso.corridasRecuperando, 3);
+  assert.strictEqual(s2.percurso.perfilRitmo, 'recuperador');
 });
 
 if (falhas > 0) {
