@@ -1,0 +1,42 @@
+name: Sincronizar Corridas e Resultados da Australia
+
+on:
+  schedule:
+    - cron: '*/20 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-australia
+  cancel-in-progress: false
+
+jobs:
+  sincronizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Baixar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Sincronizar cards pre-live e resultados da Australia
+        run: node ferramentas/sincronizar-aus.js
+
+      - name: Publicar se houve novidades
+        run: |
+          if [ -n "$(git status --porcelain dados/aus-recente.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add dados/aus-recente.json
+            git commit -m "chore(aus): atualizar corridas e resultados da Australia [skip ci]"
+            git pull --rebase origin main
+            git push origin main
+          else
+            echo "Nenhuma novidade desde a ultima sincronizacao."
+          fi

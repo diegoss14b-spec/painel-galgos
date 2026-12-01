@@ -400,7 +400,7 @@
     corpo.push(h('p', { class: 'fraco pequeno' },
       'Lembrete: percentuais calculados com poucas corridas enganam bastante; olhe sempre o número de corridas (n) ao lado de cada estatística.'));
 
-    return { titulo: cao.nome || ('Galgo ' + id), migalha: migalha, acoes: acoes, corpo: corpo };
+    return { titulo: cao.nome || ('Galgo ' + id), migalha: migalha, acoes: acoes, corpo: cao.pais === 'AUS' ? h('div', { class: 'pilha aus-corrida' }, corpo) : corpo };
   }
 
   G.telas = G.telas || {};

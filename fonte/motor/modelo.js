@@ -37,11 +37,11 @@
     return m && m > 0 ? arred2(m / 16.15) : 30.0;
   }
 
-  /** Posição na 1ª curva extraída de `curvas` ('2123' -> 2, '4-3-' -> 4, '6006' -> 6; '' ou '0...' -> null). */
+  /** Posição na 1ª curva extraída de `curvas` ('2123' -> 2, '4-3-' -> 4, '85' -> 8; '' ou '0...' -> null). */
   function lerPosCurva1(curvas) {
     if (typeof curvas !== 'string' || !curvas) return null;
     var c = curvas.charAt(0);
-    return c >= '1' && c <= '6' ? Number(c) : null;
+    return c >= '1' && c <= '8' ? Number(c) : null;
   }
 
   /** Inclinação por corrida (s/corrida) em ordem cronológica; negativo = tempos caindo = galgo melhorando. */
@@ -146,10 +146,12 @@
     return null;
   }
 
-  function avaliarTrapEstilo(trap, estilo) {
-    if (!estilo || typeof trap !== 'number' || trap < 1 || trap > 6) return null;
-    if ((estilo === 'rails' && trap >= 5) || (estilo === 'aberto' && trap <= 2)) return false;
-    if ((estilo === 'rails' && trap <= 2) || (estilo === 'aberto' && trap >= 5) || (estilo === 'meio' && trap >= 3 && trap <= 4)) return true;
+  function avaliarTrapEstilo(trap, estilo, maxBoxes) {
+    var topo = maxBoxes || 6;
+    if (!estilo || typeof trap !== 'number' || trap < 1 || trap > topo) return null;
+    var limFora = topo - 1; // 5..6 em 6 traps; 7..8 em 8 boxes
+    if ((estilo === 'rails' && trap >= limFora) || (estilo === 'aberto' && trap <= 2)) return false;
+    if ((estilo === 'rails' && trap <= 2) || (estilo === 'aberto' && trap >= limFora) || (estilo === 'meio' && trap >= 3 && trap <= limFora - 1)) return true;
     return null;
   }
 
@@ -231,7 +233,7 @@
     });
     var fonteEstilo = usadas.length >= 3 ? usadas : oficiaisRecentes;
     var estilo = inferirEstilo(fonteEstilo, ctx.semente);
-    var trapCoerente = avaliarTrapEstilo(trapHoje, estilo);
+    var trapCoerente = avaliarTrapEstilo(trapHoje, estilo, ctx.pais === 'AUS' ? 8 : 6);
 
     var nProbRec = 0;
     for (i = 0; i < oficiaisRecentes.length; i++) {
@@ -253,7 +255,7 @@
     var splits = [], posC1 = [], nLiderC1 = 0;
     for (i = 0; i < todasComp.length && i < 6; i++) {
       var rc = todasComp[i].run;
-      if (classeDist !== 'sprint' && typeof rc.split === 'number' && rc.split > 0) splits.push(rc.split);
+      if ((classeDist !== 'sprint' || ctx.pais === 'AUS') && typeof rc.split === 'number' && rc.split > 0) splits.push(rc.split);
       if (!rc.trial) {
         var pc = lerPosCurva1(rc.curvas);
         if (pc !== null) {
@@ -637,9 +639,10 @@
     var paisCorrida = corrida.pais || (acesso.pista && corrida.pistaId && acesso.pista(corrida.pistaId) ? acesso.pista(corrida.pistaId).pais : null);
     var infoDist = G.motor.distancia(distNum, paisCorrida);
     var classeDist = infoDist.classe;
+    var maxTrap = paisCorrida === 'AUS' ? 10 : 6;
     var foraSet = {};
     if (Array.isArray(acesso.fora)) {
-      acesso.fora.forEach(function (t) { var n = u.num(t); if (n >= 1 && n <= 6) foraSet[n] = true; });
+      acesso.fora.forEach(function (t) { var n = u.num(t); if (n >= 1 && n <= maxTrap) foraSet[n] = true; });
     }
 
     var corredoresBrutos = Array.isArray(corrida.corredores) ? corrida.corredores.slice() : [];
@@ -649,7 +652,7 @@
     corredoresBrutos.forEach(function (c) {
       if (!c || typeof c !== 'object') return;
       var t = u.num(c.trap);
-      if (t === null || t < 1 || t > 6 || Math.floor(t) !== t || trapsVistos[t]) return;
+      if (t === null || t < 1 || t > maxTrap || Math.floor(t) !== t || trapsVistos[t]) return;
       trapsVistos[t] = true;
       corredores.push(c);
     });

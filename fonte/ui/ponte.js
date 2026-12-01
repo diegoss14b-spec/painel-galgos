@@ -66,8 +66,9 @@
     return w;
   }
 
-  /** Endereço de uma corrida no site (aba 'card' | 'form' | 'stats'). */
+  /** Endereço de uma corrida no site (aba 'card' | 'form' | 'stats', ou URL direta em `urlFonte` para Austrália). */
   function urlCorrida(corrida, aba) {
+    if (corrida && typeof corrida.urlFonte === 'string' && /^https?:\/\//i.test(corrida.urlFonte)) return corrida.urlFonte;
     return ORIGEM_SITE + '/#card/track_id=' + encodeURIComponent(String(corrida.pistaId || '')) + '&race_id=' + encodeURIComponent(String(corrida.id || '')) + '&r_date=' + encodeURIComponent(String(corrida.data || '')) + '&tab=' + encodeURIComponent(String(aba || 'form'));
   }
   /** Link que leva a aba do site (a mesma já ligada ao painel) para uma corrida. Com a captura ligada, ela entra no painel na hora. */

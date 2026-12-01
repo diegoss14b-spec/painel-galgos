@@ -10,9 +10,9 @@ const AQUI = __dirname;
 const RAIZ = path.resolve(AQUI, '..');
 const ler = (p) => fs.readFileSync(path.join(AQUI, p), 'utf8');
 
-const MOTOR = ['motor/util.js', 'motor/dominio.js', 'motor/remarks.js', 'motor/normalizar.js', 'motor/gbgb.js', 'motor/perfil.js', 'motor/modelo.js', 'motor/protocolo.js', 'motor/placar.js'];
+const MOTOR = ['motor/util.js', 'motor/dominio.js', 'motor/remarks.js', 'motor/normalizar.js', 'motor/gbgb.js', 'motor/racehub.js', 'motor/perfil.js', 'motor/modelo.js', 'motor/protocolo.js', 'motor/placar.js'];
 const UI = [
-  'ui/nucleo.js', 'ui/componentes.js', 'ui/graficos.js', 'ui/banco.js', 'ui/ponte.js', 'ui/gbgb-sync.js',
+  'ui/nucleo.js', 'ui/componentes.js', 'ui/graficos.js', 'ui/banco.js', 'ui/ponte.js', 'ui/gbgb-sync.js', 'ui/aus-sync.js',
   'ui/pag-corridas.js', 'ui/pag-corrida.js', 'ui/pag-galgos.js', 'ui/pag-galgo.js',
   'ui/pag-resultados.js', 'ui/pag-pistas.js', 'ui/pag-dados.js', 'ui/pag-ajuda.js',
   'ui/inicio.js',
@@ -90,8 +90,8 @@ function montar() {
   const js = paraScript(partes.join('\n\n'));
   // funções no replace evitam que "$&" e afins dentro do código sejam interpretados
   const html = ler('ui/painel.modelo.html').replace('/*__CSS__*/', () => css).replace('/*__JS__*/', () => js);
-  if (/https?:\/\/(?!greyhoundbet\.racingpost\.com|api\.gbgb\.org\.uk|www\.w3\.org)/.test(html.replace(/window\.G\.EXEMPLO = .*;\n/, ''))) {
-    console.warn('aviso: há endereços externos no painel além do Racing Post e da GBGB — confira.');
+  if (/https?:\/\/(?!greyhoundbet\.racingpost\.com|api\.gbgb\.org\.uk|racehub\.com\.au|diegoss14b-spec\.github\.io|www\.w3\.org)/.test(html.replace(/window\.G\.EXEMPLO = .*;\n/, ''))) {
+    console.warn('aviso: há endereços externos no painel além das fontes previstas — confira.');
   }
   fs.writeFileSync(path.join(RAIZ, 'painel.html'), html);
   fs.writeFileSync(path.join(RAIZ, 'index.html'), html);

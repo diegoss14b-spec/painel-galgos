@@ -5,7 +5,7 @@
 
   var COLUNAS = [
     ['Data / Pista / Dist', 'Quando, onde e em que distância (metros) foi a corrida.'],
-    ['Trap', 'Box de largada, de 1 (junto à cerca interna) a 6 (por fora). Cada trap tem a sua coleira: 1 vermelha, 2 azul, 3 branca, 4 preta, 5 laranja, 6 listrada.'],
+    ['Trap / Box', 'Caixa de largada: no Reino Unido e Irlanda vão de 1 a 6 (1 vermelha, 2 azul, 3 branca, 4 preta, 5 laranja, 6 listrada); na Austrália vão de 1 a 8 (1 vermelha, 2 xadrez, 3 branca, 4 azul, 5 amarela, 6 verde, 7 preta, 8 rosa, mais reservas 9 e 10).'],
     ['Secc. (Split)', 'Tempo seccional: da abertura dos traps até cruzar a linha de chegada pela primeira vez. Mostra quem larga rápido.'],
     ['Curvas (Bends)', 'Posição do galgo em cada curva. "2111" = 2º na primeira curva e líder nas outras três.'],
     ['Pos (Fin)', 'Colocação final.'],

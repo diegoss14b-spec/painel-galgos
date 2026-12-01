@@ -43,7 +43,7 @@
   /** Verifica se na corrida o galgo atuou como recuperador genuíno, avançando ao menos 1 posição a cada curva/bend
       (ex.: 6543->2º, 5432->1º, 4321->1º em 4 curvas; ou 5-4-->3º, 3-1-->1º em 2 curvas) sem perder posição na reta final. */
   function avancouACadaCurva(cs, pos) {
-    if (!Array.isArray(cs) || cs.length < 2 || typeof pos !== 'number' || pos < 1 || pos > 6) return false;
+    if (!Array.isArray(cs) || cs.length < 2 || typeof pos !== 'number' || pos < 1 || pos > 8) return false;
     if (cs[0] < 3) return false; // quem já dobra a 1ª curva em 1º ou 2º não vem em recuperação de trás
     for (var i = 1; i < cs.length; i++) {
       if (!(cs[i] <= cs[i - 1] - 1)) return false; // exige avançar pelo menos 1 posição em CADA curva
@@ -112,7 +112,7 @@
       return G.motor.grades.comparar(r.grade, gradeHoje, paisHoje, paisHoje) === 'desce';
     });
     var supCalcs = supRuns.filter(function (r) { return r.calc > 0; }).map(function (r) { return r.calc; });
-    var supPos = supRuns.filter(function (r) { return r.pos >= 1 && r.pos <= 6; }).map(function (r) { return r.pos; });
+    var supPos = supRuns.filter(function (r) { return r.pos >= 1 && r.pos <= 8; }).map(function (r) { return r.pos; });
     var correuSuperior = {
       n: supRuns.length,
       melhorCalc: supCalcs.length ? Math.min.apply(null, supCalcs) : null,
@@ -128,7 +128,7 @@
 
     basePercurso.forEach(function (r) {
       var cs = extrairCurvas(r.curvas);
-      var pos = typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 6 ? r.pos : null;
+      var pos = typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 8 ? r.pos : null;
       if (cs.length >= 1 && pos !== null) {
         var cIni = cs[0];
         var cFim = cs[cs.length - 1];
@@ -297,11 +297,12 @@
     var ehLonga = infoDist.classe === 'longa' || infoDist.classe === 'maratona';
     var descGrade = G.motor.grades ? G.motor.grades.descrever(corrida.grade, corrida.pais) : { rotulo: corrida.grade || '', explicacao: '' };
 
+    var maxBoxes = corrida.pais === 'AUS' ? 8 : 6;
     var corredorPorTrap = Object.create(null);
     var reservas = [];
     (corrida.corredores || []).forEach(function (cr) {
       if (!cr) return;
-      if (cr.trap >= 1 && cr.trap <= 6) corredorPorTrap[cr.trap] = cr;
+      if (cr.trap >= 1 && cr.trap <= 10) corredorPorTrap[cr.trap] = cr;
       if (cr.reserva) reservas.push({ trap: cr.trap || null, nome: cr.nome || 'Reserva', nota: 'Reserva: sua participação depende da retirada de um titular antes da largada.' });
     });
 
@@ -372,7 +373,7 @@
 
       // Espaço livre por trap vago imediatamente ao lado
       var vagoDentro = a.trap > 1 && mapaPart[a.trap - 1] && mapaPart[a.trap - 1].fora;
-      var vagoFora = a.trap < 6 && mapaPart[a.trap + 1] && mapaPart[a.trap + 1].fora;
+      var vagoFora = a.trap < maxBoxes && mapaPart[a.trap + 1] && mapaPart[a.trap + 1].fora;
       if (vagoDentro || vagoFora) {
         var ladoTxt = vagoDentro && vagoFora ? 'dos dois lados' : vagoDentro ? ('por dentro (Trap ' + (a.trap - 1) + ' fora)') : ('por fora (Trap ' + (a.trap + 1) + ' fora)');
         var msgVago = rotCao(a) + ' larga com espaço livre ' + ladoTxt + ', reduzindo aperto imediato na saída.';
@@ -551,7 +552,7 @@
 
       // Leitura de trap e vizinhos
       var vizD = p.trap > 1 && mapaPart[p.trap - 1] && !mapaPart[p.trap - 1].fora ? mapaPart[p.trap - 1] : null;
-      var vizF = p.trap < 6 && mapaPart[p.trap + 1] && !mapaPart[p.trap + 1].fora ? mapaPart[p.trap + 1] : null;
+      var vizF = p.trap < maxBoxes && mapaPart[p.trap + 1] && !mapaPart[p.trap + 1].fora ? mapaPart[p.trap + 1] : null;
       var txtTrap = 'Trap ' + p.trap + ' (' + rotuloDirecao(h.trapBase.direcao, h.trapBase.fonteDirecao) +
         (h.trapBase.noTrap.c > 0 ? ', histórico no trap ' + h.trapBase.noTrap.v + '/' + h.trapBase.noTrap.c : ', sem largadas prévias registradas neste trap') + ').';
       if (p.conflitos.length) txtTrap += ' Atenção com vizinho: ' + p.conflitos[0];
@@ -997,7 +998,7 @@
       var vencReal = null;
       resReal.ordem.forEach(function (l) {
         if (!l || !l.trap) return;
-        if (typeof l.pos === 'number' && l.pos >= 1 && l.pos <= 6) {
+        if (typeof l.pos === 'number' && l.pos >= 1 && l.pos <= 8) {
           posRealTrap[l.trap] = l.pos;
           if (l.pos === 1 && !vencReal) vencReal = l;
         }
@@ -1126,7 +1127,8 @@
   /** Gera o relatório em texto limpo seguindo exatamente a ordem da Seção 7 do protocolo (pronto para copiar). */
   function formatarTextoRelatorio(corrida, rel) {
     var L = [];
-    L.push('=== ANÁLISE TÉCNICA — ' + (corrida.pista || 'Corrida') + (corrida.numero ? ' (Corrida ' + corrida.numero + ')' : '') + ' · ' + (corrida.hora || '') + ' UK ===');
+    var fusoTxt = corrida.pais === 'AUS' ? 'AUS' : corrida.pais === 'IRE' ? 'IRL' : 'UK';
+    L.push('=== ANÁLISE TÉCNICA — ' + (corrida.pista || 'Corrida') + (corrida.numero ? ' (Corrida ' + corrida.numero + ')' : '') + ' · ' + (corrida.hora || '') + ' ' + fusoTxt + ' ===');
     L.push('');
     L.push('1. RESUMO TÉCNICO DA CORRIDA');
     rel.resumoCorrida.paragrafos.forEach(function (p) { L.push('- ' + p); });

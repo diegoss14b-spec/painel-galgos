@@ -7,6 +7,7 @@
   function rotuloPais(pais) {
     if (pais === 'IRE') return 'Irlanda';
     if (pais === 'GB') return 'Reino Unido';
+    if (pais === 'AUS') return 'Austrália';
     return '–';
   }
 
@@ -175,21 +176,24 @@
 
     // Seção Traps: retrospecto recente do site + contagem nos resultados do painel
     var partesTraps = [];
+    var todosBoxes = pais === 'AUS' ? [1, 2, 3, 4, 5, 6, 7, 8] : [1, 2, 3, 4, 5, 6];
     if (r.trapsRecentes) {
-      var trapsNums = [1, 2, 3, 4, 5, 6].filter(function (n) { return !!r.trapsRecentes[n]; });
+      var trapsNums = todosBoxes.filter(function (n) { return !!r.trapsRecentes[n]; });
       var maxVit = Math.max.apply(null, trapsNums.map(function (n) { return r.trapsRecentes[n].v || 0; }).concat([1]));
       var totalJanela = trapsNums.length ? (r.trapsRecentes[trapsNums[0]].c || 0) : 0;
 
       partesTraps.push(h('div', { class: 'painel pilha' },
         G.g.barras({
           titulo: 'Vitórias recentes por trap na pista',
-          sub: 'retrospecto recente informado pelo próprio site; em equilíbrio puro, cada trap venceria 1 em 6 (17%)',
+          sub: pais === 'AUS'
+            ? 'retrospecto recente na pista; em equilíbrio puro, cada box venceria 1 em 8 (12,5%)'
+            : 'retrospecto recente informado pelo próprio site; em equilíbrio puro, cada trap venceria 1 em 6 (17%)',
           max: maxVit,
           itens: trapsNums.map(function (n) {
             var st = r.trapsRecentes[n];
             var pct = st.c > 0 ? f.pct(st.v / st.c) : '0%';
             return {
-              rotulo: c.trap(n),
+              rotulo: c.trap(n, { pais: pais }),
               valor: st.v,
               texto: st.v + ' de ' + st.c + ' (' + pct + ')',
               dica: 'Trap ' + n + ': venceu ' + st.v + ' das últimas ' + st.c + ' corridas da pista'
@@ -292,7 +296,7 @@
         tabProx));
     }
 
-    return { titulo: r.pista.nome || ('Pista ' + id), migalha: migalha, corpo: corpo };
+    return { titulo: r.pista.nome || ('Pista ' + id), migalha: migalha, corpo: pais === 'AUS' ? h('div', { class: 'pilha aus-corrida' }, corpo) : corpo };
   }
 
   function render(ctx) {

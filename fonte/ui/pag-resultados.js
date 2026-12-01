@@ -135,9 +135,17 @@
   function acaoGbgb(dataAlvo, idBotao) {
     if (!G.gbgb || typeof G.gbgb.sincronizar !== 'function') return null;
     var rodando = !!G.gbgb.estado.rodando;
-    return c.botao(rodando ? 'Consultando GBGB…' : 'Atualizar resultados UK (GBGB)', function () {
+    return c.botao(rodando ? 'Consultando GBGB…' : 'Atualizar UK (GBGB)', function () {
       G.gbgb.sincronizar({ data: dataAlvo || null, forcar: !!dataAlvo });
     }, { id: idBotao || 'btn-sync-gbgb', desabilitado: rodando, titulo: 'Busca resultados oficiais encerrados das pistas do Reino Unido na GBGB (também roda sozinho a cada 20 min)' });
+  }
+
+  function acaoAus(idBotao) {
+    if (!G.aus || typeof G.aus.sincronizar !== 'function') return null;
+    var rodando = !!G.aus.estado.rodando;
+    return c.botao(rodando ? 'Atualizando AUS…' : 'Atualizar Austrália', function () {
+      G.aus.sincronizar({ forcar: true });
+    }, { id: idBotao || 'btn-sync-aus', desabilitado: rodando, titulo: 'Sincroniza cards pré-live e resultados encerrados da Austrália (também roda sozinho a cada 20 min)' });
   }
 
   function render(ctx) {
@@ -145,9 +153,10 @@
     if (!totalBanco) {
       return {
         titulo: 'Resultados',
-        acoes: [acaoGbgb(null, 'btn-sync-gbgb')],
+        acoes: [acaoAus('btn-sync-aus'), acaoGbgb(null, 'btn-sync-gbgb')],
         corpo: c.vazio('Ainda não há resultados no painel',
-          'As pistas do Reino Unido atualizam automaticamente a cada 20 minutos pela API pública oficial da GBGB (ou clique no botão abaixo agora). Para pistas da Irlanda, abra Results → "full meeting results" no site com a captura ligada.',
+          'Reino Unido (GBGB) e Austrália (RaceHub via GitHub Actions) atualizam automaticamente a cada 20 minutos — ou clique nos botões abaixo agora. Para pistas da Irlanda, abra Results → "full meeting results" no site com a captura ligada.',
+          acaoAus('btn-sync-aus-vazio'),
           acaoGbgb(null, 'btn-sync-gbgb-vazio'),
           h('a', { class: 'btn', href: G.url('dados') }, 'Como capturar na Irlanda'))
       };
@@ -270,14 +279,15 @@
           return h('span', { class: 'num forte' }, l.inicio ? f.hora(l.inicio) : (l.horaUK || '–'));
         } },
         { chave: 'pista', rotulo: 'Pista', valor: function (l) { return l.pista; }, celula: function (l) {
-          return h('span', { class: 'forte' }, l.pista);
+          var sig = l.pais === 'AUS' ? ' · AUS' : l.pais === 'IRE' ? ' · IRL' : null;
+          return h('span', { class: 'forte' }, l.pista, sig ? h('span', { class: 'fraco', style: { 'font-weight': '400' } }, sig) : null);
         } },
         { chave: 'corrida', rotulo: 'Corrida', valor: function (l) { return l.numero || 0; }, celula: function (l) {
           return h('a', { href: G.url('corrida', l.id) }, l.numero ? 'Corrida ' + l.numero : ('Corrida ' + l.id));
         } },
         { chave: 'grade', rotulo: 'Cat.', valor: function (l) { return l.grade || ''; }, celula: function (l) { return c.grade(l.grade, l.pais); } },
         { chave: 'chegada', rotulo: 'Chegada', celula: function (l) {
-          return l.trapsTop3.length ? c.ordemTraps(l.trapsTop3, 'Os até 3 primeiros colocados') : h('span', { class: 'fraco' }, '–');
+          return l.trapsTop3.length ? c.ordemTraps(l.trapsTop3, 'Os até 3 primeiros colocados', l.pais) : h('span', { class: 'fraco' }, '–');
         } },
         { chave: 'sp', rotulo: 'SP do vencedor', classe: 'num', valor: function (l) { return l.spVencDec; }, celula: function (l) {
           if (!l.spVenc) return h('span', { class: 'fraco' }, '–');
@@ -291,7 +301,7 @@
         { chave: 'modelo', rotulo: '1º do modelo', celula: function (l) {
           if (!l.caoPrevisto) return h('span', { class: 'fraco' }, 'sem análise');
           return h('span', { class: 'linha', style: { gap: '6px', 'flex-wrap': 'nowrap' } },
-            c.cao(l.caoPrevisto.trap, l.caoPrevisto.nome, l.caoPrevisto.dogId, { tam: 'p' }),
+            c.cao(l.caoPrevisto.trap, l.caoPrevisto.nome, l.caoPrevisto.dogId, { tam: 'p', pais: l.pais }),
             l.acertou === null ? null : c.chip(l.acertou ? 'acertou' : 'errou', l.acertou ? 'bom' : 'critico'));
         } },
         { chave: 'pares', rotulo: 'Confrontos certos', classe: 'num', dirInicial: -1, valor: function (l) { return l.taxaPares; }, celula: function (l) {
@@ -303,14 +313,14 @@
     });
 
     corpo.push(c.secao('Corridas com resultado', m.linhas.length + (m.linhas.length === 1 ? ' corrida' : ' corridas'), tabRes));
-    if (G.gbgb && G.gbgb.estado.ultimoOk) {
+    if ((G.gbgb && G.gbgb.estado.ultimoOk) || (G.aus && G.aus.estado.ultimoOk)) {
       corpo.push(h('p', { class: 'fraco pequeno' },
-        'Resultados do Reino Unido sincronizados automaticamente com a GBGB a cada 20 min (última verificação ' + f.contagem(G.gbgb.estado.ultimoOk) + '). Pistas da Irlanda vêm pela captura passiva no site.'));
+        'Reino Unido (GBGB) e Austrália (RaceHub) sincronizados automaticamente a cada 20 min. Pistas da Irlanda vêm pela captura passiva no site.'));
     }
 
     return {
       titulo: 'Resultados',
-      acoes: [acaoGbgb(st.escopo === 'dia' ? st.data : null, 'btn-sync-gbgb')],
+      acoes: [acaoAus('btn-sync-aus'), acaoGbgb(st.escopo === 'dia' ? st.data : null, 'btn-sync-gbgb')],
       corpo: corpo
     };
   }

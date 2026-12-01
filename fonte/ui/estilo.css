@@ -251,6 +251,15 @@ label.marcavel { display: inline-flex; align-items: center; gap: 6px; cursor: po
 .trap.t4 { background: var(--t4); color: var(--t4-num); }
 .trap.t5 { background: var(--t5); color: var(--t5-num); }
 .trap.t6 { background: repeating-linear-gradient(180deg, var(--t6-a) 0 3px, var(--t6-b) 3px 6px); color: var(--t6-num); text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 1px #fff; }
+.trap.t7 { background: #18181b; color: #ffffff; }
+.trap.t8 { background: #ec4899; color: #ffffff; }
+.trap.t9 { background: repeating-linear-gradient(135deg, #16a34a 0 4px, #ffffff 4px 8px); color: #111827; text-shadow: 0 0 2px #fff, 0 0 2px #fff; }
+.trap.t10 { background: repeating-linear-gradient(135deg, #dc2626 0 4px, #ffffff 4px 7px, #1d4ed8 7px 11px); color: #111827; text-shadow: 0 0 2px #fff, 0 0 2px #fff; }
+/* Coleiras oficiais da Austrália (1 vermelho, 2 xadrez P&B, 3 branco, 4 azul, 5 amarelo, 6 verde, 7 preto, 8 rosa) */
+.trap--aus.t2, .aus-corrida .trap.t2 { background: repeating-conic-gradient(#18181b 0% 25%, #ffffff 0% 50%) 50% / 8px 8px; color: #111827; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 2px #fff; }
+.trap--aus.t4, .aus-corrida .trap.t4 { background: #1d4ed8; color: #ffffff; }
+.trap--aus.t5, .aus-corrida .trap.t5 { background: #eab308; color: #111827; }
+.trap--aus.t6, .aus-corrida .trap.t6 { background: #16a34a; color: #ffffff; text-shadow: none; }
 .trap--p { width: 17px; height: 17px; font-size: 0.6875rem; border-radius: 3px; }
 .trap--g { width: 30px; height: 30px; font-size: var(--t-16); border-radius: 5px; }
 .trap--vago { background: transparent !important; color: var(--tinta-3) !important; box-shadow: inset 0 0 0 1px var(--borda-forte); text-shadow: none !important; }

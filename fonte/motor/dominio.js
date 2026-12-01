@@ -28,12 +28,14 @@
   // ---------- país ----------
   var IRLANDA_NOMES = { IRE: 1, IE: 1, IRL: 1, EIRE: 1, IRELAND: 1, IRLANDA: 1 };
   var GB_NOMES = { GB: 1, UK: 1, GBR: 1, ENG: 1, SCO: 1, WAL: 1, 'GREAT BRITAIN': 1, 'UNITED KINGDOM': 1, 'REINO UNIDO': 1 };
-  /** 'IRE' | 'GB' | null (país não informado ou não reconhecido). */
+  var AUS_NOMES = { AUS: 1, AU: 1, AUSTRALIA: 1, 'AUSTRÁLIA': 1 };
+  /** 'IRE' | 'GB' | 'AUS' | null (país não informado ou não reconhecido). */
   function paisDe(pais) {
     if (typeof pais !== 'string') return null;
     var p = pais.trim().toUpperCase();
     if (tem(IRLANDA_NOMES, p)) return 'IRE';
     if (tem(GB_NOMES, p)) return 'GB';
+    if (tem(AUS_NOMES, p)) return 'AUS';
     return null;
   }
 
@@ -151,9 +153,30 @@
       frase: function (numero) { return numero === null ? '' : fraseAberta(numero); },
       texto: 'Na Irlanda, o site marca como OR as corridas abertas (open race) e também o topo das escalas graduadas (A0, AA0, S0, DD0). Costuma ser o nível mais alto da pista.' }
   };
+  /* Na Austrália as corridas usam Grade 1 a Grade 5 (ou até 7), Free For All (FFA/NG/Open), Mixed (MX),
+     Restricted Win/Novice (RW), Maiden (MDN), Tier 3 (T3) e Masters (MST). */
+  var AUSTRALIA = {
+    FFA: { classe: 'aberta', nome: 'aberta (Free For All)', escada: 'AU', posFixa: 0, semNivel: true,
+      texto: 'Free For All (ou Open/NG): nível mais alto da pista na Austrália, acima de Grade 1 a Grade 5.' },
+    G: { classe: 'graduada', nome: 'graduada australiana', escada: 'AU', primeiro: 1, topo: 7,
+      texto: 'Corrida graduada na Austrália (Grade 1 é a mais forte; Grade 5 a Grade 7 são as de entrada).' },
+    MX: { classe: 'graduada', nome: 'graduada mista', escada: 'AU', primeiro: 1, topo: 7,
+      texto: 'Corrida mista entre duas categorias próximas na Austrália (como Mixed 4/5).' },
+    RW: { classe: 'novatos', nome: 'vitórias restritas', escada: 'AU', posFixa: 5.5, semNivel: true,
+      texto: 'Restricted Win / Novice na Austrália: galgos em início de carreira, com poucas vitórias.' },
+    T: { classe: 'trial', nome: nomeTrial, escada: null, semNivel: true, frase: fraseTrial,
+      texto: 'Trial: treino cronometrado, sem apostas; não vale como corrida.' },
+    TIER: { classe: 'graduada', nome: 'reunião de acesso', escada: 'AU', posFixa: 6, semNivel: true,
+      texto: 'Corrida de acesso (Tier 3) na Austrália, voltada a campos menos visados.' },
+    MDN: { classe: 'novatos', nome: 'estreantes (Maiden)', escada: 'AU', posFixa: 8, semNivel: true,
+      texto: 'Maiden na Austrália: corrida exclusiva para galgos que ainda não venceram nenhuma prova.' },
+    MST: { classe: 'outra', nome: 'veteranos (Masters)', escada: null, semNivel: true,
+      texto: 'Masters na Austrália: corrida reservada a galgos veteranos.' }
+  };
 
   function definicao(familia, pais) {
     if (pais === 'IRE' && tem(IRLANDA, familia)) return IRLANDA[familia];
+    if (pais === 'AUS' && tem(AUSTRALIA, familia)) return AUSTRALIA[familia];
     return tem(FAMILIAS, familia) ? FAMILIAS[familia] : null;
   }
   /** Texto recebido, pronto para ir no rótulo: uma linha só, sem caracteres de controle ou invisíveis, no máximo
@@ -205,9 +228,17 @@
   /** Posição do código na sua escada (menor = mais forte), ou null se não dá para comparar:
       código sem número, família que o painel não conhece (não se sabe o que o número quer dizer)
       e famílias sem escada (trial, aberta, handicap e corridas especiais). */
-  function degrau(grade) {
+  function degrau(grade, pais) {
     var p = partes(grade);
-    if (!p.familia || p.numero === null || !tem(FAMILIAS, p.familia)) return null;
+    if (!p.familia) return null;
+    if (pais === 'AUS' && tem(AUSTRALIA, p.familia)) {
+      var da = AUSTRALIA[p.familia];
+      if (!da.escada) return null;
+      if (typeof da.posFixa === 'number') return { escada: da.escada, pos: da.posFixa };
+      if (p.numero === null) return null;
+      return { escada: da.escada, pos: p.numero + (da.ajuste || 0) };
+    }
+    if (p.numero === null || !tem(FAMILIAS, p.familia)) return null;
     var def = FAMILIAS[p.familia];
     if (!def.escada) return null;
     return { escada: def.escada, pos: p.numero + (def.ajuste || 0) };
@@ -216,13 +247,14 @@
   /** Movimento de categoria entre a corrida anterior e a de hoje: 'sobe' = hoje enfrenta categoria MAIS FORTE
       (número menor); 'desce' = mais fraca; 'igual'; null quando não dá para comparar (trial, aberta, handicap,
       famílias diferentes, família desconhecida, código sem número). Os países são opcionais: se os dois forem
-      informados e um for Irlanda e o outro não, devolve null (as escalas não são as mesmas).
+      informados e diferentes, devolve null (as escalas não são as mesmas).
       Limite conhecido: a função não sabe a pista; A8 de uma pista e A8 de outra saem como 'igual'. */
   grades.comparar = function (gradeAnterior, gradeHoje, paisAnterior, paisHoje) {
-    var antes = degrau(gradeAnterior), hoje = degrau(gradeHoje);
-    if (!antes || !hoje || antes.escada !== hoje.escada) return null;
     var pa = paisDe(paisAnterior), ph = paisDe(paisHoje);
     if (pa && ph && pa !== ph) return null;
+    var paisRef = pa === 'AUS' && ph === 'AUS' ? 'AUS' : null;
+    var antes = degrau(gradeAnterior, paisRef), hoje = degrau(gradeHoje, paisRef);
+    if (!antes || !hoje || antes.escada !== hoje.escada) return null;
     return hoje.pos < antes.pos ? 'sobe' : hoje.pos > antes.pos ? 'desce' : 'igual';
   };
 
@@ -244,7 +276,8 @@
     { codigo: 'T, T1–T6', explicacao: 'Trial: treino cronometrado, sem apostas; não vale como corrida. O número diz quantos galgos participaram (T ou T1 = sozinho).' },
     { codigo: 'A0–A10 (Irlanda)', explicacao: 'Graduada irlandesa de 4 curvas, na distância padrão de 525 jardas (cerca de 480 m) ou perto dela. A0 é a mais forte; acima dela, só a AA0. No site, A0 e AA0 costumam aparecer como OR.' },
     { codigo: 'S e D (Irlanda)', explicacao: 'Na Irlanda as letras trocam de sentido: S é sprint (2 curvas) e D costuma ser prova longa (em geral, 6 curvas).' },
-    { codigo: 'N1–N3 e ON (Irlanda)', explicacao: 'Novatos: galgos em início de carreira. ON é a corrida aberta para novatos (open novice). Em geral, quanto menor o número, mais forte.' }
+    { codigo: 'N1–N3 e ON (Irlanda)', explicacao: 'Novatos: galgos em início de carreira. ON é a corrida aberta para novatos (open novice). Em geral, quanto menor o número, mais forte.' },
+    { codigo: 'FFA, G1–G5, MDN (AUS)', explicacao: 'Na Austrália (8 boxes): FFA é o topo da pista; depois vêm G1 a G5 (quanto menor o número, mais forte), RW (poucas vitórias) e MDN (Maiden, sem vitórias).' }
   ];
 
   // ---------- distância ----------
@@ -270,7 +303,7 @@
     if (m === null) return { classe: null, curvas: null, rotulo: '' };
     var onde = paisDe(pais);
     var classe, curvas, texto = '';
-    if (m < (onde === 'IRE' ? 400 : 330)) { classe = 'sprint'; curvas = 2; }
+    if (m < (onde === 'AUS' ? 415 : onde === 'IRE' ? 400 : 330)) { classe = 'sprint'; curvas = 2; if (onde === 'AUS' && m <= 366) texto = 'reta ou 1 curva'; }
     else if (m <= 570) { classe = 'padrão'; curvas = 4; if (onde === null && m < 400) texto = '2 ou 4 curvas'; }
     else if (m <= 780) { classe = 'longa'; curvas = 6; if (m >= 740) texto = '6 ou 8 curvas'; }
     else { classe = 'maratona'; curvas = 8; texto = '8 curvas ou mais'; }
@@ -290,8 +323,9 @@
   };
 
   // ---------- corpos em tempo ----------
-  /** Segundos por corpo de diferença: 0.08 no Reino Unido (e por padrão), 0.07 na Irlanda (medido nas capturas). */
+  /** Segundos por corpo de diferença: 0.08 no Reino Unido (e por padrão), 0.07 na Irlanda e na Austrália. */
   G.motor.segPorCorpo = function (pais) {
-    return paisDe(pais) === 'IRE' ? 0.07 : 0.08;
+    var onde = paisDe(pais);
+    return onde === 'IRE' || onde === 'AUS' ? 0.07 : 0.08;
   };
 })(typeof window !== 'undefined' ? (window.G = window.G || {}) : (globalThis.G = globalThis.G || {}));

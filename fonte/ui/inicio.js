@@ -54,6 +54,7 @@
       if (vazio && G.EXEMPLO && lerPref('galgos:semExemplo', '') !== '1') G.carregarExemplo();
       G.ponte.iniciar();
       if (G.gbgb && G.gbgb.iniciar) G.gbgb.iniciar();
+      if (G.aus && G.aus.iniciar) G.aus.iniciar();
       window.addEventListener('hashchange', G.desenhar);
       G.desenhar();
       // relógio: as contagens regressivas se atualizam sozinhas, sem redesenhar a tela

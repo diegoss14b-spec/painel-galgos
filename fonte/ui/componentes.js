@@ -6,25 +6,27 @@
   var c = {};
 
   // ---------- identidade: coleiras e cães ----------
-  /** Coleira do trap. opc: { tam: 'p'|'g', vago: bool, fora: bool, titulo: string } */
+  /** Coleira do trap/box (1..6 UK/IE; 1..8 + reservas 9..10 AUS). opc: { tam: 'p'|'g', vago: bool, fora: bool, pais: string, titulo: string } */
   c.trap = function (n, opc) {
     opc = opc || {};
     var num = Number(n);
-    var valido = num >= 1 && num <= 6;
-    var classes = 'trap' + (valido ? ' t' + num : ' trap--vago') + (opc.tam ? ' trap--' + opc.tam : '') + (opc.vago ? ' trap--vago' : '') + (opc.fora ? ' trap--fora' : '');
-    return h('span', { class: classes, title: opc.titulo || (valido ? 'Trap ' + num : 'Trap não informado'), 'aria-label': valido ? 'Trap ' + num : 'Trap não informado' }, valido ? String(num) : '?');
+    var valido = num >= 1 && num <= 10;
+    var ehAus = opc.pais === 'AUS';
+    var rotBox = ehAus ? 'Box ' : 'Trap ';
+    var classes = 'trap' + (valido ? ' t' + num : ' trap--vago') + (ehAus ? ' trap--aus' : '') + (opc.tam ? ' trap--' + opc.tam : '') + (opc.vago ? ' trap--vago' : '') + (opc.fora ? ' trap--fora' : '');
+    return h('span', { class: classes, title: opc.titulo || (valido ? rotBox + num : rotBox + 'não informado'), 'aria-label': valido ? rotBox + num : rotBox + 'não informado' }, valido ? String(num) : '?');
   };
 
-  /** Coleira + nome do cão (com link para a ficha quando há dogId). opc: { tam, sufixo: Node|string, semLink } */
+  /** Coleira + nome do cão (com link para a ficha quando há dogId). opc: { tam, sufixo: Node|string, semLink, pais } */
   c.cao = function (trap, nome, dogId, opc) {
     opc = opc || {};
     var rotulo = dogId && !opc.semLink ? h('a', { href: G.url('galgo', dogId), title: 'Abrir a ficha de ' + nome }, nome) : nome;
-    return h('span', { class: 'cao' }, trap ? c.trap(trap, { tam: opc.tam }) : null, h('span', { class: 'cao__nome' }, rotulo), opc.sufixo || null);
+    return h('span', { class: 'cao' }, trap ? c.trap(trap, { tam: opc.tam, pais: opc.pais }) : null, h('span', { class: 'cao__nome' }, rotulo), opc.sufixo || null);
   };
 
   /** Sequência de coleiras pequenas (ordem de chegada, post pick...). */
-  c.ordemTraps = function (traps, titulo) {
-    return h('span', { class: 'ordem', title: titulo || null }, (traps || []).map(function (t) { return c.trap(t, { tam: 'p' }); }));
+  c.ordemTraps = function (traps, titulo, pais) {
+    return h('span', { class: 'ordem', title: titulo || null }, (traps || []).map(function (t) { return c.trap(t, { tam: 'p', pais: pais }); }));
   };
 
   // ---------- pequenos blocos ----------

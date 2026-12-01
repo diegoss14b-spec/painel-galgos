@@ -74,8 +74,10 @@
     var nTrials = runs.filter(function (r) { return r.trial === true && r.estado !== 'nr'; }).length;
     var participacoes = runs.filter(function (r) { return r.estado !== 'nr'; });
 
+    var ehAusCao = cao.pais === 'AUS' || oficiais.some(function (r) { return (r.pos && r.pos > 6) || (r.trap && r.trap > 6) || /^au:/i.test(String(r.pistaId || '')); });
+    var maxColoc = ehAusCao ? 8 : 6;
     var nCorridas = oficiais.length, nVit = 0, nTop3 = 0;
-    var posicoes = [0, 0, 0, 0, 0, 0];
+    var posicoes = ehAusCao ? [0, 0, 0, 0, 0, 0, 0, 0] : [0, 0, 0, 0, 0, 0];
     var pistasSet = Object.create(null), pistasLista = [];
 
     participacoes.forEach(function (r) {
@@ -86,7 +88,7 @@
     oficiais.forEach(function (r) {
       if (r.pos === 1) nVit++;
       if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 3) nTop3++;
-      if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 6) posicoes[r.pos - 1]++;
+      if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= maxColoc) posicoes[r.pos - 1]++;
     });
 
     var ultimaData = participacoes.length ? participacoes[0].data : null;
@@ -138,20 +140,20 @@
       return medianaRefPD[k] !== undefined ? (r.calc - medianaRefPD[k]) : null;
     }
 
-    // porTrap (1..6 com n > 0)
+    // porTrap (1..6 UK/IE ou 1..10 AUS com n > 0)
     var accTrap = {};
     oficiais.forEach(function (r) {
-      if (typeof r.trap !== 'number' || r.trap < 1 || r.trap > 6) return;
+      if (typeof r.trap !== 'number' || r.trap < 1 || r.trap > 10) return;
       var g = accTrap[r.trap];
       if (!g) g = accTrap[r.trap] = { trap: r.trap, n: 0, vit: 0, top3: 0, posicoes: [], rels: [] };
       g.n++;
       if (r.pos === 1) g.vit++;
       if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 3) g.top3++;
-      if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 6) g.posicoes.push(r.pos);
+      if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 8) g.posicoes.push(r.pos);
       var rl = relDe(r);
       if (rl !== null) g.rels.push(rl);
     });
-    var porTrap = [1, 2, 3, 4, 5, 6].filter(function (t) { return !!accTrap[t]; }).map(function (t) {
+    var porTrap = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter(function (t) { return !!accTrap[t]; }).map(function (t) {
       var g = accTrap[t];
       return {
         trap: t,
@@ -173,7 +175,7 @@
       g.n++;
       if (r.pos === 1) g.vit++;
       if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 3) g.top3++;
-      if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 6) g.posicoes.push(r.pos);
+      if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 8) g.posicoes.push(r.pos);
     });
     var porGrade = chavesGrade.map(function (k) {
       var g = accGrade[k];
@@ -190,7 +192,7 @@
       g.n++;
       if (r.pos === 1) g.vit++;
       if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 3) g.top3++;
-      if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 6) g.posicoes.push(r.pos);
+      if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 8) g.posicoes.push(r.pos);
     });
     var porDistancia = ORDEM_DIST.filter(function (cl) { return !!accDist[cl]; }).map(function (cl) {
       var g = accDist[cl];
@@ -376,8 +378,11 @@
     }).sort(function (a, b) { return b.corridas - a.corridas || String(a.grade).localeCompare(String(b.grade)); });
 
     // Contagem por trap nos resultados guardados
+    var nBoxesPista = pais === 'AUS' ? 8 : 6;
+    var listaBoxes = [];
+    for (var b = 1; b <= nBoxesPista; b++) listaBoxes.push(b);
     var accTraps = {};
-    for (var t = 1; t <= 6; t++) accTraps[t] = { trap: t, largadas: 0, vit: 0, top3: 0 };
+    for (var t = 1; t <= nBoxesPista; t++) accTraps[t] = { trap: t, largadas: 0, vit: 0, top3: 0 };
 
     resPista.forEach(function (r) {
       var nrTraps = {};
@@ -385,26 +390,26 @@
       var corrida = mapaCorridas[r.id];
       if (r.completo) {
         (r.ordem || []).forEach(function (l) {
-          if (l && l.trap >= 1 && l.trap <= 6) accTraps[l.trap].largadas++;
+          if (l && l.trap >= 1 && l.trap <= nBoxesPista) accTraps[l.trap].largadas++;
         });
       } else if (corrida && Array.isArray(corrida.corredores) && corrida.corredores.length) {
         corrida.corredores.forEach(function (cor) {
-          if (cor && !cor.vago && !cor.naoCorre && !nrTraps[cor.trap] && cor.trap >= 1 && cor.trap <= 6) {
+          if (cor && !cor.vago && !cor.naoCorre && !nrTraps[cor.trap] && cor.trap >= 1 && cor.trap <= nBoxesPista) {
             accTraps[cor.trap].largadas++;
           }
         });
       } else {
-        for (var tr = 1; tr <= 6; tr++) {
+        for (var tr = 1; tr <= nBoxesPista; tr++) {
           if (!nrTraps[tr]) accTraps[tr].largadas++;
         }
       }
       (r.ordem || []).forEach(function (l) {
-        if (!l || !(l.trap >= 1 && l.trap <= 6)) return;
+        if (!l || !(l.trap >= 1 && l.trap <= nBoxesPista)) return;
         if (l.pos === 1) accTraps[l.trap].vit++;
         if (typeof l.pos === 'number' && l.pos >= 1 && l.pos <= 3) accTraps[l.trap].top3++;
       });
     });
-    var trapsNosResultados = resPista.length ? [1, 2, 3, 4, 5, 6].map(function (tr) { return accTraps[tr]; }) : [];
+    var trapsNosResultados = resPista.length ? listaBoxes.map(function (tr) { return accTraps[tr]; }) : [];
 
     // Tempos do vencedor ajustados pelo going (tempoVenc + going/100), deduplicados por corrida
     var corridasVistas = Object.create(null), temposDG = Object.create(null);

@@ -78,6 +78,11 @@
   /** Número maior que zero ou null: no site "0", "0.0" e "0.00" querem dizer "sem dado". */
   function positivo(v) { var n = u.num(v); return n !== null && n > 0 ? n : null; }
   function lerTrap(v) { var n = u.num(v); return n !== null && n >= 1 && n <= 6 && Math.floor(n) === n ? n : null; }
+  function lerTrapAte(v, max) { var n = u.num(v); return n !== null && n >= 1 && n <= (max || 6) && Math.floor(n) === n ? n : null; }
+  function ehAusObj(o) {
+    if (!ehObjeto(o)) return false;
+    return o.pais === 'AUS' || /^au:/i.test(String(o.pistaId || '')) || /^au:/i.test(String(o.id || '')) || /^au:/i.test(String(o.raceId || ''));
+  }
   /** Distância em metros, inteira ('480m', '480' ou 480). */
   function lerDist(v) {
     var n = typeof v === 'string' ? positivo(v.replace(/\s*m\s*$/i, '')) : positivo(v);
@@ -710,23 +715,23 @@
     premio: 'n', titulo: 't', tempoVenc: 'n', completo: 'b' };
   var T_LINHA = { pos: 'trap', trap: 'trap', dogId: 'id', nome: 't', sp: 't', spDec: 'n', fav: 'b', calc: 'n', corposTxt: 't', obs: 't', obsAbrev: 't', treinador: 't' };
 
-  function limpo(v, tipo) {
+  function limpo(v, tipo, maxTrap) {
     if (Array.isArray(tipo)) return typeof v === 'string' && tipo.indexOf(v) >= 0 ? v : null;      // um dos valores previstos
     switch (tipo) {
       case 't': return typeof v === 'string' && v !== '' ? v : null;
       case 'n': return typeof v === 'number' ? (isFinite(v) ? v : null) : typeof v === 'string' ? u.num(v) : null;
       case 'b': return typeof v === 'boolean' ? v : null;
       case 'id': return idLivre(v);
-      case 'trap': return lerTrap(v);                          // traps e colocações: inteiro de 1 a 6
+      case 'trap': return lerTrapAte(v, maxTrap || 6);          // traps e colocações: 1..6 (UK/IE) ou 1..10 (AUS)
       case 'data': return lerData(v);
       case 'hora': return lerHora(v);
     }
     return null;
   }
   /** Cópia só com tipos válidos. Campo que este código não conhece (banco de versão mais nova) segue junto, copiado. */
-  function copiaLimpa(tipos, novo, aParte) {
+  function copiaLimpa(tipos, novo, aParte, maxTrap) {
     var o = {};
-    Object.keys(tipos).forEach(function (k) { o[k] = limpo(novo[k], tipos[k]); });
+    Object.keys(tipos).forEach(function (k) { o[k] = limpo(novo[k], tipos[k], maxTrap); });
     Object.keys(novo).forEach(function (k) {
       // nomes que todo objeto já tem ('__proto__', 'constructor'...) nunca viram campo
       if (!(k in Object.prototype) && k !== 'id' && !proprio(tipos, k) && aParte.indexOf(k) < 0 && novo[k] !== undefined) o[k] = clonar(novo[k]);
@@ -742,10 +747,11 @@
     var v = ehObjeto(x) ? limpo(x.v, 'n') : null, c = ehObjeto(x) ? limpo(x.c, 'n') : null;
     return v === null || c === null ? null : { v: v, c: c };
   }
-  function limparStats(s) {
+  function limparStats(s, maxTrap) {
     if (!ehObjeto(s)) return null;
+    var lim = maxTrap || 6;
     var o = { porCao: {}, trapsRecentes: {} }, tem = false, t, e;
-    for (t = 1; t <= 6; t++) {
+    for (t = 1; t <= lim; t++) {
       e = ehObjeto(s.porCao) && proprio(s.porCao, t) ? s.porCao[t] : null;
       if (ehObjeto(e)) { o.porCao[t] = { dogId: idLivre(e.dogId), pista: limparVC(e.pista), trap: limparVC(e.trap), grade: limparVC(e.grade), trapGrade: limparVC(e.trapGrade) }; tem = true; }
       e = ehObjeto(s.trapsRecentes) && proprio(s.trapsRecentes, t) ? limparVC(s.trapsRecentes[t]) : null;
@@ -753,40 +759,42 @@
     }
     return tem ? o : null;
   }
-  function limparCorredor(x) {
-    var c = ehObjeto(x) ? copiaLimpa(T_CORREDOR, x, []) : null;
+  function limparCorredor(x, maxTrap) {
+    var c = ehObjeto(x) ? copiaLimpa(T_CORREDOR, x, [], maxTrap) : null;
     return c && c.trap !== null ? c : null;
   }
   function limparCorrida(novo) {
-    var c = copiaLimpa(T_CORRIDA, novo, ['postPick', 'corredores', 'stats', 'fontes']);
-    c.postPick = lista(novo.postPick).map(lerTrap).filter(function (t) { return t !== null; });
-    c.corredores = lista(novo.corredores).map(limparCorredor).filter(ehObjeto);
-    c.stats = limparStats(novo.stats);
+    var maxTrap = ehAusObj(novo) ? 10 : 6;
+    var c = copiaLimpa(T_CORRIDA, novo, ['postPick', 'corredores', 'stats', 'fontes'], maxTrap);
+    c.postPick = lista(novo.postPick).map(function (v) { return lerTrapAte(v, maxTrap); }).filter(function (t) { return t !== null; });
+    c.corredores = lista(novo.corredores).map(function (x) { return limparCorredor(x, maxTrap); }).filter(ehObjeto);
+    c.stats = limparStats(novo.stats, maxTrap);
     c.fontes = lerFontes(novo.fontes);
     return c;
   }
-  function limparAposta(x) {
-    var traps = ehObjeto(x) ? lista(x.traps).map(lerTrap) : [], valor = ehObjeto(x) ? limpo(x.valor, 'n') : null;
+  function limparAposta(x, maxTrap) {
+    var traps = ehObjeto(x) ? lista(x.traps).map(function (v) { return lerTrapAte(v, maxTrap || 6); }) : [], valor = ehObjeto(x) ? limpo(x.valor, 'n') : null;
     return valor === null || !traps.length || traps.indexOf(null) >= 0 ? null : { traps: traps, valor: valor };
   }
-  function limparLinha(x) {
-    var l = ehObjeto(x) ? copiaLimpa(T_LINHA, x, []) : null;
+  function limparLinha(x, maxTrap) {
+    var l = ehObjeto(x) ? copiaLimpa(T_LINHA, x, [], maxTrap) : null;
     return l && (l.trap !== null || l.dogId !== null) ? l : null;
   }
   function limparResultado(novo) {
-    var r = copiaLimpa(T_RESULTADO, novo, ['ordem', 'naoCorreram', 'forecast', 'tricast']);
-    r.ordem = lista(novo.ordem).map(limparLinha).filter(ehObjeto);
+    var maxTrap = ehAusObj(novo) ? 10 : 6;
+    var r = copiaLimpa(T_RESULTADO, novo, ['ordem', 'naoCorreram', 'forecast', 'tricast'], maxTrap);
+    r.ordem = lista(novo.ordem).map(function (x) { return limparLinha(x, maxTrap); }).filter(ehObjeto);
     r.naoCorreram = lista(novo.naoCorreram).map(function (n) {
-      var o = ehObjeto(n) ? { trap: lerTrap(n.trap), dogId: idLivre(n.dogId), nome: limpo(n.nome, 't') } : null;
+      var o = ehObjeto(n) ? { trap: lerTrapAte(n.trap, maxTrap), dogId: idLivre(n.dogId), nome: limpo(n.nome, 't') } : null;
       return o && (o.trap !== null || o.dogId !== null) ? o : null;
     }).filter(ehObjeto);
-    r.forecast = limparAposta(novo.forecast);
-    r.tricast = limparAposta(novo.tricast);
+    r.forecast = limparAposta(novo.forecast, maxTrap);
+    r.tricast = limparAposta(novo.tricast, maxTrap);
     return r;
   }
   function limparCao(novo) { return copiaLimpa(T_CAO, novo, []); }
   function limparPista(novo) { return copiaLimpa(T_PISTA, novo, []); }
-  function limparRun(novo) { return copiaLimpa(T_RUN, novo, []); }
+  function limparRun(novo) { return copiaLimpa(T_RUN, novo, [], ehAusObj(novo) ? 10 : 6); }
 
   // Daqui para baixo, "inc" é sempre uma cópia já limpa (pode ser guardada sem copiar de novo).
 
@@ -843,10 +851,11 @@
   }
   function juntarCorredores(st, inc, fs, fi) {
     var porTrap = {}, saida = [], t;
+    var maxTrap = (ehAusObj(st) || ehAusObj(inc)) ? 10 : 6;
     if (!inc.corredores.length) return;                        // quem só conhece a programação não mexe nos corredores
     var tsS = Math.max(fs.card, fs.form), tsI = Math.max(fi.card, fi.form);
     lista(st.corredores).forEach(function (c) {
-      var t0 = ehObjeto(c) ? lerTrap(c.trap) : null;
+      var t0 = ehObjeto(c) ? lerTrapAte(c.trap, maxTrap) : null;
       if (t0 !== null) { c.trap = t0; porTrap[t0] = c; }
     });
     inc.corredores.forEach(function (ic) {
@@ -863,7 +872,7 @@
       // outro cão no mesmo trap = reserva que entrou: o mais novo substitui o antigo por inteiro, sem misturar campos
       if (tsI > tsS || (tsI === tsS && maior(String(sc.dogId), ic.dogId) !== String(sc.dogId))) porTrap[trap] = novoCorredor(ic, trap);
     });
-    for (t = 1; t <= 6; t++) { if (porTrap[t]) saida.push(porTrap[t]); }
+    for (t = 1; t <= maxTrap; t++) { if (porTrap[t]) saida.push(porTrap[t]); }
     st.corredores = saida;
   }
   function juntarStats(st, inc, fs, fi) {
@@ -909,10 +918,14 @@
     juntarCorredores(st, inc, fs, fi);
     juntarStats(st, inc, fs, fi);
     st.fontes = { lista: Math.max(fs.lista, fi.lista), card: Math.max(fs.card, fi.card), form: Math.max(fs.form, fi.form), stats: Math.max(fs.stats, fi.stats) };
-    // o instante sai sempre da data e da hora guardadas (nunca dois valores brigando)
-    var ini = inicioDe(st.data, st.hora);
-    if (ini !== null) st.inicio = ini;
-    else if (entra(st.inicio, inc.inicio, tsS, tsI)) st.inicio = inc.inicio;
+    // o instante sai sempre da data e da hora guardadas no fuso UK (salvo em corridas AUS, que já trazem UTC exato)
+    if (ehAusObj(st) || ehAusObj(inc)) {
+      if (entra(st.inicio, inc.inicio, tsS, tsI)) st.inicio = inc.inicio;
+    } else {
+      var ini = inicioDe(st.data, st.hora);
+      if (ini !== null) st.inicio = ini;
+      else if (entra(st.inicio, inc.inicio, tsS, tsI)) st.inicio = inc.inicio;
+    }
     if (!Array.isArray(st.corredores)) st.corredores = [];
     conferirStats(st);
     extras(st, inc);
@@ -989,7 +1002,7 @@
   }
   function textoDe(v) { return vazio(v) ? '' : String(v); }
   function porColocacao(a, b) {
-    return (lerTrap(a.pos) || 99) - (lerTrap(b.pos) || 99) || (lerTrap(a.trap) || 0) - (lerTrap(b.trap) || 0) || (textoDe(a.dogId) < textoDe(b.dogId) ? -1 : textoDe(a.dogId) > textoDe(b.dogId) ? 1 : 0);
+    return (lerTrapAte(a.pos, 10) || 99) - (lerTrapAte(b.pos, 10) || 99) || (lerTrapAte(a.trap, 10) || 0) - (lerTrapAte(b.trap, 10) || 0) || (textoDe(a.dogId) < textoDe(b.dogId) ? -1 : textoDe(a.dogId) > textoDe(b.dogId) ? 1 : 0);
   }
   function juntarOrdem(st, inc) {
     var atual = lista(st.ordem).filter(ehObjeto);
@@ -1023,16 +1036,20 @@
     atual = atual.filter(function (n) {
       return !st.ordem.some(function (l) { return !vazio(l.pos) && (!vazio(n.dogId) ? String(l.dogId) === String(n.dogId) : l.trap === n.trap); });
     });
-    atual.sort(function (a, b) { return (lerTrap(a.trap) || 0) - (lerTrap(b.trap) || 0) || (textoDe(a.dogId) < textoDe(b.dogId) ? -1 : textoDe(a.dogId) > textoDe(b.dogId) ? 1 : 0); });
+    atual.sort(function (a, b) { return (lerTrapAte(a.trap, 10) || 0) - (lerTrapAte(b.trap, 10) || 0) || (textoDe(a.dogId) < textoDe(b.dogId) ? -1 : textoDe(a.dogId) > textoDe(b.dogId) ? 1 : 0); });
     st.naoCorreram = atual;
   }
   /** O resultado não guarda carimbo de hora: entre duas capturas do mesmo nível vale a que chegou por último. */
   function juntarResultado(st, inc) {
     CAMPOS_RES.forEach(function (k) { if (inc[k] !== null && st[k] !== inc[k]) st[k] = inc[k]; });
     if (inc.titulo !== null && (vazio(st.titulo) || GENERICO.test(st.titulo) || !GENERICO.test(inc.titulo))) st.titulo = inc.titulo;
-    var ini = inicioDe(st.data, st.hora);
-    if (ini !== null) st.inicio = ini;
-    else if (vazio(st.inicio) && inc.inicio !== null) st.inicio = inc.inicio;
+    if (ehAusObj(st) || ehAusObj(inc)) {
+      if (inc.inicio !== null) st.inicio = inc.inicio;
+    } else {
+      var ini = inicioDe(st.data, st.hora);
+      if (ini !== null) st.inicio = ini;
+      else if (vazio(st.inicio) && inc.inicio !== null) st.inicio = inc.inicio;
+    }
     st.completo = st.completo === true || inc.completo === true;       // só sobe de false para true
     juntarOrdem(st, inc);
     juntarAusentes(st, inc);

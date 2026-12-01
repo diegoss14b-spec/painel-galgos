@@ -18,6 +18,9 @@
     return [corrida];
   }
   function linkResultadoSite(corrida, rotulo, primario) {
+    if (corrida && typeof corrida.urlFonte === 'string' && /^https?:\/\//i.test(corrida.urlFonte)) {
+      return h('a', { class: 'btn' + (primario ? ' btn--primario' : ''), href: corrida.urlFonte, target: '_blank', rel: 'noopener', title: 'Abre esta corrida no RaceHub' }, rotulo);
+    }
     var primeira = reuniao(corrida)[0] || corrida;
     var url = G.ponte.ORIGEM_SITE + '/#result-meeting-result/race_id=' + encodeURIComponent(String(corrida.id || '')) + '&track_id=' + encodeURIComponent(String(corrida.pistaId || '')) + '&r_date=' + encodeURIComponent(String(corrida.data || '')) + '&r_time=' + encodeURIComponent(String(primeira.hora || corrida.hora || ''));
     return h('a', { class: 'btn' + (primario ? ' btn--primario' : ''), href: url, target: 'galgos_site', title: 'Abre o resultado desta corrida na aba do site. Com a captura ligada, ele entra no painel na hora.' }, rotulo);
@@ -33,15 +36,18 @@
     var dist = null;
     try { dist = G.motor.distancia(corrida.distancia, corrida.pais); } catch (e) { dist = null; }
     var fontes = corrida.fontes || {};
+    var ondeHora = corrida.pais === 'AUS' ? ' na Austrália' : corrida.pais === 'IRE' ? ' na Irlanda' : ' no Reino Unido';
+    var moeda = corrida.pais === 'AUS' ? 'A$' : corrida.pais === 'IRE' ? '€' : '£';
+    var rotPick = corrida.pais === 'AUS' ? 'Seleção RaceHub' : 'Post Pick';
     return h('div', { class: 'linha' },
       c.largada(corrida.inicio),
-      h('span', { class: 'num forte' }, f.hora(corrida.inicio)), h('span', { class: 'fraco' }, '(' + (corrida.hora || '–') + ' no Reino Unido)'),
+      h('span', { class: 'num forte' }, f.hora(corrida.inicio)), h('span', { class: 'fraco' }, '(' + (corrida.hora || '–') + ondeHora + ')'),
       c.grade(corrida.grade, corrida.pais),
       corrida.distancia ? h('span', null, corrida.distancia + ' m', dist && dist.rotulo ? h('span', { class: 'fraco' }, ' · ' + dist.rotulo) : null) : null,
       corrida.tipo === 'H' ? c.chip('barreiras', 'info') : null,
       corrida.handicap ? c.chip('handicap', 'info', 'Largadas escalonadas: os tempos não são diretamente comparáveis') : null,
-      corrida.premio ? h('span', { class: 'mudo' }, 'prêmio ' + (corrida.pais === 'IRE' ? '€' : '£') + corrida.premio) : null,
-      corrida.postPick && corrida.postPick.length ? h('span', { class: 'linha', style: { gap: '4px' } }, h('span', { class: 'mudo' }, 'Post Pick'), c.ordemTraps(corrida.postPick, 'Seleção do Racing Post para 1º, 2º e 3º')) : null,
+      corrida.premio ? h('span', { class: 'mudo' }, 'prêmio ' + moeda + corrida.premio) : null,
+      corrida.postPick && corrida.postPick.length ? h('span', { class: 'linha', style: { gap: '4px' } }, h('span', { class: 'mudo' }, rotPick), c.ordemTraps(corrida.postPick, 'Seleção dos analistas para os primeiros lugares', corrida.pais)) : null,
       h('span', { class: 'chips', style: { 'margin-left': 'auto' } },
         c.chip('Card', fontes.card ? 'bom' : 'contorno', fontes.card ? 'Aba Card capturada' : 'Aba Card ainda não capturada'),
         c.chip('Form', fontes.form ? 'bom' : 'contorno', fontes.form ? 'Aba Form capturada' : 'Aba Form ainda não capturada: é ela que permite analisar'),
@@ -249,7 +255,7 @@
         h('div', { class: 'pilha', style: { gap: '2px', 'text-align': 'right', 'align-items': 'flex-end' } },
           corredor.treinador ? h('span', { class: 'mudo pequeno' }, 'Treinador: ' + corredor.treinador) : null,
           corredor.brt ? h('span', { class: 'mudo pequeno num' }, 'Melhor tempo recente: ' + f.tempo(corredor.brt) + (corredor.brtGrade ? ' ' + corredor.brtGrade : '') + (corredor.brtData ? ' (' + f.data(corredor.brtData) + ')' : '')) : null)),
-      corredor.comentario ? h('p', { class: 'mudo', style: { 'font-style': 'italic' } }, '“' + corredor.comentario + '” ', h('span', { class: 'fraco', style: { 'font-style': 'normal' } }, '— Racing Post' + (corredor.spPrev ? ' · SP previsto ' + corredor.spPrev : '') + (corredor.previsaoRP ? ' · tempo previsto ' + f.tempo(corredor.previsaoRP) : ''))) : null,
+      corredor.comentario ? h('p', { class: 'mudo', style: { 'font-style': 'italic' } }, '“' + corredor.comentario + '” ', h('span', { class: 'fraco', style: { 'font-style': 'normal' } }, '— ' + (corrida.pais === 'AUS' ? 'RaceHub' : 'Racing Post') + (corredor.spPrev ? ' · odd/SP ' + corredor.spPrev : '') + (corredor.previsaoRP ? ' · tempo previsto ' + f.tempo(corredor.previsaoRP) : ''))) : null,
       !d.fora && d.ajustes && d.ajustes.length ? h('div', { class: 'chips' }, h('span', { class: 'fraco pequeno' }, 'Ajustes do modelo sobre o tempo base ' + f.tempo(d.base) + ':'), d.ajustes.map(function (a) { return c.chip(f.delta(a.seg) + ' s · ' + a.texto, a.seg > 0.004 ? 'alerta' : a.seg < -0.004 ? 'bom' : null); })) : null,
       c.tabelaForma({ id: 'tab-forma-' + d.trap, runs: runs, limite: 6, pistaId: corrida.pistaId, dist: corrida.distancia }));
   }
@@ -550,7 +556,7 @@
     var stats = tabelaStats(corrida, analise);
     if (stats) corpo.push(c.secao('Retrospecto no site', null, stats));
     corpo.push(h('p', { class: 'fraco pequeno' }, 'As chances vêm de um modelo estatístico sobre tempos passados. Corrida de galgo tem trânsito, tropeços e dias ruins: nenhuma chance aqui é garantia. Aposte só o que pode perder.'));
-    return { titulo: titulo, migalha: migalha, acoes: acoes, corpo: corpo };
+    return { titulo: titulo, migalha: migalha, acoes: acoes, corpo: corrida.pais === 'AUS' ? h('div', { class: 'pilha aus-corrida' }, corpo) : corpo };
   }
 
   G.registrar('corrida', { titulo: 'Corrida', grupo: 'corridas', render: render });

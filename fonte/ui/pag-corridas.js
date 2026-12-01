@@ -31,18 +31,22 @@
     if (!r || !r.ordem || !r.ordem.length) return null;
     var ordem = r.ordem.filter(function (o) { return o.pos; }).sort(function (x, y) { return x.pos - y.pos; }).slice(0, 3).map(function (o) { return o.trap; });
     var acertou = resumo && resumo.primeiro ? resumo.primeiro.trap === ordem[0] : null;
-    return h('span', { class: 'linha', style: { gap: '6px', 'flex-wrap': 'nowrap' } }, c.ordemTraps(ordem, 'Os três primeiros'),
+    return h('span', { class: 'linha', style: { gap: '6px', 'flex-wrap': 'nowrap' } }, c.ordemTraps(ordem, 'Os três primeiros', corrida.pais),
       acertou === null ? null : c.chip(acertou ? 'acertou' : 'errou', acertou ? 'bom' : 'critico', acertou ? 'O primeiro do modelo venceu' : 'O primeiro do modelo não venceu'));
   }
 
   function tabelaCorridas(id, lista, mostrarPista) {
     var colunas = [
       { chave: 'hora', rotulo: 'Hora', valor: function (x) { return x.corrida.inicio || 0; }, celula: function (x) {
-        return h('span', { class: 'linha', style: { gap: '6px', 'flex-wrap': 'nowrap' } }, h('span', { class: 'corrida-linha__hora' }, f.hora(x.corrida.inicio)), h('span', { class: 'fraco pequeno num', title: 'Hora no Reino Unido' }, x.corrida.hora || ''));
+        var titHora = x.corrida.pais === 'AUS' ? 'Hora local na pista (Austrália)' : 'Hora no Reino Unido';
+        return h('span', { class: 'linha', style: { gap: '6px', 'flex-wrap': 'nowrap' } }, h('span', { class: 'corrida-linha__hora' }, f.hora(x.corrida.inicio)), h('span', { class: 'fraco pequeno num', title: titHora }, x.corrida.hora || ''));
       } },
       { chave: 'quando', rotulo: 'Largada', celula: function (x) { return x.corrida.inicio && Math.abs(x.corrida.inicio - Date.now()) < 18 * 3600000 ? c.largada(x.corrida.inicio) : h('span', { class: 'fraco' }, f.data(x.corrida.data)); } }
     ];
-    if (mostrarPista) colunas.push({ chave: 'pista', rotulo: 'Pista', valor: function (x) { return x.corrida.pista || ''; }, celula: function (x) { return h('span', { class: 'forte' }, x.corrida.pista, x.corrida.pais === 'IRE' ? h('span', { class: 'fraco', style: { 'font-weight': '400' } }, ' · IRL') : null); } });
+    if (mostrarPista) colunas.push({ chave: 'pista', rotulo: 'Pista', valor: function (x) { return x.corrida.pista || ''; }, celula: function (x) {
+      var siglaPais = x.corrida.pais === 'AUS' ? ' · AUS' : x.corrida.pais === 'IRE' ? ' · IRL' : null;
+      return h('span', { class: 'forte' }, x.corrida.pista, siglaPais ? h('span', { class: 'fraco', style: { 'font-weight': '400' } }, siglaPais) : null);
+    } });
     colunas.push(
       { chave: 'num', rotulo: 'Corrida', valor: function (x) { return x.corrida.numero || 0; }, celula: function (x) { return h('a', { href: G.url('corrida', x.corrida.id) }, x.corrida.numero ? 'Corrida ' + x.corrida.numero : (x.corrida.titulo || 'abrir')); } },
       { chave: 'grade', rotulo: 'Cat.', valor: function (x) { return x.corrida.grade || ''; }, celula: function (x) { return c.grade(x.corrida.grade, x.corrida.pais); } },
@@ -50,13 +54,13 @@
       { chave: 'primeiro', rotulo: '1º do modelo', valor: function (x) { return x.resumo && x.resumo.primeiro ? x.resumo.primeiro.pVencer : null; }, dirInicial: -1, celula: function (x) {
         if (!x.resumo) return G.ponte.linkCorrida(x.corrida, 'form', 'abrir Form no site', 'btn btn--p');
         var d = x.resumo.primeiro;
-        return d ? h('span', { class: 'linha', style: { gap: '6px', 'flex-wrap': 'nowrap' } }, c.cao(d.trap, d.nome, null, { semLink: true }), h('span', { class: 'num forte' }, f.pct(d.pVencer))) : '–';
+        return d ? h('span', { class: 'linha', style: { gap: '6px', 'flex-wrap': 'nowrap' } }, c.cao(d.trap, d.nome, null, { semLink: true, pais: x.corrida.pais }), h('span', { class: 'num forte' }, f.pct(d.pVencer))) : '–';
       } },
       { chave: 'melhor', rotulo: 'Confronto mais claro', valor: function (x) { return x.resumo && x.resumo.melhor ? x.resumo.melhor.p : null; }, dirInicial: -1, dica: 'O par A × B em que o modelo vê a maior diferença', celula: function (x) {
         var m = x.resumo && x.resumo.melhor;
         if (!m) return h('span', { class: 'fraco' }, '–');
         return h('a', { class: 'linha', href: G.url('corrida', x.corrida.id) + '?a=' + m.a + '&b=' + m.b, style: { gap: '5px', 'flex-wrap': 'nowrap', color: 'inherit' }, title: 'Abrir este confronto' },
-          c.trap(m.a, { tam: 'p' }), h('span', { class: 'fraco' }, 'vence'), c.trap(m.b, { tam: 'p' }), h('span', { class: 'num forte' }, f.pct(m.p)), h('span', { class: 'num fraco' }, f.odd(1 / m.p)));
+          c.trap(m.a, { tam: 'p', pais: x.corrida.pais }), h('span', { class: 'fraco' }, 'vence'), c.trap(m.b, { tam: 'p', pais: x.corrida.pais }), h('span', { class: 'num forte' }, f.pct(m.p)), h('span', { class: 'num fraco' }, f.odd(1 / m.p)));
       } },
       { chave: 'conf', rotulo: 'Confiança', celula: function (x) {
         if (!x.resumo) return null;
@@ -79,15 +83,27 @@
     var st = G.ui('corridas', { data: null, pais: '', pista: '', familia: '', soAnalise: false, soFuturas: false, vista: 'hora' });
     if (ctx.consulta.data && st.dataDaUrl !== ctx.consulta.data) { st.data = ctx.consulta.data; st.dataDaUrl = ctx.consulta.data; }
     var existe = function (d) { return datas.some(function (x) { return x.data === d; }); };
+    var agora = Date.now();
     if (!st.data || !existe(st.data)) {
-      // por padrão: hoje (no Reino Unido); se não houver, a data mais próxima à frente; senão a última que existir
+      // por padrão: hoje se ainda tiver corrida para largar; senão o próximo dia já com corridas futuras (ex.: noite/madrugada da Austrália); senão hoje/última
       var futuras = datas.filter(function (x) { return x.data >= hoje; });
-      st.data = existe(hoje) ? hoje : futuras.length ? futuras[0].data : datas[datas.length - 1].data;
+      var hojeTemFutura = existe(hoje) && G.banco.corridasDoDia(hoje).some(function (c0) { return c0.inicio && c0.inicio > agora - 1800000; });
+      var proxDiaComFutura = futuras.filter(function (d0) {
+        return d0.data > hoje && G.banco.corridasDoDia(d0.data).some(function (c0) { return c0.inicio && c0.inicio > agora && c0.inicio - agora < 20 * 3600000; });
+      })[0];
+      st.data = hojeTemFutura ? hoje : proxDiaComFutura ? proxDiaComFutura.data : existe(hoje) ? hoje : futuras.length ? futuras[0].data : datas[datas.length - 1].data;
     }
     var todas = G.banco.corridasDoDia(st.data);
-    var agora = Date.now();
     var pistas = {}, familias = {}, paises = {};
-    todas.forEach(function (x) { pistas[x.pistaId] = x.pista; if (familia(x.grade)) familias[familia(x.grade)] = 1; if (x.pais) paises[x.pais] = 1; });
+    todas.forEach(function (x) { if (x.pais) paises[x.pais] = 1; });
+    todas.filter(function (x) { return !st.pais || x.pais === st.pais; }).forEach(function (x) {
+      pistas[x.pistaId] = x.pista;
+      if (familia(x.grade)) familias[familia(x.grade)] = 1;
+    });
+    var opcoesPais = [{ valor: '', rotulo: 'Todos' }];
+    if (paises.GB) opcoesPais.push({ valor: 'GB', rotulo: 'Reino Unido' });
+    if (paises.IRE) opcoesPais.push({ valor: 'IRE', rotulo: 'Irlanda' });
+    if (paises.AUS) opcoesPais.push({ valor: 'AUS', rotulo: 'Austrália' });
     var filtradas = todas.filter(function (x) {
       if (st.pais && x.pais !== st.pais) return false;
       if (st.pista && String(x.pistaId) !== String(st.pista)) return false;
@@ -109,7 +125,7 @@
 
     var filtros = h('div', { class: 'barra-filtros' },
       c.campo('Dia', seletorData),
-      Object.keys(paises).length > 1 ? c.campo('País', c.selecao('filtro-pais', [{ valor: '', rotulo: 'Todos' }, { valor: 'GB', rotulo: 'Reino Unido' }, { valor: 'IRE', rotulo: 'Irlanda' }], st.pais, function (v) { st.pais = v; G.atualizar(); })) : null,
+      opcoesPais.length > 2 ? c.campo('País', c.selecao('filtro-pais', opcoesPais, st.pais, function (v) { st.pais = v; st.pista = ''; st.familia = ''; G.atualizar(); })) : null,
       c.campo('Pista', c.selecao('filtro-pista', [{ valor: '', rotulo: 'Todas (' + Object.keys(pistas).length + ')' }].concat(Object.keys(pistas).sort(function (a, b) { return pistas[a].localeCompare(pistas[b]); }).map(function (id) { return { valor: id, rotulo: pistas[id] }; })), st.pista, function (v) { st.pista = v; G.atualizar(); })),
       c.campo('Categoria', c.selecao('filtro-familia', [{ valor: '', rotulo: 'Todas' }].concat(Object.keys(familias).sort().map(function (k) { return { valor: k, rotulo: k }; })), st.familia, function (v) { st.familia = v; G.atualizar(); })),
       c.marcavel('filtro-analise', 'Só com análise', st.soAnalise, function (v) { st.soAnalise = v; G.atualizar(); }),
@@ -150,7 +166,7 @@
     } else {
       corpo.push(tabelaCorridas('tab-corridas', linhas, true));
     }
-    corpo.push(h('p', { class: 'fraco pequeno' }, 'Horários no fuso deste computador; ao lado, a hora no Reino Unido como aparece no site.'));
+    corpo.push(h('p', { class: 'fraco pequeno' }, 'Horários principais no fuso deste computador; ao lado, a hora local na pista (Reino Unido, Irlanda ou Austrália).'));
 
     return { titulo: 'Corridas', acoes: [c.botao('Abrir o site', function () { G.ponte.abrirSite(); }, { id: 'abrir-site-topo', titulo: 'Abre o Racing Post em outra aba, ligada a este painel' })], corpo: corpo };
   }

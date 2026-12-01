@@ -262,6 +262,15 @@ label.marcavel { display: inline-flex; align-items: center; gap: 6px; cursor: po
 .trap.t4 { background: var(--t4); color: var(--t4-num); }
 .trap.t5 { background: var(--t5); color: var(--t5-num); }
 .trap.t6 { background: repeating-linear-gradient(180deg, var(--t6-a) 0 3px, var(--t6-b) 3px 6px); color: var(--t6-num); text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 1px #fff; }
+.trap.t7 { background: #18181b; color: #ffffff; }
+.trap.t8 { background: #ec4899; color: #ffffff; }
+.trap.t9 { background: repeating-linear-gradient(135deg, #16a34a 0 4px, #ffffff 4px 8px); color: #111827; text-shadow: 0 0 2px #fff, 0 0 2px #fff; }
+.trap.t10 { background: repeating-linear-gradient(135deg, #dc2626 0 4px, #ffffff 4px 7px, #1d4ed8 7px 11px); color: #111827; text-shadow: 0 0 2px #fff, 0 0 2px #fff; }
+/* Coleiras oficiais da Austrália (1 vermelho, 2 xadrez P&B, 3 branco, 4 azul, 5 amarelo, 6 verde, 7 preto, 8 rosa) */
+.trap--aus.t2, .aus-corrida .trap.t2 { background: repeating-conic-gradient(#18181b 0% 25%, #ffffff 0% 50%) 50% / 8px 8px; color: #111827; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 2px #fff; }
+.trap--aus.t4, .aus-corrida .trap.t4 { background: #1d4ed8; color: #ffffff; }
+.trap--aus.t5, .aus-corrida .trap.t5 { background: #eab308; color: #111827; }
+.trap--aus.t6, .aus-corrida .trap.t6 { background: #16a34a; color: #ffffff; text-shadow: none; }
 .trap--p { width: 17px; height: 17px; font-size: 0.6875rem; border-radius: 3px; }
 .trap--g { width: 30px; height: 30px; font-size: var(--t-16); border-radius: 5px; }
 .trap--vago { background: transparent !important; color: var(--tinta-3) !important; box-shadow: inset 0 0 0 1px var(--borda-forte); text-shadow: none !important; }
@@ -701,12 +710,14 @@ details.mais[open] > summary::before { content: "▾ "; }
   // ---------- país ----------
   var IRLANDA_NOMES = { IRE: 1, IE: 1, IRL: 1, EIRE: 1, IRELAND: 1, IRLANDA: 1 };
   var GB_NOMES = { GB: 1, UK: 1, GBR: 1, ENG: 1, SCO: 1, WAL: 1, 'GREAT BRITAIN': 1, 'UNITED KINGDOM': 1, 'REINO UNIDO': 1 };
-  /** 'IRE' | 'GB' | null (país não informado ou não reconhecido). */
+  var AUS_NOMES = { AUS: 1, AU: 1, AUSTRALIA: 1, 'AUSTRÁLIA': 1 };
+  /** 'IRE' | 'GB' | 'AUS' | null (país não informado ou não reconhecido). */
   function paisDe(pais) {
     if (typeof pais !== 'string') return null;
     var p = pais.trim().toUpperCase();
     if (tem(IRLANDA_NOMES, p)) return 'IRE';
     if (tem(GB_NOMES, p)) return 'GB';
+    if (tem(AUS_NOMES, p)) return 'AUS';
     return null;
   }
 
@@ -824,9 +835,30 @@ details.mais[open] > summary::before { content: "▾ "; }
       frase: function (numero) { return numero === null ? '' : fraseAberta(numero); },
       texto: 'Na Irlanda, o site marca como OR as corridas abertas (open race) e também o topo das escalas graduadas (A0, AA0, S0, DD0). Costuma ser o nível mais alto da pista.' }
   };
+  /* Na Austrália as corridas usam Grade 1 a Grade 5 (ou até 7), Free For All (FFA/NG/Open), Mixed (MX),
+     Restricted Win/Novice (RW), Maiden (MDN), Tier 3 (T3) e Masters (MST). */
+  var AUSTRALIA = {
+    FFA: { classe: 'aberta', nome: 'aberta (Free For All)', escada: 'AU', posFixa: 0, semNivel: true,
+      texto: 'Free For All (ou Open/NG): nível mais alto da pista na Austrália, acima de Grade 1 a Grade 5.' },
+    G: { classe: 'graduada', nome: 'graduada australiana', escada: 'AU', primeiro: 1, topo: 7,
+      texto: 'Corrida graduada na Austrália (Grade 1 é a mais forte; Grade 5 a Grade 7 são as de entrada).' },
+    MX: { classe: 'graduada', nome: 'graduada mista', escada: 'AU', primeiro: 1, topo: 7,
+      texto: 'Corrida mista entre duas categorias próximas na Austrália (como Mixed 4/5).' },
+    RW: { classe: 'novatos', nome: 'vitórias restritas', escada: 'AU', posFixa: 5.5, semNivel: true,
+      texto: 'Restricted Win / Novice na Austrália: galgos em início de carreira, com poucas vitórias.' },
+    T: { classe: 'trial', nome: nomeTrial, escada: null, semNivel: true, frase: fraseTrial,
+      texto: 'Trial: treino cronometrado, sem apostas; não vale como corrida.' },
+    TIER: { classe: 'graduada', nome: 'reunião de acesso', escada: 'AU', posFixa: 6, semNivel: true,
+      texto: 'Corrida de acesso (Tier 3) na Austrália, voltada a campos menos visados.' },
+    MDN: { classe: 'novatos', nome: 'estreantes (Maiden)', escada: 'AU', posFixa: 8, semNivel: true,
+      texto: 'Maiden na Austrália: corrida exclusiva para galgos que ainda não venceram nenhuma prova.' },
+    MST: { classe: 'outra', nome: 'veteranos (Masters)', escada: null, semNivel: true,
+      texto: 'Masters na Austrália: corrida reservada a galgos veteranos.' }
+  };
 
   function definicao(familia, pais) {
     if (pais === 'IRE' && tem(IRLANDA, familia)) return IRLANDA[familia];
+    if (pais === 'AUS' && tem(AUSTRALIA, familia)) return AUSTRALIA[familia];
     return tem(FAMILIAS, familia) ? FAMILIAS[familia] : null;
   }
   /** Texto recebido, pronto para ir no rótulo: uma linha só, sem caracteres de controle ou invisíveis, no máximo
@@ -878,9 +910,17 @@ details.mais[open] > summary::before { content: "▾ "; }
   /** Posição do código na sua escada (menor = mais forte), ou null se não dá para comparar:
       código sem número, família que o painel não conhece (não se sabe o que o número quer dizer)
       e famílias sem escada (trial, aberta, handicap e corridas especiais). */
-  function degrau(grade) {
+  function degrau(grade, pais) {
     var p = partes(grade);
-    if (!p.familia || p.numero === null || !tem(FAMILIAS, p.familia)) return null;
+    if (!p.familia) return null;
+    if (pais === 'AUS' && tem(AUSTRALIA, p.familia)) {
+      var da = AUSTRALIA[p.familia];
+      if (!da.escada) return null;
+      if (typeof da.posFixa === 'number') return { escada: da.escada, pos: da.posFixa };
+      if (p.numero === null) return null;
+      return { escada: da.escada, pos: p.numero + (da.ajuste || 0) };
+    }
+    if (p.numero === null || !tem(FAMILIAS, p.familia)) return null;
     var def = FAMILIAS[p.familia];
     if (!def.escada) return null;
     return { escada: def.escada, pos: p.numero + (def.ajuste || 0) };
@@ -889,13 +929,14 @@ details.mais[open] > summary::before { content: "▾ "; }
   /** Movimento de categoria entre a corrida anterior e a de hoje: 'sobe' = hoje enfrenta categoria MAIS FORTE
       (número menor); 'desce' = mais fraca; 'igual'; null quando não dá para comparar (trial, aberta, handicap,
       famílias diferentes, família desconhecida, código sem número). Os países são opcionais: se os dois forem
-      informados e um for Irlanda e o outro não, devolve null (as escalas não são as mesmas).
+      informados e diferentes, devolve null (as escalas não são as mesmas).
       Limite conhecido: a função não sabe a pista; A8 de uma pista e A8 de outra saem como 'igual'. */
   grades.comparar = function (gradeAnterior, gradeHoje, paisAnterior, paisHoje) {
-    var antes = degrau(gradeAnterior), hoje = degrau(gradeHoje);
-    if (!antes || !hoje || antes.escada !== hoje.escada) return null;
     var pa = paisDe(paisAnterior), ph = paisDe(paisHoje);
     if (pa && ph && pa !== ph) return null;
+    var paisRef = pa === 'AUS' && ph === 'AUS' ? 'AUS' : null;
+    var antes = degrau(gradeAnterior, paisRef), hoje = degrau(gradeHoje, paisRef);
+    if (!antes || !hoje || antes.escada !== hoje.escada) return null;
     return hoje.pos < antes.pos ? 'sobe' : hoje.pos > antes.pos ? 'desce' : 'igual';
   };
 
@@ -917,7 +958,8 @@ details.mais[open] > summary::before { content: "▾ "; }
     { codigo: 'T, T1–T6', explicacao: 'Trial: treino cronometrado, sem apostas; não vale como corrida. O número diz quantos galgos participaram (T ou T1 = sozinho).' },
     { codigo: 'A0–A10 (Irlanda)', explicacao: 'Graduada irlandesa de 4 curvas, na distância padrão de 525 jardas (cerca de 480 m) ou perto dela. A0 é a mais forte; acima dela, só a AA0. No site, A0 e AA0 costumam aparecer como OR.' },
     { codigo: 'S e D (Irlanda)', explicacao: 'Na Irlanda as letras trocam de sentido: S é sprint (2 curvas) e D costuma ser prova longa (em geral, 6 curvas).' },
-    { codigo: 'N1–N3 e ON (Irlanda)', explicacao: 'Novatos: galgos em início de carreira. ON é a corrida aberta para novatos (open novice). Em geral, quanto menor o número, mais forte.' }
+    { codigo: 'N1–N3 e ON (Irlanda)', explicacao: 'Novatos: galgos em início de carreira. ON é a corrida aberta para novatos (open novice). Em geral, quanto menor o número, mais forte.' },
+    { codigo: 'FFA, G1–G5, MDN (AUS)', explicacao: 'Na Austrália (8 boxes): FFA é o topo da pista; depois vêm G1 a G5 (quanto menor o número, mais forte), RW (poucas vitórias) e MDN (Maiden, sem vitórias).' }
   ];
 
   // ---------- distância ----------
@@ -943,7 +985,7 @@ details.mais[open] > summary::before { content: "▾ "; }
     if (m === null) return { classe: null, curvas: null, rotulo: '' };
     var onde = paisDe(pais);
     var classe, curvas, texto = '';
-    if (m < (onde === 'IRE' ? 400 : 330)) { classe = 'sprint'; curvas = 2; }
+    if (m < (onde === 'AUS' ? 415 : onde === 'IRE' ? 400 : 330)) { classe = 'sprint'; curvas = 2; if (onde === 'AUS' && m <= 366) texto = 'reta ou 1 curva'; }
     else if (m <= 570) { classe = 'padrão'; curvas = 4; if (onde === null && m < 400) texto = '2 ou 4 curvas'; }
     else if (m <= 780) { classe = 'longa'; curvas = 6; if (m >= 740) texto = '6 ou 8 curvas'; }
     else { classe = 'maratona'; curvas = 8; texto = '8 curvas ou mais'; }
@@ -963,9 +1005,10 @@ details.mais[open] > summary::before { content: "▾ "; }
   };
 
   // ---------- corpos em tempo ----------
-  /** Segundos por corpo de diferença: 0.08 no Reino Unido (e por padrão), 0.07 na Irlanda (medido nas capturas). */
+  /** Segundos por corpo de diferença: 0.08 no Reino Unido (e por padrão), 0.07 na Irlanda e na Austrália. */
   G.motor.segPorCorpo = function (pais) {
-    return paisDe(pais) === 'IRE' ? 0.07 : 0.08;
+    var onde = paisDe(pais);
+    return onde === 'IRE' || onde === 'AUS' ? 0.07 : 0.08;
   };
 })(typeof window !== 'undefined' ? (window.G = window.G || {}) : (globalThis.G = globalThis.G || {}));
 
@@ -1581,6 +1624,11 @@ details.mais[open] > summary::before { content: "▾ "; }
   /** Número maior que zero ou null: no site "0", "0.0" e "0.00" querem dizer "sem dado". */
   function positivo(v) { var n = u.num(v); return n !== null && n > 0 ? n : null; }
   function lerTrap(v) { var n = u.num(v); return n !== null && n >= 1 && n <= 6 && Math.floor(n) === n ? n : null; }
+  function lerTrapAte(v, max) { var n = u.num(v); return n !== null && n >= 1 && n <= (max || 6) && Math.floor(n) === n ? n : null; }
+  function ehAusObj(o) {
+    if (!ehObjeto(o)) return false;
+    return o.pais === 'AUS' || /^au:/i.test(String(o.pistaId || '')) || /^au:/i.test(String(o.id || '')) || /^au:/i.test(String(o.raceId || ''));
+  }
   /** Distância em metros, inteira ('480m', '480' ou 480). */
   function lerDist(v) {
     var n = typeof v === 'string' ? positivo(v.replace(/\s*m\s*$/i, '')) : positivo(v);
@@ -2213,23 +2261,23 @@ details.mais[open] > summary::before { content: "▾ "; }
     premio: 'n', titulo: 't', tempoVenc: 'n', completo: 'b' };
   var T_LINHA = { pos: 'trap', trap: 'trap', dogId: 'id', nome: 't', sp: 't', spDec: 'n', fav: 'b', calc: 'n', corposTxt: 't', obs: 't', obsAbrev: 't', treinador: 't' };
 
-  function limpo(v, tipo) {
+  function limpo(v, tipo, maxTrap) {
     if (Array.isArray(tipo)) return typeof v === 'string' && tipo.indexOf(v) >= 0 ? v : null;      // um dos valores previstos
     switch (tipo) {
       case 't': return typeof v === 'string' && v !== '' ? v : null;
       case 'n': return typeof v === 'number' ? (isFinite(v) ? v : null) : typeof v === 'string' ? u.num(v) : null;
       case 'b': return typeof v === 'boolean' ? v : null;
       case 'id': return idLivre(v);
-      case 'trap': return lerTrap(v);                          // traps e colocações: inteiro de 1 a 6
+      case 'trap': return lerTrapAte(v, maxTrap || 6);          // traps e colocações: 1..6 (UK/IE) ou 1..10 (AUS)
       case 'data': return lerData(v);
       case 'hora': return lerHora(v);
     }
     return null;
   }
   /** Cópia só com tipos válidos. Campo que este código não conhece (banco de versão mais nova) segue junto, copiado. */
-  function copiaLimpa(tipos, novo, aParte) {
+  function copiaLimpa(tipos, novo, aParte, maxTrap) {
     var o = {};
-    Object.keys(tipos).forEach(function (k) { o[k] = limpo(novo[k], tipos[k]); });
+    Object.keys(tipos).forEach(function (k) { o[k] = limpo(novo[k], tipos[k], maxTrap); });
     Object.keys(novo).forEach(function (k) {
       // nomes que todo objeto já tem ('__proto__', 'constructor'...) nunca viram campo
       if (!(k in Object.prototype) && k !== 'id' && !proprio(tipos, k) && aParte.indexOf(k) < 0 && novo[k] !== undefined) o[k] = clonar(novo[k]);
@@ -2245,10 +2293,11 @@ details.mais[open] > summary::before { content: "▾ "; }
     var v = ehObjeto(x) ? limpo(x.v, 'n') : null, c = ehObjeto(x) ? limpo(x.c, 'n') : null;
     return v === null || c === null ? null : { v: v, c: c };
   }
-  function limparStats(s) {
+  function limparStats(s, maxTrap) {
     if (!ehObjeto(s)) return null;
+    var lim = maxTrap || 6;
     var o = { porCao: {}, trapsRecentes: {} }, tem = false, t, e;
-    for (t = 1; t <= 6; t++) {
+    for (t = 1; t <= lim; t++) {
       e = ehObjeto(s.porCao) && proprio(s.porCao, t) ? s.porCao[t] : null;
       if (ehObjeto(e)) { o.porCao[t] = { dogId: idLivre(e.dogId), pista: limparVC(e.pista), trap: limparVC(e.trap), grade: limparVC(e.grade), trapGrade: limparVC(e.trapGrade) }; tem = true; }
       e = ehObjeto(s.trapsRecentes) && proprio(s.trapsRecentes, t) ? limparVC(s.trapsRecentes[t]) : null;
@@ -2256,40 +2305,42 @@ details.mais[open] > summary::before { content: "▾ "; }
     }
     return tem ? o : null;
   }
-  function limparCorredor(x) {
-    var c = ehObjeto(x) ? copiaLimpa(T_CORREDOR, x, []) : null;
+  function limparCorredor(x, maxTrap) {
+    var c = ehObjeto(x) ? copiaLimpa(T_CORREDOR, x, [], maxTrap) : null;
     return c && c.trap !== null ? c : null;
   }
   function limparCorrida(novo) {
-    var c = copiaLimpa(T_CORRIDA, novo, ['postPick', 'corredores', 'stats', 'fontes']);
-    c.postPick = lista(novo.postPick).map(lerTrap).filter(function (t) { return t !== null; });
-    c.corredores = lista(novo.corredores).map(limparCorredor).filter(ehObjeto);
-    c.stats = limparStats(novo.stats);
+    var maxTrap = ehAusObj(novo) ? 10 : 6;
+    var c = copiaLimpa(T_CORRIDA, novo, ['postPick', 'corredores', 'stats', 'fontes'], maxTrap);
+    c.postPick = lista(novo.postPick).map(function (v) { return lerTrapAte(v, maxTrap); }).filter(function (t) { return t !== null; });
+    c.corredores = lista(novo.corredores).map(function (x) { return limparCorredor(x, maxTrap); }).filter(ehObjeto);
+    c.stats = limparStats(novo.stats, maxTrap);
     c.fontes = lerFontes(novo.fontes);
     return c;
   }
-  function limparAposta(x) {
-    var traps = ehObjeto(x) ? lista(x.traps).map(lerTrap) : [], valor = ehObjeto(x) ? limpo(x.valor, 'n') : null;
+  function limparAposta(x, maxTrap) {
+    var traps = ehObjeto(x) ? lista(x.traps).map(function (v) { return lerTrapAte(v, maxTrap || 6); }) : [], valor = ehObjeto(x) ? limpo(x.valor, 'n') : null;
     return valor === null || !traps.length || traps.indexOf(null) >= 0 ? null : { traps: traps, valor: valor };
   }
-  function limparLinha(x) {
-    var l = ehObjeto(x) ? copiaLimpa(T_LINHA, x, []) : null;
+  function limparLinha(x, maxTrap) {
+    var l = ehObjeto(x) ? copiaLimpa(T_LINHA, x, [], maxTrap) : null;
     return l && (l.trap !== null || l.dogId !== null) ? l : null;
   }
   function limparResultado(novo) {
-    var r = copiaLimpa(T_RESULTADO, novo, ['ordem', 'naoCorreram', 'forecast', 'tricast']);
-    r.ordem = lista(novo.ordem).map(limparLinha).filter(ehObjeto);
+    var maxTrap = ehAusObj(novo) ? 10 : 6;
+    var r = copiaLimpa(T_RESULTADO, novo, ['ordem', 'naoCorreram', 'forecast', 'tricast'], maxTrap);
+    r.ordem = lista(novo.ordem).map(function (x) { return limparLinha(x, maxTrap); }).filter(ehObjeto);
     r.naoCorreram = lista(novo.naoCorreram).map(function (n) {
-      var o = ehObjeto(n) ? { trap: lerTrap(n.trap), dogId: idLivre(n.dogId), nome: limpo(n.nome, 't') } : null;
+      var o = ehObjeto(n) ? { trap: lerTrapAte(n.trap, maxTrap), dogId: idLivre(n.dogId), nome: limpo(n.nome, 't') } : null;
       return o && (o.trap !== null || o.dogId !== null) ? o : null;
     }).filter(ehObjeto);
-    r.forecast = limparAposta(novo.forecast);
-    r.tricast = limparAposta(novo.tricast);
+    r.forecast = limparAposta(novo.forecast, maxTrap);
+    r.tricast = limparAposta(novo.tricast, maxTrap);
     return r;
   }
   function limparCao(novo) { return copiaLimpa(T_CAO, novo, []); }
   function limparPista(novo) { return copiaLimpa(T_PISTA, novo, []); }
-  function limparRun(novo) { return copiaLimpa(T_RUN, novo, []); }
+  function limparRun(novo) { return copiaLimpa(T_RUN, novo, [], ehAusObj(novo) ? 10 : 6); }
 
   // Daqui para baixo, "inc" é sempre uma cópia já limpa (pode ser guardada sem copiar de novo).
 
@@ -2346,10 +2397,11 @@ details.mais[open] > summary::before { content: "▾ "; }
   }
   function juntarCorredores(st, inc, fs, fi) {
     var porTrap = {}, saida = [], t;
+    var maxTrap = (ehAusObj(st) || ehAusObj(inc)) ? 10 : 6;
     if (!inc.corredores.length) return;                        // quem só conhece a programação não mexe nos corredores
     var tsS = Math.max(fs.card, fs.form), tsI = Math.max(fi.card, fi.form);
     lista(st.corredores).forEach(function (c) {
-      var t0 = ehObjeto(c) ? lerTrap(c.trap) : null;
+      var t0 = ehObjeto(c) ? lerTrapAte(c.trap, maxTrap) : null;
       if (t0 !== null) { c.trap = t0; porTrap[t0] = c; }
     });
     inc.corredores.forEach(function (ic) {
@@ -2366,7 +2418,7 @@ details.mais[open] > summary::before { content: "▾ "; }
       // outro cão no mesmo trap = reserva que entrou: o mais novo substitui o antigo por inteiro, sem misturar campos
       if (tsI > tsS || (tsI === tsS && maior(String(sc.dogId), ic.dogId) !== String(sc.dogId))) porTrap[trap] = novoCorredor(ic, trap);
     });
-    for (t = 1; t <= 6; t++) { if (porTrap[t]) saida.push(porTrap[t]); }
+    for (t = 1; t <= maxTrap; t++) { if (porTrap[t]) saida.push(porTrap[t]); }
     st.corredores = saida;
   }
   function juntarStats(st, inc, fs, fi) {
@@ -2412,10 +2464,14 @@ details.mais[open] > summary::before { content: "▾ "; }
     juntarCorredores(st, inc, fs, fi);
     juntarStats(st, inc, fs, fi);
     st.fontes = { lista: Math.max(fs.lista, fi.lista), card: Math.max(fs.card, fi.card), form: Math.max(fs.form, fi.form), stats: Math.max(fs.stats, fi.stats) };
-    // o instante sai sempre da data e da hora guardadas (nunca dois valores brigando)
-    var ini = inicioDe(st.data, st.hora);
-    if (ini !== null) st.inicio = ini;
-    else if (entra(st.inicio, inc.inicio, tsS, tsI)) st.inicio = inc.inicio;
+    // o instante sai sempre da data e da hora guardadas no fuso UK (salvo em corridas AUS, que já trazem UTC exato)
+    if (ehAusObj(st) || ehAusObj(inc)) {
+      if (entra(st.inicio, inc.inicio, tsS, tsI)) st.inicio = inc.inicio;
+    } else {
+      var ini = inicioDe(st.data, st.hora);
+      if (ini !== null) st.inicio = ini;
+      else if (entra(st.inicio, inc.inicio, tsS, tsI)) st.inicio = inc.inicio;
+    }
     if (!Array.isArray(st.corredores)) st.corredores = [];
     conferirStats(st);
     extras(st, inc);
@@ -2492,7 +2548,7 @@ details.mais[open] > summary::before { content: "▾ "; }
   }
   function textoDe(v) { return vazio(v) ? '' : String(v); }
   function porColocacao(a, b) {
-    return (lerTrap(a.pos) || 99) - (lerTrap(b.pos) || 99) || (lerTrap(a.trap) || 0) - (lerTrap(b.trap) || 0) || (textoDe(a.dogId) < textoDe(b.dogId) ? -1 : textoDe(a.dogId) > textoDe(b.dogId) ? 1 : 0);
+    return (lerTrapAte(a.pos, 10) || 99) - (lerTrapAte(b.pos, 10) || 99) || (lerTrapAte(a.trap, 10) || 0) - (lerTrapAte(b.trap, 10) || 0) || (textoDe(a.dogId) < textoDe(b.dogId) ? -1 : textoDe(a.dogId) > textoDe(b.dogId) ? 1 : 0);
   }
   function juntarOrdem(st, inc) {
     var atual = lista(st.ordem).filter(ehObjeto);
@@ -2526,16 +2582,20 @@ details.mais[open] > summary::before { content: "▾ "; }
     atual = atual.filter(function (n) {
       return !st.ordem.some(function (l) { return !vazio(l.pos) && (!vazio(n.dogId) ? String(l.dogId) === String(n.dogId) : l.trap === n.trap); });
     });
-    atual.sort(function (a, b) { return (lerTrap(a.trap) || 0) - (lerTrap(b.trap) || 0) || (textoDe(a.dogId) < textoDe(b.dogId) ? -1 : textoDe(a.dogId) > textoDe(b.dogId) ? 1 : 0); });
+    atual.sort(function (a, b) { return (lerTrapAte(a.trap, 10) || 0) - (lerTrapAte(b.trap, 10) || 0) || (textoDe(a.dogId) < textoDe(b.dogId) ? -1 : textoDe(a.dogId) > textoDe(b.dogId) ? 1 : 0); });
     st.naoCorreram = atual;
   }
   /** O resultado não guarda carimbo de hora: entre duas capturas do mesmo nível vale a que chegou por último. */
   function juntarResultado(st, inc) {
     CAMPOS_RES.forEach(function (k) { if (inc[k] !== null && st[k] !== inc[k]) st[k] = inc[k]; });
     if (inc.titulo !== null && (vazio(st.titulo) || GENERICO.test(st.titulo) || !GENERICO.test(inc.titulo))) st.titulo = inc.titulo;
-    var ini = inicioDe(st.data, st.hora);
-    if (ini !== null) st.inicio = ini;
-    else if (vazio(st.inicio) && inc.inicio !== null) st.inicio = inc.inicio;
+    if (ehAusObj(st) || ehAusObj(inc)) {
+      if (inc.inicio !== null) st.inicio = inc.inicio;
+    } else {
+      var ini = inicioDe(st.data, st.hora);
+      if (ini !== null) st.inicio = ini;
+      else if (vazio(st.inicio) && inc.inicio !== null) st.inicio = inc.inicio;
+    }
     st.completo = st.completo === true || inc.completo === true;       // só sobe de false para true
     juntarOrdem(st, inc);
     juntarAusentes(st, inc);
@@ -3036,6 +3096,521 @@ details.mais[open] > summary::before { content: "▾ "; }
   };
 })(typeof window !== 'undefined' ? (window.G = window.G || {}) : (globalThis.G = globalThis.G || {}));
 
+/* ===== motor/racehub.js ===== */
+/* Conversor puro dos pacotes da Austrália (RaceHub JSON -> formato interno do Painel Galgos).
+   Suporta 8 boxes oficiais + reservas (9 e 10), categorias australianas (FFA, G1..G7, MX, RW, MDN),
+   tempos individuais, 1º split (firstSec), posições nas curvas (PIR), pesos, odds e resultados completos.
+   Sem DOM e sem rede (roda igual no Node, GitHub Actions e navegador). */
+(function (G) {
+  'use strict';
+  var u = G.util;
+  G.motor = G.motor || {};
+
+  var FUSO_ESTADO = {
+    VIC: 'Australia/Sydney',
+    NSW: 'Australia/Sydney',
+    ACT: 'Australia/Sydney',
+    TAS: 'Australia/Hobart',
+    QLD: 'Australia/Brisbane',
+    SA: 'Australia/Adelaide',
+    NT: 'Australia/Darwin',
+    WA: 'Australia/Perth'
+  };
+
+  var NOMES_CANONICOS = {
+    meadows: 'The Meadows',
+    sandown: 'Sandown',
+    gardens: 'The Gardens',
+    'q1-lakeside': 'Q1 Lakeside',
+    'q2-parklands': 'Q2 Parklands',
+    'albion-park': 'Albion Park',
+    'wentworth-park': 'Wentworth Park',
+    'angle-park': 'Angle Park',
+    'murray-bridge': 'Murray Bridge',
+    'murray-bridge-straight': 'Murray Bridge Straight',
+    'richmond-straight': 'Richmond Straight'
+  };
+
+  var formatadoresHora = Object.create(null);
+  function obterFmtHora(tz) {
+    if (!formatadoresHora[tz]) {
+      try {
+        formatadoresHora[tz] = new Intl.DateTimeFormat('en-GB', {
+          timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false
+        });
+      } catch (e) {
+        formatadoresHora[tz] = null;
+      }
+    }
+    return formatadoresHora[tz];
+  }
+
+  function horaLocalAus(inicioMs, estado) {
+    if (!inicioMs || !isFinite(inicioMs)) return null;
+    var tz = FUSO_ESTADO[String(estado || '').toUpperCase()] || 'Australia/Sydney';
+    var fmt = obterFmtHora(tz);
+    if (fmt) {
+      try {
+        var partes = {};
+        fmt.formatToParts(new Date(inicioMs)).forEach(function (p) { partes[p.type] = p.value; });
+        if (partes.hour && partes.minute) {
+          var hh = partes.hour === '24' ? '00' : partes.hour;
+          return hh + ':' + partes.minute;
+        }
+      } catch (e) {}
+    }
+    return new Date(inicioMs).toISOString().slice(11, 16);
+  }
+
+  /** Normaliza apelidos de pistas australianas ('Meadows (MEP)', 'The Meadows' -> 'meadows';
+      'Sandown (SAP)', 'Sandown Park' -> 'sandown'; preserva 'Murray Bridge Straight' != 'Murray Bridge'). */
+  function slugPistaAus(nome) {
+    if (!nome || typeof nome !== 'string') return '';
+    var s = nome.trim().toLowerCase()
+      .replace(/\([^)]*\)/g, ' ')
+      .replace(/^the\s+/i, '')
+      .replace(/\bsandown\s+park\b/g, 'sandown')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    return s;
+  }
+
+  function idPistaAus(nome) {
+    var sl = slugPistaAus(nome);
+    return sl ? 'au:' + sl : null;
+  }
+
+  function capitalizarPalavras(s) {
+    return String(s || '').trim().replace(/\([^)]*\)/g, '').trim().split(/\s+/).map(function (p) {
+      if (!p) return '';
+      if (/^q[12]$/i.test(p)) return p.toUpperCase();
+      return p.charAt(0).toUpperCase() + p.slice(1).toLowerCase();
+    }).join(' ');
+  }
+
+  function nomePistaAus(nome, slug) {
+    var sl = slug || slugPistaAus(nome);
+    if (sl && NOMES_CANONICOS[sl]) return NOMES_CANONICOS[sl];
+    return capitalizarPalavras(nome || sl || 'Pista AUS');
+  }
+
+  /** Converte categorias variadas da Austrália ('Grade 5', 'Mixed 4/5', 'Free For All', 'Tier 3 - Maiden', '5', 'X67')
+      nos códigos canônicos da escala AUS em `dominio.js` (FFA, G1..G7, MX1..MX7, RW, MDN, MST). */
+  function normalizarGradeAus(raceClass, gradeCode) {
+    var bruto = String(raceClass || gradeCode || '').trim();
+    var cod = String(gradeCode || '').trim().toUpperCase();
+    if (!bruto && !cod) return null;
+    var s = bruto.toUpperCase();
+
+    if (/\bTRIAL\b|^T\d?$/.test(s)) return 'T';
+    if (/\bFREE FOR ALL\b|\bFFA\b|\bOPEN\b|\bGROUP\s*[123]\b|^NG\b|^NG1/i.test(s) || cod === 'FFA' || cod === 'NG') return 'FFA';
+    if (/\bMAIDEN\b|^M$|^MDN$/i.test(s) || /\bMAIDEN\b/i.test(bruto) || cod === 'M' || cod === 'MDN') return 'MDN';
+    if (/\bMASTERS\b|^M[123]$|^M1\/M2|^MI4\/5MA/i.test(s)) return 'MST';
+    if (/\bRESTRICTED\s*WIN\b|\bR\/W\b|\bNOVICE\b|^NOV$|^TG1-[46]W$/i.test(s) || cod === 'NOV' || cod === 'RW') return 'RW';
+
+    var mMix = /(?:MIXED|MX|X)\s*([1-7])\s*[\/&-]\s*([1-7])/i.exec(s) || /^([1-7])\s*\/\s*([1-7])$/.exec(s) || /^X([1-7])([1-7])$/.exec(cod || s);
+    if (mMix) return 'MX' + Math.min(Number(mMix[1]), Number(mMix[2]));
+    if (/^M\/6$|^6\/M$/.test(s)) return 'MX6';
+    if (/^5\/M$|^M\/5$|^MX$/i.test(s)) return 'MX5';
+
+    var mGrade = /\bGRADE\s*([1-7])\b/i.exec(s) || /^([1-7])$/.exec(s) || /^[GP]([1-7])$/.exec(s) || /^TG([1-7])/.exec(s) || /^([1-7])$/.exec(cod);
+    if (mGrade) return 'G' + mGrade[1];
+
+    if (/\bTIER\s*3\b|\bT3\b/i.test(s)) return 'TIER';
+    var limpo = s.replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    return limpo || null;
+  }
+
+  function limparPir(pir) {
+    if (!pir && pir !== 0) return '';
+    var m = String(pir).match(/[1-8]/g);
+    return m ? m.join('') : '';
+  }
+
+  function lerPremio(p) {
+    if (typeof p === 'number' && isFinite(p) && p > 0) return Math.round(p);
+    if (typeof p !== 'string') return null;
+    var m = p.replace(/,/g, '').match(/(\d+(?:\.\d+)?)/);
+    return m ? Math.round(Number(m[1])) : null;
+  }
+
+  function posTxtDe(pos) {
+    if (pos === 1) return '1st';
+    if (pos === 2) return '2nd';
+    if (pos === 3) return '3rd';
+    return typeof pos === 'number' && pos >= 4 ? pos + 'th' : null;
+  }
+
+  function escolherOddRunner(oddsArr) {
+    if (!Array.isArray(oddsArr) || !oddsArr.length) return null;
+    var melhor = null;
+    for (var i = 0; i < oddsArr.length; i++) {
+      var o = oddsArr[i];
+      var w = o && u.num(o.winOdds);
+      if (w !== null && w > 1) {
+        if (o.bookmaker === 'SP') return w;
+        if (melhor === null || w > melhor) melhor = w;
+      }
+    }
+    return melhor;
+  }
+
+  /** Converte um pacote consolidado `{ geradoEm, reunioes: [...] }` num lote `{ pistas, caes, corridas, runs, resultados }`
+      pronto para `G.motor.mesclar(banco, lote)`. */
+  function normalizarPacote(pacote) {
+    var lote = { pistas: [], caes: [], corridas: [], runs: [], resultados: [], vazio: true };
+    if (!pacote || !Array.isArray(pacote.reunioes) || !pacote.reunioes.length) return lote;
+
+    var ts = typeof pacote.geradoEm === 'number' && pacote.geradoEm > 0 ? pacote.geradoEm : Date.now();
+    var pistasVistas = Object.create(null);
+    var caesVistos = Object.create(null);
+
+    function garantirPista(nomeBruto, estado) {
+      var sl = slugPistaAus(nomeBruto);
+      if (!sl) return null;
+      var pid = 'au:' + sl;
+      var nome = nomePistaAus(nomeBruto, sl);
+      if (!pistasVistas[pid]) {
+        pistasVistas[pid] = true;
+        lote.pistas.push({
+          id: pid,
+          nome: nome,
+          abrev: nome.replace(/[^A-Za-z0-9]/g, '').slice(0, 6) || 'AUS',
+          pais: 'AUS',
+          estado: estado || null
+        });
+      }
+      return { id: pid, nome: nome };
+    }
+
+    pacote.reunioes.forEach(function (reuniao) {
+      if (!reuniao || typeof reuniao !== 'object') return;
+      if (reuniao.country && reuniao.country !== 'AU' && reuniao.country !== 'AUS') return;
+      var infoPista = garantirPista(reuniao.track || reuniao.name, reuniao.state);
+      if (!infoPista) return;
+      var dataReuniao = typeof reuniao.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(reuniao.date) ? reuniao.date : null;
+      var baseUrl = reuniao.racePathBase ? 'https://racehub.com.au' + reuniao.racePathBase : null;
+
+      (reuniao.corridas || reuniao.races || []).forEach(function (rc) {
+        if (!rc || typeof rc !== 'object') return;
+        var rawId = rc.raceId || rc.id;
+        if (!rawId) return;
+        var corridaId = /^au:/i.test(String(rawId)) ? String(rawId) : 'au:' + String(rawId);
+        var numCorrida = u.num(rc.raceNumber);
+        var dist = u.num(rc.distance);
+        if (!dist || dist <= 0) return;
+        dist = Math.round(dist);
+
+        var inicioMs = rc.startTime ? Date.parse(rc.startTime) : null;
+        if (!inicioMs || !isFinite(inicioMs)) return;
+        var dataCorrida = dataReuniao || new Date(inicioMs).toISOString().slice(0, 10);
+        var horaLocal = horaLocalAus(inicioMs, reuniao.state);
+        var grade = normalizarGradeAus(rc.raceClass, null);
+        var premio = lerPremio(rc.prizeMoney);
+        var urlFonte = baseUrl && numCorrida ? baseUrl + '/race-' + numCorrida : 'https://racehub.com.au/form-guide/greyhound-racing';
+
+        var runners = Array.isArray(rc.runners) ? rc.runners : [];
+        var temRunners = runners.length > 0;
+        var temForm = false;
+
+        // Mapeia boxes 1..8 e reservas 9..10
+        var boxOcupadoAtivo = Object.create(null);
+        runners.forEach(function (ru) {
+          if (!ru || ru.emergency || ru.scratched) return;
+          var b = u.num(ru.boxNumber || ru.barrierDraw || ru.tabNo);
+          if (b >= 1 && b <= 8) boxOcupadoAtivo[b] = true;
+        });
+
+        var porTrap = Object.create(null);
+        var statsPorCao = Object.create(null), temStats = false;
+        var runnerPorTab = Object.create(null);
+
+        runners.forEach(function (ru) {
+          if (!ru || !ru.name) return;
+          var tabNo = u.num(ru.tabNo);
+          var boxNum = u.num(ru.boxNumber || ru.barrierDraw);
+          var ehReserva = !!ru.emergency || (tabNo !== null && tabNo >= 9);
+          var retirado = !!ru.scratched;
+
+          var slotTrap = null;
+          if (!ehReserva) {
+            slotTrap = (boxNum >= 1 && boxNum <= 8) ? boxNum : (tabNo >= 1 && tabNo <= 8 ? tabNo : null);
+          } else {
+            // Reserva promovida para um box 1..8 vago/retirado vs reserva em espera (slots 9 ou 10)
+            if (!retirado && boxNum >= 1 && boxNum <= 8 && !boxOcupadoAtivo[boxNum]) {
+              slotTrap = boxNum;
+              boxOcupadoAtivo[boxNum] = true;
+            } else {
+              slotTrap = (tabNo >= 9 && tabNo <= 10) ? tabNo : (!porTrap[9] ? 9 : 10);
+              // Reserva que segue na espera sem vaga aberta não larga entre os 8 titulares
+              var todos8Cheios = [1, 2, 3, 4, 5, 6, 7, 8].every(function (k) { return !!boxOcupadoAtivo[k]; });
+              if (todos8Cheios) retirado = true;
+            }
+          }
+          if (!slotTrap || slotTrap < 1 || slotTrap > 10) return;
+
+          var rawDogId = ru.entityId || ru.id || (slugPistaAus(ru.name) || 'cao');
+          var dogId = /^au:/i.test(String(rawDogId)) ? String(rawDogId) : 'au:' + String(rawDogId);
+          var nomeCao = capitalizarPalavras(ru.name);
+          var sexo = /^b/i.test(String(ru.sex || '')) ? 'B' : /^d/i.test(String(ru.sex || '')) ? 'D' : null;
+          var dob = typeof ru.dob === 'string' && /^\d{4}-\d{2}-\d{2}/.test(ru.dob) ? ru.dob.slice(0, 10) : null;
+          var treinador = ru.trainer ? capitalizarPalavras(ru.trainer) : null;
+
+          if (tabNo !== null) runnerPorTab[tabNo] = { trap: slotTrap, dogId: dogId, nome: nomeCao, treinador: treinador };
+
+          if (!caesVistos[dogId]) {
+            caesVistos[dogId] = true;
+            lote.caes.push({
+              id: dogId,
+              nome: nomeCao,
+              sexo: sexo,
+              cor: ru.colour ? String(ru.colour).toUpperCase() : null,
+              nascimento: dob,
+              pai: ru.sireName ? capitalizarPalavras(ru.sireName) : null,
+              mae: ru.damName ? capitalizarPalavras(ru.damName) : null,
+              treinador: treinador,
+              pais: 'AUS',
+              completo: true,
+              atualizado: ts
+            });
+          }
+
+          var oddDec = escolherOddRunner(ru.odds);
+          var brt = u.num(ru.bestTime);
+          var comentario = ru.formComments || ru.analysis || null;
+
+          porTrap[slotTrap] = {
+            trap: slotTrap,
+            dogId: dogId,
+            nome: nomeCao,
+            vago: false,
+            reserva: ehReserva,
+            naoCorre: retirado,
+            spPrev: oddDec !== null && oddDec > 1 ? oddDec.toFixed(2) : null,
+            spPrevDec: oddDec !== null && oddDec > 1 ? oddDec : null,
+            comentario: comentario,
+            formaCurta: ru.last10 || null,
+            treinador: treinador,
+            brt: brt !== null && brt > 0 ? brt : null
+          };
+
+          // Estatísticas pré-calculadas pelo RaceHub (pista e box)
+          var stJ = ru.statsJson || ru.stats;
+          if (stJ && typeof stJ === 'object') {
+            var pSt = stJ.trackDistance || stJ.track || null;
+            var bSt = stJ.trackDistanceBox || stJ.trackBox || stJ.box || null;
+            if (pSt || bSt) {
+              statsPorCao[slotTrap] = {
+                dogId: dogId,
+                pista: pSt && typeof pSt.t === 'number' ? { v: pSt.w || 0, c: pSt.t } : null,
+                trap: bSt && typeof bSt.t === 'number' ? { v: bSt.w || 0, c: bSt.t } : null,
+                grade: null,
+                trapGrade: null
+              };
+              temStats = true;
+            }
+          }
+
+          // Histórico de corridas (formEntries)
+          var entries = Array.isArray(ru.formEntries) ? ru.formEntries : [];
+          if (entries.length > 0) temForm = true;
+          entries.forEach(function (fe, idx) {
+            if (!fe || typeof fe !== 'object') return;
+            var dtRun = typeof fe.date === 'string' && /^\d{4}-\d{2}-\d{2}/.test(fe.date) ? fe.date.slice(0, 10) : null;
+            if (!dtRun) return;
+            var pRun = garantirPista(fe.track || reuniao.track || reuniao.name, null);
+            if (!pRun) return;
+            var distRun = u.num(fe.distance);
+            if (!distRun || distRun <= 0) return;
+            distRun = Math.round(distRun);
+
+            var calc = u.num(fe.raceTime);
+            var pos = u.num(fe.finishPosition);
+            var boxAnt = u.num(fe.box);
+            var split = u.num(fe.firstSec);
+            var tVenc = u.num(fe.winTime);
+            var peso = u.num(fe.weight);
+            var spDec = u.num(fe.startingPrice !== null && fe.startingPrice !== undefined ? fe.startingPrice : fe.sp);
+            var corpos = u.num(fe.margin);
+            var pirLimpo = limparPir(fe.pir);
+            var grRun = normalizarGradeAus(fe.grade, fe.gradeCode);
+            var ehTrial = grRun === 'T';
+
+            // Instante anterior determinístico ao meio-dia UTC daquela data
+            var iniRun = Date.parse(dtRun + 'T12:00:00Z') - idx * 1000;
+            var chave = dtRun + ' 12:00|' + pRun.id + '|' + distRun;
+
+            lote.runs.push({
+              dogId: dogId,
+              run: {
+                chave: chave,
+                data: dtRun,
+                hora: '12:00',
+                inicio: iniRun,
+                pistaId: pRun.id,
+                pista: pRun.nome,
+                dist: distRun,
+                estado: calc !== null && calc > 0 ? 'correu' : 'semtempo',
+                trap: boxAnt >= 1 && boxAnt <= 10 ? boxAnt : null,
+                split: split !== null && split > 0 ? split : null,
+                curvas: pirLimpo,
+                pos: pos >= 1 && pos <= 8 ? pos : null,
+                empate: false,
+                posTxt: posTxtDe(pos),
+                corpos: corpos !== null && corpos >= 0 ? corpos : null,
+                byTxt: corpos !== null && corpos > 0 ? corpos.toFixed(2) + 'L' : null,
+                outro: fe.winner ? capitalizarPalavras(fe.winner) : null,
+                tempoVenc: tVenc !== null && tVenc > 0 ? tVenc : null,
+                going: 0,
+                peso: peso !== null && peso > 0 ? peso : null,
+                sp: spDec !== null && spDec > 1 ? spDec.toFixed(2) : '',
+                spDec: spDec !== null && spDec > 1 ? spDec : null,
+                fav: spDec !== null && spDec > 1 && spDec <= 2.4,
+                grade: grRun,
+                calc: calc !== null && calc > 0 ? calc : null,
+                obs: '',
+                trial: ehTrial,
+                tipo: 'F',
+                fonte: 'form'
+              }
+            });
+          });
+        });
+
+        var corredores = [];
+        if (temRunners) {
+          for (var b = 1; b <= 8; b++) {
+            corredores.push(porTrap[b] || { trap: b, dogId: null, nome: null, vago: true, reserva: false, naoCorre: false });
+          }
+          if (porTrap[9]) corredores.push(porTrap[9]);
+          if (porTrap[10]) corredores.push(porTrap[10]);
+        }
+
+        // Seleções do analista da pista (equivalente ao Post Pick)
+        var picks = [u.num(rc.tip1), u.num(rc.tip2), u.num(rc.tip3)].map(function (tb) {
+          return tb && runnerPorTab[tb] ? runnerPorTab[tb].trap : tb;
+        }).filter(function (x) { return typeof x === 'number' && x >= 1 && x <= 10; });
+
+        lote.corridas.push({
+          id: corridaId,
+          pistaId: infoPista.id,
+          pista: infoPista.nome,
+          pais: 'AUS',
+          data: dataCorrida,
+          hora: horaLocal,
+          inicio: inicioMs,
+          numero: numCorrida,
+          titulo: rc.raceName || null,
+          grade: grade,
+          distancia: dist,
+          tipo: 'F',
+          handicap: false,
+          premio: premio,
+          postPick: picks,
+          statusTxt: rc.status || null,
+          urlFonte: urlFonte,
+          corredores: corredores,
+          stats: temStats ? { porCao: statsPorCao, trapsRecentes: {} } : null,
+          fontes: {
+            lista: ts,
+            card: temRunners ? ts : 0,
+            form: (temForm || temRunners) ? ts : 0,
+            stats: temStats ? ts : 0
+          }
+        });
+
+        // Resultados (completos em PLACING-1..8 ou parciais do resumo da reunião)
+        var resRaw = Array.isArray(rc.results) ? rc.results : [];
+        if (resRaw.length > 0 && (rc.status === 'FINAL' || rc.status === 'INTERIM' || rc.status === 'PAYING')) {
+          var placings = resRaw.filter(function (r) { return r && /^PLACING-\d+$/.test(String(r.dividendType || '')); });
+          var usarLista = placings.length > 0 ? placings : resRaw.filter(function (r) { return r && !r.dividendType && r.position >= 1 && r.position <= 8; });
+
+          if (usarLista.length > 0) {
+            var menorSp = Infinity;
+            usarLista.forEach(function (pl) {
+              var s = u.num(pl.startingPrice);
+              if (s !== null && s > 1 && s < menorSp) menorSp = s;
+            });
+
+            var ordem = [];
+            var tempoVenc = null;
+            usarLista.forEach(function (pl) {
+              var pos = u.num(pl.position);
+              var tb = u.num(pl.tabNo);
+              if (!pos || pos < 1 || pos > 8) return;
+              var ref = tb && runnerPorTab[tb] ? runnerPorTab[tb] : null;
+              var trapRes = ref ? ref.trap : (tb >= 1 && tb <= 10 ? tb : null);
+              if (!trapRes) return;
+              var calcRes = u.num(pl.raceTime);
+              if (pos === 1 && calcRes !== null && calcRes > 0) tempoVenc = calcRes;
+              var spRes = u.num(pl.startingPrice);
+              var mg = u.num(pl.margin);
+              var nomeRes = (ref && ref.nome) || (pl.runnerName ? capitalizarPalavras(pl.runnerName) : null);
+
+              ordem.push({
+                pos: pos,
+                trap: trapRes,
+                dogId: ref ? ref.dogId : null,
+                nome: nomeRes,
+                sp: spRes !== null && spRes > 1 ? spRes.toFixed(2) : null,
+                spDec: spRes !== null && spRes > 1 ? spRes : null,
+                fav: spRes !== null && spRes > 1 && Math.abs(spRes - menorSp) < 1e-6,
+                calc: calcRes !== null && calcRes > 0 ? calcRes : null,
+                corposTxt: pos > 1 && mg !== null && mg >= 0 ? mg + 'L' : null,
+                obs: null,
+                obsAbrev: null,
+                treinador: ref ? ref.treinador : null
+              });
+            });
+
+            var naoCorreram = [];
+            corredores.forEach(function (cr) {
+              if (cr && !cr.vago && cr.naoCorre && cr.dogId) {
+                naoCorreram.push({ trap: cr.trap, dogId: cr.dogId, nome: cr.nome });
+              }
+            });
+
+            if (ordem.length > 0) {
+              lote.resultados.push({
+                id: corridaId,
+                pistaId: infoPista.id,
+                pista: infoPista.nome,
+                pais: 'AUS',
+                data: dataCorrida,
+                hora: horaLocal,
+                inicio: inicioMs,
+                numero: numCorrida,
+                titulo: rc.raceName || null,
+                grade: grade,
+                distancia: dist,
+                going: 0,
+                premio: premio,
+                tempoVenc: tempoVenc,
+                completo: placings.length >= 4,
+                urlFonte: urlFonte,
+                ordem: ordem,
+                naoCorreram: naoCorreram
+              });
+            }
+          }
+        }
+      });
+    });
+
+    lote.vazio = !(lote.corridas.length || lote.resultados.length || lote.runs.length);
+    return lote;
+  }
+
+  G.motor.racehub = {
+    slugPistaAus: slugPistaAus,
+    idPistaAus: idPistaAus,
+    nomePistaAus: nomePistaAus,
+    normalizarGradeAus: normalizarGradeAus,
+    horaLocalAus: horaLocalAus,
+    normalizarPacote: normalizarPacote
+  };
+})(typeof window !== 'undefined' ? (window.G = window.G || {}) : (globalThis.G = globalThis.G || {}));
+
 /* ===== motor/perfil.js ===== */
 /* Agregados analíticos por galgo (`G.motor.perfil`) e por pista (`G.motor.pistaResumo`),
    seguindo as seções 7 e 7b do CONTRATO.md. Sem DOM e sem rede. */
@@ -3113,8 +3688,10 @@ details.mais[open] > summary::before { content: "▾ "; }
     var nTrials = runs.filter(function (r) { return r.trial === true && r.estado !== 'nr'; }).length;
     var participacoes = runs.filter(function (r) { return r.estado !== 'nr'; });
 
+    var ehAusCao = cao.pais === 'AUS' || oficiais.some(function (r) { return (r.pos && r.pos > 6) || (r.trap && r.trap > 6) || /^au:/i.test(String(r.pistaId || '')); });
+    var maxColoc = ehAusCao ? 8 : 6;
     var nCorridas = oficiais.length, nVit = 0, nTop3 = 0;
-    var posicoes = [0, 0, 0, 0, 0, 0];
+    var posicoes = ehAusCao ? [0, 0, 0, 0, 0, 0, 0, 0] : [0, 0, 0, 0, 0, 0];
     var pistasSet = Object.create(null), pistasLista = [];
 
     participacoes.forEach(function (r) {
@@ -3125,7 +3702,7 @@ details.mais[open] > summary::before { content: "▾ "; }
     oficiais.forEach(function (r) {
       if (r.pos === 1) nVit++;
       if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 3) nTop3++;
-      if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 6) posicoes[r.pos - 1]++;
+      if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= maxColoc) posicoes[r.pos - 1]++;
     });
 
     var ultimaData = participacoes.length ? participacoes[0].data : null;
@@ -3177,20 +3754,20 @@ details.mais[open] > summary::before { content: "▾ "; }
       return medianaRefPD[k] !== undefined ? (r.calc - medianaRefPD[k]) : null;
     }
 
-    // porTrap (1..6 com n > 0)
+    // porTrap (1..6 UK/IE ou 1..10 AUS com n > 0)
     var accTrap = {};
     oficiais.forEach(function (r) {
-      if (typeof r.trap !== 'number' || r.trap < 1 || r.trap > 6) return;
+      if (typeof r.trap !== 'number' || r.trap < 1 || r.trap > 10) return;
       var g = accTrap[r.trap];
       if (!g) g = accTrap[r.trap] = { trap: r.trap, n: 0, vit: 0, top3: 0, posicoes: [], rels: [] };
       g.n++;
       if (r.pos === 1) g.vit++;
       if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 3) g.top3++;
-      if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 6) g.posicoes.push(r.pos);
+      if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 8) g.posicoes.push(r.pos);
       var rl = relDe(r);
       if (rl !== null) g.rels.push(rl);
     });
-    var porTrap = [1, 2, 3, 4, 5, 6].filter(function (t) { return !!accTrap[t]; }).map(function (t) {
+    var porTrap = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter(function (t) { return !!accTrap[t]; }).map(function (t) {
       var g = accTrap[t];
       return {
         trap: t,
@@ -3212,7 +3789,7 @@ details.mais[open] > summary::before { content: "▾ "; }
       g.n++;
       if (r.pos === 1) g.vit++;
       if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 3) g.top3++;
-      if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 6) g.posicoes.push(r.pos);
+      if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 8) g.posicoes.push(r.pos);
     });
     var porGrade = chavesGrade.map(function (k) {
       var g = accGrade[k];
@@ -3229,7 +3806,7 @@ details.mais[open] > summary::before { content: "▾ "; }
       g.n++;
       if (r.pos === 1) g.vit++;
       if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 3) g.top3++;
-      if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 6) g.posicoes.push(r.pos);
+      if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 8) g.posicoes.push(r.pos);
     });
     var porDistancia = ORDEM_DIST.filter(function (cl) { return !!accDist[cl]; }).map(function (cl) {
       var g = accDist[cl];
@@ -3415,8 +3992,11 @@ details.mais[open] > summary::before { content: "▾ "; }
     }).sort(function (a, b) { return b.corridas - a.corridas || String(a.grade).localeCompare(String(b.grade)); });
 
     // Contagem por trap nos resultados guardados
+    var nBoxesPista = pais === 'AUS' ? 8 : 6;
+    var listaBoxes = [];
+    for (var b = 1; b <= nBoxesPista; b++) listaBoxes.push(b);
     var accTraps = {};
-    for (var t = 1; t <= 6; t++) accTraps[t] = { trap: t, largadas: 0, vit: 0, top3: 0 };
+    for (var t = 1; t <= nBoxesPista; t++) accTraps[t] = { trap: t, largadas: 0, vit: 0, top3: 0 };
 
     resPista.forEach(function (r) {
       var nrTraps = {};
@@ -3424,26 +4004,26 @@ details.mais[open] > summary::before { content: "▾ "; }
       var corrida = mapaCorridas[r.id];
       if (r.completo) {
         (r.ordem || []).forEach(function (l) {
-          if (l && l.trap >= 1 && l.trap <= 6) accTraps[l.trap].largadas++;
+          if (l && l.trap >= 1 && l.trap <= nBoxesPista) accTraps[l.trap].largadas++;
         });
       } else if (corrida && Array.isArray(corrida.corredores) && corrida.corredores.length) {
         corrida.corredores.forEach(function (cor) {
-          if (cor && !cor.vago && !cor.naoCorre && !nrTraps[cor.trap] && cor.trap >= 1 && cor.trap <= 6) {
+          if (cor && !cor.vago && !cor.naoCorre && !nrTraps[cor.trap] && cor.trap >= 1 && cor.trap <= nBoxesPista) {
             accTraps[cor.trap].largadas++;
           }
         });
       } else {
-        for (var tr = 1; tr <= 6; tr++) {
+        for (var tr = 1; tr <= nBoxesPista; tr++) {
           if (!nrTraps[tr]) accTraps[tr].largadas++;
         }
       }
       (r.ordem || []).forEach(function (l) {
-        if (!l || !(l.trap >= 1 && l.trap <= 6)) return;
+        if (!l || !(l.trap >= 1 && l.trap <= nBoxesPista)) return;
         if (l.pos === 1) accTraps[l.trap].vit++;
         if (typeof l.pos === 'number' && l.pos >= 1 && l.pos <= 3) accTraps[l.trap].top3++;
       });
     });
-    var trapsNosResultados = resPista.length ? [1, 2, 3, 4, 5, 6].map(function (tr) { return accTraps[tr]; }) : [];
+    var trapsNosResultados = resPista.length ? listaBoxes.map(function (tr) { return accTraps[tr]; }) : [];
 
     // Tempos do vencedor ajustados pelo going (tempoVenc + going/100), deduplicados por corrida
     var corridasVistas = Object.create(null), temposDG = Object.create(null);
@@ -3544,11 +4124,11 @@ details.mais[open] > summary::before { content: "▾ "; }
     return m && m > 0 ? arred2(m / 16.15) : 30.0;
   }
 
-  /** Posição na 1ª curva extraída de `curvas` ('2123' -> 2, '4-3-' -> 4, '6006' -> 6; '' ou '0...' -> null). */
+  /** Posição na 1ª curva extraída de `curvas` ('2123' -> 2, '4-3-' -> 4, '85' -> 8; '' ou '0...' -> null). */
   function lerPosCurva1(curvas) {
     if (typeof curvas !== 'string' || !curvas) return null;
     var c = curvas.charAt(0);
-    return c >= '1' && c <= '6' ? Number(c) : null;
+    return c >= '1' && c <= '8' ? Number(c) : null;
   }
 
   /** Inclinação por corrida (s/corrida) em ordem cronológica; negativo = tempos caindo = galgo melhorando. */
@@ -3653,10 +4233,12 @@ details.mais[open] > summary::before { content: "▾ "; }
     return null;
   }
 
-  function avaliarTrapEstilo(trap, estilo) {
-    if (!estilo || typeof trap !== 'number' || trap < 1 || trap > 6) return null;
-    if ((estilo === 'rails' && trap >= 5) || (estilo === 'aberto' && trap <= 2)) return false;
-    if ((estilo === 'rails' && trap <= 2) || (estilo === 'aberto' && trap >= 5) || (estilo === 'meio' && trap >= 3 && trap <= 4)) return true;
+  function avaliarTrapEstilo(trap, estilo, maxBoxes) {
+    var topo = maxBoxes || 6;
+    if (!estilo || typeof trap !== 'number' || trap < 1 || trap > topo) return null;
+    var limFora = topo - 1; // 5..6 em 6 traps; 7..8 em 8 boxes
+    if ((estilo === 'rails' && trap >= limFora) || (estilo === 'aberto' && trap <= 2)) return false;
+    if ((estilo === 'rails' && trap <= 2) || (estilo === 'aberto' && trap >= limFora) || (estilo === 'meio' && trap >= 3 && trap <= limFora - 1)) return true;
     return null;
   }
 
@@ -3738,7 +4320,7 @@ details.mais[open] > summary::before { content: "▾ "; }
     });
     var fonteEstilo = usadas.length >= 3 ? usadas : oficiaisRecentes;
     var estilo = inferirEstilo(fonteEstilo, ctx.semente);
-    var trapCoerente = avaliarTrapEstilo(trapHoje, estilo);
+    var trapCoerente = avaliarTrapEstilo(trapHoje, estilo, ctx.pais === 'AUS' ? 8 : 6);
 
     var nProbRec = 0;
     for (i = 0; i < oficiaisRecentes.length; i++) {
@@ -3760,7 +4342,7 @@ details.mais[open] > summary::before { content: "▾ "; }
     var splits = [], posC1 = [], nLiderC1 = 0;
     for (i = 0; i < todasComp.length && i < 6; i++) {
       var rc = todasComp[i].run;
-      if (classeDist !== 'sprint' && typeof rc.split === 'number' && rc.split > 0) splits.push(rc.split);
+      if ((classeDist !== 'sprint' || ctx.pais === 'AUS') && typeof rc.split === 'number' && rc.split > 0) splits.push(rc.split);
       if (!rc.trial) {
         var pc = lerPosCurva1(rc.curvas);
         if (pc !== null) {
@@ -4144,9 +4726,10 @@ details.mais[open] > summary::before { content: "▾ "; }
     var paisCorrida = corrida.pais || (acesso.pista && corrida.pistaId && acesso.pista(corrida.pistaId) ? acesso.pista(corrida.pistaId).pais : null);
     var infoDist = G.motor.distancia(distNum, paisCorrida);
     var classeDist = infoDist.classe;
+    var maxTrap = paisCorrida === 'AUS' ? 10 : 6;
     var foraSet = {};
     if (Array.isArray(acesso.fora)) {
-      acesso.fora.forEach(function (t) { var n = u.num(t); if (n >= 1 && n <= 6) foraSet[n] = true; });
+      acesso.fora.forEach(function (t) { var n = u.num(t); if (n >= 1 && n <= maxTrap) foraSet[n] = true; });
     }
 
     var corredoresBrutos = Array.isArray(corrida.corredores) ? corrida.corredores.slice() : [];
@@ -4156,7 +4739,7 @@ details.mais[open] > summary::before { content: "▾ "; }
     corredoresBrutos.forEach(function (c) {
       if (!c || typeof c !== 'object') return;
       var t = u.num(c.trap);
-      if (t === null || t < 1 || t > 6 || Math.floor(t) !== t || trapsVistos[t]) return;
+      if (t === null || t < 1 || t > maxTrap || Math.floor(t) !== t || trapsVistos[t]) return;
       trapsVistos[t] = true;
       corredores.push(c);
     });
@@ -4900,7 +5483,7 @@ details.mais[open] > summary::before { content: "▾ "; }
   /** Verifica se na corrida o galgo atuou como recuperador genuíno, avançando ao menos 1 posição a cada curva/bend
       (ex.: 6543->2º, 5432->1º, 4321->1º em 4 curvas; ou 5-4-->3º, 3-1-->1º em 2 curvas) sem perder posição na reta final. */
   function avancouACadaCurva(cs, pos) {
-    if (!Array.isArray(cs) || cs.length < 2 || typeof pos !== 'number' || pos < 1 || pos > 6) return false;
+    if (!Array.isArray(cs) || cs.length < 2 || typeof pos !== 'number' || pos < 1 || pos > 8) return false;
     if (cs[0] < 3) return false; // quem já dobra a 1ª curva em 1º ou 2º não vem em recuperação de trás
     for (var i = 1; i < cs.length; i++) {
       if (!(cs[i] <= cs[i - 1] - 1)) return false; // exige avançar pelo menos 1 posição em CADA curva
@@ -4969,7 +5552,7 @@ details.mais[open] > summary::before { content: "▾ "; }
       return G.motor.grades.comparar(r.grade, gradeHoje, paisHoje, paisHoje) === 'desce';
     });
     var supCalcs = supRuns.filter(function (r) { return r.calc > 0; }).map(function (r) { return r.calc; });
-    var supPos = supRuns.filter(function (r) { return r.pos >= 1 && r.pos <= 6; }).map(function (r) { return r.pos; });
+    var supPos = supRuns.filter(function (r) { return r.pos >= 1 && r.pos <= 8; }).map(function (r) { return r.pos; });
     var correuSuperior = {
       n: supRuns.length,
       melhorCalc: supCalcs.length ? Math.min.apply(null, supCalcs) : null,
@@ -4985,7 +5568,7 @@ details.mais[open] > summary::before { content: "▾ "; }
 
     basePercurso.forEach(function (r) {
       var cs = extrairCurvas(r.curvas);
-      var pos = typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 6 ? r.pos : null;
+      var pos = typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 8 ? r.pos : null;
       if (cs.length >= 1 && pos !== null) {
         var cIni = cs[0];
         var cFim = cs[cs.length - 1];
@@ -5154,11 +5737,12 @@ details.mais[open] > summary::before { content: "▾ "; }
     var ehLonga = infoDist.classe === 'longa' || infoDist.classe === 'maratona';
     var descGrade = G.motor.grades ? G.motor.grades.descrever(corrida.grade, corrida.pais) : { rotulo: corrida.grade || '', explicacao: '' };
 
+    var maxBoxes = corrida.pais === 'AUS' ? 8 : 6;
     var corredorPorTrap = Object.create(null);
     var reservas = [];
     (corrida.corredores || []).forEach(function (cr) {
       if (!cr) return;
-      if (cr.trap >= 1 && cr.trap <= 6) corredorPorTrap[cr.trap] = cr;
+      if (cr.trap >= 1 && cr.trap <= 10) corredorPorTrap[cr.trap] = cr;
       if (cr.reserva) reservas.push({ trap: cr.trap || null, nome: cr.nome || 'Reserva', nota: 'Reserva: sua participação depende da retirada de um titular antes da largada.' });
     });
 
@@ -5229,7 +5813,7 @@ details.mais[open] > summary::before { content: "▾ "; }
 
       // Espaço livre por trap vago imediatamente ao lado
       var vagoDentro = a.trap > 1 && mapaPart[a.trap - 1] && mapaPart[a.trap - 1].fora;
-      var vagoFora = a.trap < 6 && mapaPart[a.trap + 1] && mapaPart[a.trap + 1].fora;
+      var vagoFora = a.trap < maxBoxes && mapaPart[a.trap + 1] && mapaPart[a.trap + 1].fora;
       if (vagoDentro || vagoFora) {
         var ladoTxt = vagoDentro && vagoFora ? 'dos dois lados' : vagoDentro ? ('por dentro (Trap ' + (a.trap - 1) + ' fora)') : ('por fora (Trap ' + (a.trap + 1) + ' fora)');
         var msgVago = rotCao(a) + ' larga com espaço livre ' + ladoTxt + ', reduzindo aperto imediato na saída.';
@@ -5408,7 +5992,7 @@ details.mais[open] > summary::before { content: "▾ "; }
 
       // Leitura de trap e vizinhos
       var vizD = p.trap > 1 && mapaPart[p.trap - 1] && !mapaPart[p.trap - 1].fora ? mapaPart[p.trap - 1] : null;
-      var vizF = p.trap < 6 && mapaPart[p.trap + 1] && !mapaPart[p.trap + 1].fora ? mapaPart[p.trap + 1] : null;
+      var vizF = p.trap < maxBoxes && mapaPart[p.trap + 1] && !mapaPart[p.trap + 1].fora ? mapaPart[p.trap + 1] : null;
       var txtTrap = 'Trap ' + p.trap + ' (' + rotuloDirecao(h.trapBase.direcao, h.trapBase.fonteDirecao) +
         (h.trapBase.noTrap.c > 0 ? ', histórico no trap ' + h.trapBase.noTrap.v + '/' + h.trapBase.noTrap.c : ', sem largadas prévias registradas neste trap') + ').';
       if (p.conflitos.length) txtTrap += ' Atenção com vizinho: ' + p.conflitos[0];
@@ -5854,7 +6438,7 @@ details.mais[open] > summary::before { content: "▾ "; }
       var vencReal = null;
       resReal.ordem.forEach(function (l) {
         if (!l || !l.trap) return;
-        if (typeof l.pos === 'number' && l.pos >= 1 && l.pos <= 6) {
+        if (typeof l.pos === 'number' && l.pos >= 1 && l.pos <= 8) {
           posRealTrap[l.trap] = l.pos;
           if (l.pos === 1 && !vencReal) vencReal = l;
         }
@@ -5983,7 +6567,8 @@ details.mais[open] > summary::before { content: "▾ "; }
   /** Gera o relatório em texto limpo seguindo exatamente a ordem da Seção 7 do protocolo (pronto para copiar). */
   function formatarTextoRelatorio(corrida, rel) {
     var L = [];
-    L.push('=== ANÁLISE TÉCNICA — ' + (corrida.pista || 'Corrida') + (corrida.numero ? ' (Corrida ' + corrida.numero + ')' : '') + ' · ' + (corrida.hora || '') + ' UK ===');
+    var fusoTxt = corrida.pais === 'AUS' ? 'AUS' : corrida.pais === 'IRE' ? 'IRL' : 'UK';
+    L.push('=== ANÁLISE TÉCNICA — ' + (corrida.pista || 'Corrida') + (corrida.numero ? ' (Corrida ' + corrida.numero + ')' : '') + ' · ' + (corrida.hora || '') + ' ' + fusoTxt + ' ===');
     L.push('');
     L.push('1. RESUMO TÉCNICO DA CORRIDA');
     rel.resumoCorrida.paragrafos.forEach(function (p) { L.push('- ' + p); });
@@ -6065,8 +6650,8 @@ details.mais[open] > summary::before { content: "▾ "; }
 
   /** Determina quem chegou à frente entre dois participantes válidos ('A' | 'B' | null quando não é possível saber ou houve empate). */
   function quemChegouNaFrente(posA, posB, resultadoCompleto) {
-    var temA = typeof posA === 'number' && posA >= 1 && posA <= 6;
-    var temB = typeof posB === 'number' && posB >= 1 && posB <= 6;
+    var temA = typeof posA === 'number' && posA >= 1 && posA <= 8;
+    var temB = typeof posB === 'number' && posB >= 1 && posB <= 8;
     if (temA && temB) {
       if (posA === posB) return null;            // empate na chegada: par ignorado
       return posA < posB ? 'A' : 'B';
@@ -6107,14 +6692,14 @@ details.mais[open] > summary::before { content: "▾ "; }
       var nrTrap = Object.create(null), nrDog = Object.create(null);
       (resultado.naoCorreram || []).forEach(function (n) {
         if (!n) return;
-        if (n.trap >= 1 && n.trap <= 6) nrTrap[n.trap] = true;
+        if (n.trap >= 1 && n.trap <= 10) nrTrap[n.trap] = true;
         if (n.dogId) nrDog[String(n.dogId)] = true;
       });
 
       var posPorTrap = Object.create(null), vencedores = [];
       resultado.ordem.forEach(function (l) {
-        if (!l || !(l.trap >= 1 && l.trap <= 6)) return;
-        if (typeof l.pos === 'number' && l.pos >= 1 && l.pos <= 6) {
+        if (!l || !(l.trap >= 1 && l.trap <= 10)) return;
+        if (typeof l.pos === 'number' && l.pos >= 1 && l.pos <= 8) {
           posPorTrap[l.trap] = l.pos;
           if (l.pos === 1) vencedores.push(l);
         }
@@ -6423,25 +7008,27 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
   var c = {};
 
   // ---------- identidade: coleiras e cães ----------
-  /** Coleira do trap. opc: { tam: 'p'|'g', vago: bool, fora: bool, titulo: string } */
+  /** Coleira do trap/box (1..6 UK/IE; 1..8 + reservas 9..10 AUS). opc: { tam: 'p'|'g', vago: bool, fora: bool, pais: string, titulo: string } */
   c.trap = function (n, opc) {
     opc = opc || {};
     var num = Number(n);
-    var valido = num >= 1 && num <= 6;
-    var classes = 'trap' + (valido ? ' t' + num : ' trap--vago') + (opc.tam ? ' trap--' + opc.tam : '') + (opc.vago ? ' trap--vago' : '') + (opc.fora ? ' trap--fora' : '');
-    return h('span', { class: classes, title: opc.titulo || (valido ? 'Trap ' + num : 'Trap não informado'), 'aria-label': valido ? 'Trap ' + num : 'Trap não informado' }, valido ? String(num) : '?');
+    var valido = num >= 1 && num <= 10;
+    var ehAus = opc.pais === 'AUS';
+    var rotBox = ehAus ? 'Box ' : 'Trap ';
+    var classes = 'trap' + (valido ? ' t' + num : ' trap--vago') + (ehAus ? ' trap--aus' : '') + (opc.tam ? ' trap--' + opc.tam : '') + (opc.vago ? ' trap--vago' : '') + (opc.fora ? ' trap--fora' : '');
+    return h('span', { class: classes, title: opc.titulo || (valido ? rotBox + num : rotBox + 'não informado'), 'aria-label': valido ? rotBox + num : rotBox + 'não informado' }, valido ? String(num) : '?');
   };
 
-  /** Coleira + nome do cão (com link para a ficha quando há dogId). opc: { tam, sufixo: Node|string, semLink } */
+  /** Coleira + nome do cão (com link para a ficha quando há dogId). opc: { tam, sufixo: Node|string, semLink, pais } */
   c.cao = function (trap, nome, dogId, opc) {
     opc = opc || {};
     var rotulo = dogId && !opc.semLink ? h('a', { href: G.url('galgo', dogId), title: 'Abrir a ficha de ' + nome }, nome) : nome;
-    return h('span', { class: 'cao' }, trap ? c.trap(trap, { tam: opc.tam }) : null, h('span', { class: 'cao__nome' }, rotulo), opc.sufixo || null);
+    return h('span', { class: 'cao' }, trap ? c.trap(trap, { tam: opc.tam, pais: opc.pais }) : null, h('span', { class: 'cao__nome' }, rotulo), opc.sufixo || null);
   };
 
   /** Sequência de coleiras pequenas (ordem de chegada, post pick...). */
-  c.ordemTraps = function (traps, titulo) {
-    return h('span', { class: 'ordem', title: titulo || null }, (traps || []).map(function (t) { return c.trap(t, { tam: 'p' }); }));
+  c.ordemTraps = function (traps, titulo, pais) {
+    return h('span', { class: 'ordem', title: titulo || null }, (traps || []).map(function (t) { return c.trap(t, { tam: 'p', pais: pais }); }));
   };
 
   // ---------- pequenos blocos ----------
@@ -7436,8 +8023,9 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
     return w;
   }
 
-  /** Endereço de uma corrida no site (aba 'card' | 'form' | 'stats'). */
+  /** Endereço de uma corrida no site (aba 'card' | 'form' | 'stats', ou URL direta em `urlFonte` para Austrália). */
   function urlCorrida(corrida, aba) {
+    if (corrida && typeof corrida.urlFonte === 'string' && /^https?:\/\//i.test(corrida.urlFonte)) return corrida.urlFonte;
     return ORIGEM_SITE + '/#card/track_id=' + encodeURIComponent(String(corrida.pistaId || '')) + '&race_id=' + encodeURIComponent(String(corrida.id || '')) + '&r_date=' + encodeURIComponent(String(corrida.data || '')) + '&tab=' + encodeURIComponent(String(aba || 'form'));
   }
   /** Link que leva a aba do site (a mesma já ligada ao painel) para uma corrida. Com a captura ligada, ela entra no painel na hora. */
@@ -7675,6 +8263,122 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
   };
 })(window.G = window.G || {});
 
+/* ===== ui/aus-sync.js ===== */
+/* Sincronização automática e discreta da Austrália (pré-live + resultados encerrados) a cada 20 minutos
+   a partir do pacote estático `./dados/aus-recente.json`, atualizado no repositório pelo GitHub Actions
+   (sem precisar de VPN no Brasil e sem gastar créditos de hospedagem). */
+(function (G) {
+  'use strict';
+
+  var URL_REMOTA = 'https://diegoss14b-spec.github.io/painel-galgos/dados/aus-recente.json';
+  var INTERVALO_MS = 20 * 60 * 1000; // 20 minutos
+  var ultimoGeradoVisto = 0;
+
+  var estado = {
+    rodando: false,
+    ultimoOk: 0,
+    ultimoGeradoEm: 0,
+    ultimoErro: null,
+    corridasTotal: 0,
+    resultadosTotal: 0
+  };
+
+  function buscarJson(url) {
+    if (typeof window.fetch !== 'function') return Promise.reject(new Error('Navegador sem suporte a fetch'));
+    var sep = url.indexOf('?') >= 0 ? '&' : '?';
+    return window.fetch(url + sep + '_t=' + Math.floor(Date.now() / 60000), {
+      method: 'GET',
+      credentials: 'omit',
+      cache: 'no-store'
+    }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+  }
+
+  function carregarPacote() {
+    var ehHttp = typeof location !== 'undefined' && /^https?:$/i.test(location.protocol || '');
+    if (ehHttp) {
+      return buscarJson('./dados/aus-recente.json').catch(function () {
+        return buscarJson(URL_REMOTA);
+      });
+    }
+    return buscarJson(URL_REMOTA);
+  }
+
+  /** Sincroniza corridas, fichas e resultados da Austrália.
+      opc: { forcar: bool, silencioso: bool } */
+  function sincronizar(opc) {
+    opc = opc || {};
+    if (estado.rodando) return Promise.resolve(estado);
+    if (!G.motor || !G.motor.racehub || !G.banco || typeof G.banco.mesclarLote !== 'function') return Promise.resolve(estado);
+
+    estado.rodando = true;
+    estado.ultimoErro = null;
+    G.atualizar();
+
+    return carregarPacote().then(function (pacote) {
+      var geradoEm = pacote && typeof pacote.geradoEm === 'number' ? pacote.geradoEm : 0;
+      if (!opc.forcar && geradoEm > 0 && geradoEm === ultimoGeradoVisto) {
+        estado.rodando = false;
+        estado.ultimoOk = Date.now();
+        if (!opc.silencioso && G.c && G.c.toast) {
+          G.c.toast('Austrália: o painel já está com a atualização mais recente.');
+        }
+        G.atualizar();
+        return estado;
+      }
+
+      var lote = G.motor.racehub.normalizarPacote(pacote);
+      var mud = { corridas: 0, resultados: 0 };
+      if (lote && !lote.vazio) {
+        mud = G.banco.mesclarLote(lote, 'racehub');
+      }
+      ultimoGeradoVisto = geradoEm || Date.now();
+      estado.rodando = false;
+      estado.ultimoOk = Date.now();
+      estado.ultimoGeradoEm = geradoEm;
+      estado.corridasTotal = lote ? lote.corridas.length : 0;
+      estado.resultadosTotal = lote ? lote.resultados.length : 0;
+
+      if (!opc.silencioso && G.c && G.c.toast) {
+        G.c.toast((mud.corridas || mud.resultados)
+          ? 'Austrália atualizada: +' + mud.corridas + ' corridas, +' + mud.resultados + ' resultados.'
+          : 'Austrália conferida: todos os cards e resultados publicados já estão em dia.');
+      } else if ((mud.corridas > 0 || mud.resultados > 0) && G.c && G.c.toast) {
+        var partes = [];
+        if (mud.corridas > 0) partes.push(mud.corridas + (mud.corridas === 1 ? ' corrida' : ' corridas'));
+        if (mud.resultados > 0) partes.push(mud.resultados + (mud.resultados === 1 ? ' resultado' : ' resultados'));
+        G.c.toast('Austrália sincronizada: +' + partes.join(' e ') + '.');
+      }
+      G.atualizar();
+      return estado;
+    }, function (err) {
+      estado.rodando = false;
+      estado.ultimoErro = String(err && err.message || err);
+      if (!opc.silencioso && G.c && G.c.toast) {
+        G.c.toast('Não foi possível baixar o pacote da Austrália agora (' + estado.ultimoErro + ').');
+      }
+      G.atualizar();
+      return estado;
+    });
+  }
+
+  function iniciar() {
+    if (typeof window === 'undefined' || typeof window.fetch !== 'function') return;
+    setTimeout(function () { sincronizar({ silencioso: true }); }, 600);
+    setInterval(function () {
+      if (!document.hidden) sincronizar({ silencioso: true });
+    }, INTERVALO_MS);
+  }
+
+  G.aus = {
+    estado: estado,
+    sincronizar: sincronizar,
+    iniciar: iniciar
+  };
+})(window.G = window.G || {});
+
 /* ===== ui/pag-corridas.js ===== */
 /* Tela "Corridas": a agenda do dia, com o que o modelo diz de cada corrida já analisável. */
 (function (G) {
@@ -7709,18 +8413,22 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
     if (!r || !r.ordem || !r.ordem.length) return null;
     var ordem = r.ordem.filter(function (o) { return o.pos; }).sort(function (x, y) { return x.pos - y.pos; }).slice(0, 3).map(function (o) { return o.trap; });
     var acertou = resumo && resumo.primeiro ? resumo.primeiro.trap === ordem[0] : null;
-    return h('span', { class: 'linha', style: { gap: '6px', 'flex-wrap': 'nowrap' } }, c.ordemTraps(ordem, 'Os três primeiros'),
+    return h('span', { class: 'linha', style: { gap: '6px', 'flex-wrap': 'nowrap' } }, c.ordemTraps(ordem, 'Os três primeiros', corrida.pais),
       acertou === null ? null : c.chip(acertou ? 'acertou' : 'errou', acertou ? 'bom' : 'critico', acertou ? 'O primeiro do modelo venceu' : 'O primeiro do modelo não venceu'));
   }
 
   function tabelaCorridas(id, lista, mostrarPista) {
     var colunas = [
       { chave: 'hora', rotulo: 'Hora', valor: function (x) { return x.corrida.inicio || 0; }, celula: function (x) {
-        return h('span', { class: 'linha', style: { gap: '6px', 'flex-wrap': 'nowrap' } }, h('span', { class: 'corrida-linha__hora' }, f.hora(x.corrida.inicio)), h('span', { class: 'fraco pequeno num', title: 'Hora no Reino Unido' }, x.corrida.hora || ''));
+        var titHora = x.corrida.pais === 'AUS' ? 'Hora local na pista (Austrália)' : 'Hora no Reino Unido';
+        return h('span', { class: 'linha', style: { gap: '6px', 'flex-wrap': 'nowrap' } }, h('span', { class: 'corrida-linha__hora' }, f.hora(x.corrida.inicio)), h('span', { class: 'fraco pequeno num', title: titHora }, x.corrida.hora || ''));
       } },
       { chave: 'quando', rotulo: 'Largada', celula: function (x) { return x.corrida.inicio && Math.abs(x.corrida.inicio - Date.now()) < 18 * 3600000 ? c.largada(x.corrida.inicio) : h('span', { class: 'fraco' }, f.data(x.corrida.data)); } }
     ];
-    if (mostrarPista) colunas.push({ chave: 'pista', rotulo: 'Pista', valor: function (x) { return x.corrida.pista || ''; }, celula: function (x) { return h('span', { class: 'forte' }, x.corrida.pista, x.corrida.pais === 'IRE' ? h('span', { class: 'fraco', style: { 'font-weight': '400' } }, ' · IRL') : null); } });
+    if (mostrarPista) colunas.push({ chave: 'pista', rotulo: 'Pista', valor: function (x) { return x.corrida.pista || ''; }, celula: function (x) {
+      var siglaPais = x.corrida.pais === 'AUS' ? ' · AUS' : x.corrida.pais === 'IRE' ? ' · IRL' : null;
+      return h('span', { class: 'forte' }, x.corrida.pista, siglaPais ? h('span', { class: 'fraco', style: { 'font-weight': '400' } }, siglaPais) : null);
+    } });
     colunas.push(
       { chave: 'num', rotulo: 'Corrida', valor: function (x) { return x.corrida.numero || 0; }, celula: function (x) { return h('a', { href: G.url('corrida', x.corrida.id) }, x.corrida.numero ? 'Corrida ' + x.corrida.numero : (x.corrida.titulo || 'abrir')); } },
       { chave: 'grade', rotulo: 'Cat.', valor: function (x) { return x.corrida.grade || ''; }, celula: function (x) { return c.grade(x.corrida.grade, x.corrida.pais); } },
@@ -7728,13 +8436,13 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
       { chave: 'primeiro', rotulo: '1º do modelo', valor: function (x) { return x.resumo && x.resumo.primeiro ? x.resumo.primeiro.pVencer : null; }, dirInicial: -1, celula: function (x) {
         if (!x.resumo) return G.ponte.linkCorrida(x.corrida, 'form', 'abrir Form no site', 'btn btn--p');
         var d = x.resumo.primeiro;
-        return d ? h('span', { class: 'linha', style: { gap: '6px', 'flex-wrap': 'nowrap' } }, c.cao(d.trap, d.nome, null, { semLink: true }), h('span', { class: 'num forte' }, f.pct(d.pVencer))) : '–';
+        return d ? h('span', { class: 'linha', style: { gap: '6px', 'flex-wrap': 'nowrap' } }, c.cao(d.trap, d.nome, null, { semLink: true, pais: x.corrida.pais }), h('span', { class: 'num forte' }, f.pct(d.pVencer))) : '–';
       } },
       { chave: 'melhor', rotulo: 'Confronto mais claro', valor: function (x) { return x.resumo && x.resumo.melhor ? x.resumo.melhor.p : null; }, dirInicial: -1, dica: 'O par A × B em que o modelo vê a maior diferença', celula: function (x) {
         var m = x.resumo && x.resumo.melhor;
         if (!m) return h('span', { class: 'fraco' }, '–');
         return h('a', { class: 'linha', href: G.url('corrida', x.corrida.id) + '?a=' + m.a + '&b=' + m.b, style: { gap: '5px', 'flex-wrap': 'nowrap', color: 'inherit' }, title: 'Abrir este confronto' },
-          c.trap(m.a, { tam: 'p' }), h('span', { class: 'fraco' }, 'vence'), c.trap(m.b, { tam: 'p' }), h('span', { class: 'num forte' }, f.pct(m.p)), h('span', { class: 'num fraco' }, f.odd(1 / m.p)));
+          c.trap(m.a, { tam: 'p', pais: x.corrida.pais }), h('span', { class: 'fraco' }, 'vence'), c.trap(m.b, { tam: 'p', pais: x.corrida.pais }), h('span', { class: 'num forte' }, f.pct(m.p)), h('span', { class: 'num fraco' }, f.odd(1 / m.p)));
       } },
       { chave: 'conf', rotulo: 'Confiança', celula: function (x) {
         if (!x.resumo) return null;
@@ -7757,15 +8465,27 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
     var st = G.ui('corridas', { data: null, pais: '', pista: '', familia: '', soAnalise: false, soFuturas: false, vista: 'hora' });
     if (ctx.consulta.data && st.dataDaUrl !== ctx.consulta.data) { st.data = ctx.consulta.data; st.dataDaUrl = ctx.consulta.data; }
     var existe = function (d) { return datas.some(function (x) { return x.data === d; }); };
+    var agora = Date.now();
     if (!st.data || !existe(st.data)) {
-      // por padrão: hoje (no Reino Unido); se não houver, a data mais próxima à frente; senão a última que existir
+      // por padrão: hoje se ainda tiver corrida para largar; senão o próximo dia já com corridas futuras (ex.: noite/madrugada da Austrália); senão hoje/última
       var futuras = datas.filter(function (x) { return x.data >= hoje; });
-      st.data = existe(hoje) ? hoje : futuras.length ? futuras[0].data : datas[datas.length - 1].data;
+      var hojeTemFutura = existe(hoje) && G.banco.corridasDoDia(hoje).some(function (c0) { return c0.inicio && c0.inicio > agora - 1800000; });
+      var proxDiaComFutura = futuras.filter(function (d0) {
+        return d0.data > hoje && G.banco.corridasDoDia(d0.data).some(function (c0) { return c0.inicio && c0.inicio > agora && c0.inicio - agora < 20 * 3600000; });
+      })[0];
+      st.data = hojeTemFutura ? hoje : proxDiaComFutura ? proxDiaComFutura.data : existe(hoje) ? hoje : futuras.length ? futuras[0].data : datas[datas.length - 1].data;
     }
     var todas = G.banco.corridasDoDia(st.data);
-    var agora = Date.now();
     var pistas = {}, familias = {}, paises = {};
-    todas.forEach(function (x) { pistas[x.pistaId] = x.pista; if (familia(x.grade)) familias[familia(x.grade)] = 1; if (x.pais) paises[x.pais] = 1; });
+    todas.forEach(function (x) { if (x.pais) paises[x.pais] = 1; });
+    todas.filter(function (x) { return !st.pais || x.pais === st.pais; }).forEach(function (x) {
+      pistas[x.pistaId] = x.pista;
+      if (familia(x.grade)) familias[familia(x.grade)] = 1;
+    });
+    var opcoesPais = [{ valor: '', rotulo: 'Todos' }];
+    if (paises.GB) opcoesPais.push({ valor: 'GB', rotulo: 'Reino Unido' });
+    if (paises.IRE) opcoesPais.push({ valor: 'IRE', rotulo: 'Irlanda' });
+    if (paises.AUS) opcoesPais.push({ valor: 'AUS', rotulo: 'Austrália' });
     var filtradas = todas.filter(function (x) {
       if (st.pais && x.pais !== st.pais) return false;
       if (st.pista && String(x.pistaId) !== String(st.pista)) return false;
@@ -7787,7 +8507,7 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
 
     var filtros = h('div', { class: 'barra-filtros' },
       c.campo('Dia', seletorData),
-      Object.keys(paises).length > 1 ? c.campo('País', c.selecao('filtro-pais', [{ valor: '', rotulo: 'Todos' }, { valor: 'GB', rotulo: 'Reino Unido' }, { valor: 'IRE', rotulo: 'Irlanda' }], st.pais, function (v) { st.pais = v; G.atualizar(); })) : null,
+      opcoesPais.length > 2 ? c.campo('País', c.selecao('filtro-pais', opcoesPais, st.pais, function (v) { st.pais = v; st.pista = ''; st.familia = ''; G.atualizar(); })) : null,
       c.campo('Pista', c.selecao('filtro-pista', [{ valor: '', rotulo: 'Todas (' + Object.keys(pistas).length + ')' }].concat(Object.keys(pistas).sort(function (a, b) { return pistas[a].localeCompare(pistas[b]); }).map(function (id) { return { valor: id, rotulo: pistas[id] }; })), st.pista, function (v) { st.pista = v; G.atualizar(); })),
       c.campo('Categoria', c.selecao('filtro-familia', [{ valor: '', rotulo: 'Todas' }].concat(Object.keys(familias).sort().map(function (k) { return { valor: k, rotulo: k }; })), st.familia, function (v) { st.familia = v; G.atualizar(); })),
       c.marcavel('filtro-analise', 'Só com análise', st.soAnalise, function (v) { st.soAnalise = v; G.atualizar(); }),
@@ -7828,7 +8548,7 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
     } else {
       corpo.push(tabelaCorridas('tab-corridas', linhas, true));
     }
-    corpo.push(h('p', { class: 'fraco pequeno' }, 'Horários no fuso deste computador; ao lado, a hora no Reino Unido como aparece no site.'));
+    corpo.push(h('p', { class: 'fraco pequeno' }, 'Horários principais no fuso deste computador; ao lado, a hora local na pista (Reino Unido, Irlanda ou Austrália).'));
 
     return { titulo: 'Corridas', acoes: [c.botao('Abrir o site', function () { G.ponte.abrirSite(); }, { id: 'abrir-site-topo', titulo: 'Abre o Racing Post em outra aba, ligada a este painel' })], corpo: corpo };
   }
@@ -7857,6 +8577,9 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
     return [corrida];
   }
   function linkResultadoSite(corrida, rotulo, primario) {
+    if (corrida && typeof corrida.urlFonte === 'string' && /^https?:\/\//i.test(corrida.urlFonte)) {
+      return h('a', { class: 'btn' + (primario ? ' btn--primario' : ''), href: corrida.urlFonte, target: '_blank', rel: 'noopener', title: 'Abre esta corrida no RaceHub' }, rotulo);
+    }
     var primeira = reuniao(corrida)[0] || corrida;
     var url = G.ponte.ORIGEM_SITE + '/#result-meeting-result/race_id=' + encodeURIComponent(String(corrida.id || '')) + '&track_id=' + encodeURIComponent(String(corrida.pistaId || '')) + '&r_date=' + encodeURIComponent(String(corrida.data || '')) + '&r_time=' + encodeURIComponent(String(primeira.hora || corrida.hora || ''));
     return h('a', { class: 'btn' + (primario ? ' btn--primario' : ''), href: url, target: 'galgos_site', title: 'Abre o resultado desta corrida na aba do site. Com a captura ligada, ele entra no painel na hora.' }, rotulo);
@@ -7872,15 +8595,18 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
     var dist = null;
     try { dist = G.motor.distancia(corrida.distancia, corrida.pais); } catch (e) { dist = null; }
     var fontes = corrida.fontes || {};
+    var ondeHora = corrida.pais === 'AUS' ? ' na Austrália' : corrida.pais === 'IRE' ? ' na Irlanda' : ' no Reino Unido';
+    var moeda = corrida.pais === 'AUS' ? 'A$' : corrida.pais === 'IRE' ? '€' : '£';
+    var rotPick = corrida.pais === 'AUS' ? 'Seleção RaceHub' : 'Post Pick';
     return h('div', { class: 'linha' },
       c.largada(corrida.inicio),
-      h('span', { class: 'num forte' }, f.hora(corrida.inicio)), h('span', { class: 'fraco' }, '(' + (corrida.hora || '–') + ' no Reino Unido)'),
+      h('span', { class: 'num forte' }, f.hora(corrida.inicio)), h('span', { class: 'fraco' }, '(' + (corrida.hora || '–') + ondeHora + ')'),
       c.grade(corrida.grade, corrida.pais),
       corrida.distancia ? h('span', null, corrida.distancia + ' m', dist && dist.rotulo ? h('span', { class: 'fraco' }, ' · ' + dist.rotulo) : null) : null,
       corrida.tipo === 'H' ? c.chip('barreiras', 'info') : null,
       corrida.handicap ? c.chip('handicap', 'info', 'Largadas escalonadas: os tempos não são diretamente comparáveis') : null,
-      corrida.premio ? h('span', { class: 'mudo' }, 'prêmio ' + (corrida.pais === 'IRE' ? '€' : '£') + corrida.premio) : null,
-      corrida.postPick && corrida.postPick.length ? h('span', { class: 'linha', style: { gap: '4px' } }, h('span', { class: 'mudo' }, 'Post Pick'), c.ordemTraps(corrida.postPick, 'Seleção do Racing Post para 1º, 2º e 3º')) : null,
+      corrida.premio ? h('span', { class: 'mudo' }, 'prêmio ' + moeda + corrida.premio) : null,
+      corrida.postPick && corrida.postPick.length ? h('span', { class: 'linha', style: { gap: '4px' } }, h('span', { class: 'mudo' }, rotPick), c.ordemTraps(corrida.postPick, 'Seleção dos analistas para os primeiros lugares', corrida.pais)) : null,
       h('span', { class: 'chips', style: { 'margin-left': 'auto' } },
         c.chip('Card', fontes.card ? 'bom' : 'contorno', fontes.card ? 'Aba Card capturada' : 'Aba Card ainda não capturada'),
         c.chip('Form', fontes.form ? 'bom' : 'contorno', fontes.form ? 'Aba Form capturada' : 'Aba Form ainda não capturada: é ela que permite analisar'),
@@ -8088,7 +8814,7 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
         h('div', { class: 'pilha', style: { gap: '2px', 'text-align': 'right', 'align-items': 'flex-end' } },
           corredor.treinador ? h('span', { class: 'mudo pequeno' }, 'Treinador: ' + corredor.treinador) : null,
           corredor.brt ? h('span', { class: 'mudo pequeno num' }, 'Melhor tempo recente: ' + f.tempo(corredor.brt) + (corredor.brtGrade ? ' ' + corredor.brtGrade : '') + (corredor.brtData ? ' (' + f.data(corredor.brtData) + ')' : '')) : null)),
-      corredor.comentario ? h('p', { class: 'mudo', style: { 'font-style': 'italic' } }, '“' + corredor.comentario + '” ', h('span', { class: 'fraco', style: { 'font-style': 'normal' } }, '— Racing Post' + (corredor.spPrev ? ' · SP previsto ' + corredor.spPrev : '') + (corredor.previsaoRP ? ' · tempo previsto ' + f.tempo(corredor.previsaoRP) : ''))) : null,
+      corredor.comentario ? h('p', { class: 'mudo', style: { 'font-style': 'italic' } }, '“' + corredor.comentario + '” ', h('span', { class: 'fraco', style: { 'font-style': 'normal' } }, '— ' + (corrida.pais === 'AUS' ? 'RaceHub' : 'Racing Post') + (corredor.spPrev ? ' · odd/SP ' + corredor.spPrev : '') + (corredor.previsaoRP ? ' · tempo previsto ' + f.tempo(corredor.previsaoRP) : ''))) : null,
       !d.fora && d.ajustes && d.ajustes.length ? h('div', { class: 'chips' }, h('span', { class: 'fraco pequeno' }, 'Ajustes do modelo sobre o tempo base ' + f.tempo(d.base) + ':'), d.ajustes.map(function (a) { return c.chip(f.delta(a.seg) + ' s · ' + a.texto, a.seg > 0.004 ? 'alerta' : a.seg < -0.004 ? 'bom' : null); })) : null,
       c.tabelaForma({ id: 'tab-forma-' + d.trap, runs: runs, limite: 6, pistaId: corrida.pistaId, dist: corrida.distancia }));
   }
@@ -8389,7 +9115,7 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
     var stats = tabelaStats(corrida, analise);
     if (stats) corpo.push(c.secao('Retrospecto no site', null, stats));
     corpo.push(h('p', { class: 'fraco pequeno' }, 'As chances vêm de um modelo estatístico sobre tempos passados. Corrida de galgo tem trânsito, tropeços e dias ruins: nenhuma chance aqui é garantia. Aposte só o que pode perder.'));
-    return { titulo: titulo, migalha: migalha, acoes: acoes, corpo: corpo };
+    return { titulo: titulo, migalha: migalha, acoes: acoes, corpo: corrida.pais === 'AUS' ? h('div', { class: 'pilha aus-corrida' }, corpo) : corpo };
   }
 
   G.registrar('corrida', { titulo: 'Corrida', grupo: 'corridas', render: render });
@@ -9062,7 +9788,7 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
     corpo.push(h('p', { class: 'fraco pequeno' },
       'Lembrete: percentuais calculados com poucas corridas enganam bastante; olhe sempre o número de corridas (n) ao lado de cada estatística.'));
 
-    return { titulo: cao.nome || ('Galgo ' + id), migalha: migalha, acoes: acoes, corpo: corpo };
+    return { titulo: cao.nome || ('Galgo ' + id), migalha: migalha, acoes: acoes, corpo: cao.pais === 'AUS' ? h('div', { class: 'pilha aus-corrida' }, corpo) : corpo };
   }
 
   G.telas = G.telas || {};
@@ -9208,9 +9934,17 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
   function acaoGbgb(dataAlvo, idBotao) {
     if (!G.gbgb || typeof G.gbgb.sincronizar !== 'function') return null;
     var rodando = !!G.gbgb.estado.rodando;
-    return c.botao(rodando ? 'Consultando GBGB…' : 'Atualizar resultados UK (GBGB)', function () {
+    return c.botao(rodando ? 'Consultando GBGB…' : 'Atualizar UK (GBGB)', function () {
       G.gbgb.sincronizar({ data: dataAlvo || null, forcar: !!dataAlvo });
     }, { id: idBotao || 'btn-sync-gbgb', desabilitado: rodando, titulo: 'Busca resultados oficiais encerrados das pistas do Reino Unido na GBGB (também roda sozinho a cada 20 min)' });
+  }
+
+  function acaoAus(idBotao) {
+    if (!G.aus || typeof G.aus.sincronizar !== 'function') return null;
+    var rodando = !!G.aus.estado.rodando;
+    return c.botao(rodando ? 'Atualizando AUS…' : 'Atualizar Austrália', function () {
+      G.aus.sincronizar({ forcar: true });
+    }, { id: idBotao || 'btn-sync-aus', desabilitado: rodando, titulo: 'Sincroniza cards pré-live e resultados encerrados da Austrália (também roda sozinho a cada 20 min)' });
   }
 
   function render(ctx) {
@@ -9218,9 +9952,10 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
     if (!totalBanco) {
       return {
         titulo: 'Resultados',
-        acoes: [acaoGbgb(null, 'btn-sync-gbgb')],
+        acoes: [acaoAus('btn-sync-aus'), acaoGbgb(null, 'btn-sync-gbgb')],
         corpo: c.vazio('Ainda não há resultados no painel',
-          'As pistas do Reino Unido atualizam automaticamente a cada 20 minutos pela API pública oficial da GBGB (ou clique no botão abaixo agora). Para pistas da Irlanda, abra Results → "full meeting results" no site com a captura ligada.',
+          'Reino Unido (GBGB) e Austrália (RaceHub via GitHub Actions) atualizam automaticamente a cada 20 minutos — ou clique nos botões abaixo agora. Para pistas da Irlanda, abra Results → "full meeting results" no site com a captura ligada.',
+          acaoAus('btn-sync-aus-vazio'),
           acaoGbgb(null, 'btn-sync-gbgb-vazio'),
           h('a', { class: 'btn', href: G.url('dados') }, 'Como capturar na Irlanda'))
       };
@@ -9343,14 +10078,15 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
           return h('span', { class: 'num forte' }, l.inicio ? f.hora(l.inicio) : (l.horaUK || '–'));
         } },
         { chave: 'pista', rotulo: 'Pista', valor: function (l) { return l.pista; }, celula: function (l) {
-          return h('span', { class: 'forte' }, l.pista);
+          var sig = l.pais === 'AUS' ? ' · AUS' : l.pais === 'IRE' ? ' · IRL' : null;
+          return h('span', { class: 'forte' }, l.pista, sig ? h('span', { class: 'fraco', style: { 'font-weight': '400' } }, sig) : null);
         } },
         { chave: 'corrida', rotulo: 'Corrida', valor: function (l) { return l.numero || 0; }, celula: function (l) {
           return h('a', { href: G.url('corrida', l.id) }, l.numero ? 'Corrida ' + l.numero : ('Corrida ' + l.id));
         } },
         { chave: 'grade', rotulo: 'Cat.', valor: function (l) { return l.grade || ''; }, celula: function (l) { return c.grade(l.grade, l.pais); } },
         { chave: 'chegada', rotulo: 'Chegada', celula: function (l) {
-          return l.trapsTop3.length ? c.ordemTraps(l.trapsTop3, 'Os até 3 primeiros colocados') : h('span', { class: 'fraco' }, '–');
+          return l.trapsTop3.length ? c.ordemTraps(l.trapsTop3, 'Os até 3 primeiros colocados', l.pais) : h('span', { class: 'fraco' }, '–');
         } },
         { chave: 'sp', rotulo: 'SP do vencedor', classe: 'num', valor: function (l) { return l.spVencDec; }, celula: function (l) {
           if (!l.spVenc) return h('span', { class: 'fraco' }, '–');
@@ -9364,7 +10100,7 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
         { chave: 'modelo', rotulo: '1º do modelo', celula: function (l) {
           if (!l.caoPrevisto) return h('span', { class: 'fraco' }, 'sem análise');
           return h('span', { class: 'linha', style: { gap: '6px', 'flex-wrap': 'nowrap' } },
-            c.cao(l.caoPrevisto.trap, l.caoPrevisto.nome, l.caoPrevisto.dogId, { tam: 'p' }),
+            c.cao(l.caoPrevisto.trap, l.caoPrevisto.nome, l.caoPrevisto.dogId, { tam: 'p', pais: l.pais }),
             l.acertou === null ? null : c.chip(l.acertou ? 'acertou' : 'errou', l.acertou ? 'bom' : 'critico'));
         } },
         { chave: 'pares', rotulo: 'Confrontos certos', classe: 'num', dirInicial: -1, valor: function (l) { return l.taxaPares; }, celula: function (l) {
@@ -9376,14 +10112,14 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
     });
 
     corpo.push(c.secao('Corridas com resultado', m.linhas.length + (m.linhas.length === 1 ? ' corrida' : ' corridas'), tabRes));
-    if (G.gbgb && G.gbgb.estado.ultimoOk) {
+    if ((G.gbgb && G.gbgb.estado.ultimoOk) || (G.aus && G.aus.estado.ultimoOk)) {
       corpo.push(h('p', { class: 'fraco pequeno' },
-        'Resultados do Reino Unido sincronizados automaticamente com a GBGB a cada 20 min (última verificação ' + f.contagem(G.gbgb.estado.ultimoOk) + '). Pistas da Irlanda vêm pela captura passiva no site.'));
+        'Reino Unido (GBGB) e Austrália (RaceHub) sincronizados automaticamente a cada 20 min. Pistas da Irlanda vêm pela captura passiva no site.'));
     }
 
     return {
       titulo: 'Resultados',
-      acoes: [acaoGbgb(st.escopo === 'dia' ? st.data : null, 'btn-sync-gbgb')],
+      acoes: [acaoAus('btn-sync-aus'), acaoGbgb(st.escopo === 'dia' ? st.data : null, 'btn-sync-gbgb')],
       corpo: corpo
     };
   }
@@ -9403,6 +10139,7 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
   function rotuloPais(pais) {
     if (pais === 'IRE') return 'Irlanda';
     if (pais === 'GB') return 'Reino Unido';
+    if (pais === 'AUS') return 'Austrália';
     return '–';
   }
 
@@ -9571,21 +10308,24 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
 
     // Seção Traps: retrospecto recente do site + contagem nos resultados do painel
     var partesTraps = [];
+    var todosBoxes = pais === 'AUS' ? [1, 2, 3, 4, 5, 6, 7, 8] : [1, 2, 3, 4, 5, 6];
     if (r.trapsRecentes) {
-      var trapsNums = [1, 2, 3, 4, 5, 6].filter(function (n) { return !!r.trapsRecentes[n]; });
+      var trapsNums = todosBoxes.filter(function (n) { return !!r.trapsRecentes[n]; });
       var maxVit = Math.max.apply(null, trapsNums.map(function (n) { return r.trapsRecentes[n].v || 0; }).concat([1]));
       var totalJanela = trapsNums.length ? (r.trapsRecentes[trapsNums[0]].c || 0) : 0;
 
       partesTraps.push(h('div', { class: 'painel pilha' },
         G.g.barras({
           titulo: 'Vitórias recentes por trap na pista',
-          sub: 'retrospecto recente informado pelo próprio site; em equilíbrio puro, cada trap venceria 1 em 6 (17%)',
+          sub: pais === 'AUS'
+            ? 'retrospecto recente na pista; em equilíbrio puro, cada box venceria 1 em 8 (12,5%)'
+            : 'retrospecto recente informado pelo próprio site; em equilíbrio puro, cada trap venceria 1 em 6 (17%)',
           max: maxVit,
           itens: trapsNums.map(function (n) {
             var st = r.trapsRecentes[n];
             var pct = st.c > 0 ? f.pct(st.v / st.c) : '0%';
             return {
-              rotulo: c.trap(n),
+              rotulo: c.trap(n, { pais: pais }),
               valor: st.v,
               texto: st.v + ' de ' + st.c + ' (' + pct + ')',
               dica: 'Trap ' + n + ': venceu ' + st.v + ' das últimas ' + st.c + ' corridas da pista'
@@ -9688,7 +10428,7 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
         tabProx));
     }
 
-    return { titulo: r.pista.nome || ('Pista ' + id), migalha: migalha, corpo: corpo };
+    return { titulo: r.pista.nome || ('Pista ' + id), migalha: migalha, corpo: pais === 'AUS' ? h('div', { class: 'pilha aus-corrida' }, corpo) : corpo };
   }
 
   function render(ctx) {
@@ -9795,10 +10535,14 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
                 }, { tipo: 'primario', id: 'baixar-userscript' }),
             c.botao('Escolher arquivo de captura…', function () { entrada.click(); }, { id: 'escolher-arquivo' }),
             entrada))),
-      c.secao('Resultados automáticos do Reino Unido (GBGB)', 'atualiza a cada 20 minutos sem precisar abrir páginas de resultado',
-        h('div', { class: 'painel linha linha--entre' },
-          h('span', { class: 'mudo' }, 'O painel consulta sozinho a API pública oficial da GBGB (api.gbgb.org.uk) de 20 em 20 minutos para preencher a chegada completa, tempos e observações das corridas encerradas no Reino Unido e calcular o placar do modelo. Pistas da Irlanda continuam vindo pela aba Results do site.'),
-          G.gbgb ? c.botao(G.gbgb.estado.rodando ? 'Consultando GBGB…' : 'Buscar resultados agora', function () { G.gbgb.sincronizar({ forcar: false }); }, { id: 'btn-sync-gbgb-dados', desabilitado: !!G.gbgb.estado.rodando }) : null)),
+      c.secao('Sincronização automática: Reino Unido (GBGB) e Austrália (RaceHub)', 'atualiza a cada 20 minutos sem precisar de VPN nem abrir páginas manualmente',
+        h('div', { class: 'painel pilha pilha--p' },
+          h('div', { class: 'linha linha--entre' },
+            h('span', { class: 'mudo' }, 'Austrália (8 boxes): o GitHub Actions atualiza de 20 em 20 minutos as corridas do dia com fichas completas (tempos, splits, PIR nas curvas, odds) e resultados oficiais encerrados, direto no painel sem VPN.'),
+            G.aus ? c.botao(G.aus.estado.rodando ? 'Sincronizando AUS…' : 'Atualizar Austrália agora', function () { G.aus.sincronizar({ forcar: true }); }, { id: 'btn-sync-aus-dados', desabilitado: !!G.aus.estado.rodando }) : null),
+          h('div', { class: 'linha linha--entre', style: { 'padding-top': '8px', 'border-top': '1px solid var(--borda)' } },
+            h('span', { class: 'mudo' }, 'Reino Unido (GBGB): o painel consulta sozinho a API oficial (api.gbgb.org.uk) de 20 em 20 minutos para preencher resultados encerrados. Pistas da Irlanda continuam vindo pela aba Results do site.'),
+            G.gbgb ? c.botao(G.gbgb.estado.rodando ? 'Consultando GBGB…' : 'Atualizar UK (GBGB) agora', function () { G.gbgb.sincronizar({ forcar: false }); }, { id: 'btn-sync-gbgb-dados', desabilitado: !!G.gbgb.estado.rodando }) : null))),
       c.secao('Cópia de segurança', 'os dados ficam só neste navegador; a cópia serve para trocar de computador ou guardar',
         h('div', { class: 'linha' },
           c.botao('Salvar cópia em arquivo', function () {
@@ -9828,7 +10572,7 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
 
   var COLUNAS = [
     ['Data / Pista / Dist', 'Quando, onde e em que distância (metros) foi a corrida.'],
-    ['Trap', 'Box de largada, de 1 (junto à cerca interna) a 6 (por fora). Cada trap tem a sua coleira: 1 vermelha, 2 azul, 3 branca, 4 preta, 5 laranja, 6 listrada.'],
+    ['Trap / Box', 'Caixa de largada: no Reino Unido e Irlanda vão de 1 a 6 (1 vermelha, 2 azul, 3 branca, 4 preta, 5 laranja, 6 listrada); na Austrália vão de 1 a 8 (1 vermelha, 2 xadrez, 3 branca, 4 azul, 5 amarela, 6 verde, 7 preta, 8 rosa, mais reservas 9 e 10).'],
     ['Secc. (Split)', 'Tempo seccional: da abertura dos traps até cruzar a linha de chegada pela primeira vez. Mostra quem larga rápido.'],
     ['Curvas (Bends)', 'Posição do galgo em cada curva. "2111" = 2º na primeira curva e líder nas outras três.'],
     ['Pos (Fin)', 'Colocação final.'],
@@ -9966,6 +10710,7 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
       if (vazio && G.EXEMPLO && lerPref('galgos:semExemplo', '') !== '1') G.carregarExemplo();
       G.ponte.iniciar();
       if (G.gbgb && G.gbgb.iniciar) G.gbgb.iniciar();
+      if (G.aus && G.aus.iniciar) G.aus.iniciar();
       window.addEventListener('hashchange', G.desenhar);
       G.desenhar();
       // relógio: as contagens regressivas se atualizam sozinhas, sem redesenhar a tela

@@ -10,8 +10,8 @@
 
   /** Determina quem chegou à frente entre dois participantes válidos ('A' | 'B' | null quando não é possível saber ou houve empate). */
   function quemChegouNaFrente(posA, posB, resultadoCompleto) {
-    var temA = typeof posA === 'number' && posA >= 1 && posA <= 6;
-    var temB = typeof posB === 'number' && posB >= 1 && posB <= 6;
+    var temA = typeof posA === 'number' && posA >= 1 && posA <= 8;
+    var temB = typeof posB === 'number' && posB >= 1 && posB <= 8;
     if (temA && temB) {
       if (posA === posB) return null;            // empate na chegada: par ignorado
       return posA < posB ? 'A' : 'B';
@@ -52,14 +52,14 @@
       var nrTrap = Object.create(null), nrDog = Object.create(null);
       (resultado.naoCorreram || []).forEach(function (n) {
         if (!n) return;
-        if (n.trap >= 1 && n.trap <= 6) nrTrap[n.trap] = true;
+        if (n.trap >= 1 && n.trap <= 10) nrTrap[n.trap] = true;
         if (n.dogId) nrDog[String(n.dogId)] = true;
       });
 
       var posPorTrap = Object.create(null), vencedores = [];
       resultado.ordem.forEach(function (l) {
-        if (!l || !(l.trap >= 1 && l.trap <= 6)) return;
-        if (typeof l.pos === 'number' && l.pos >= 1 && l.pos <= 6) {
+        if (!l || !(l.trap >= 1 && l.trap <= 10)) return;
+        if (typeof l.pos === 'number' && l.pos >= 1 && l.pos <= 8) {
           posPorTrap[l.trap] = l.pos;
           if (l.pos === 1) vencedores.push(l);
         }

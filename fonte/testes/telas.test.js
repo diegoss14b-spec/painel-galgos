@@ -13,8 +13,8 @@ const CAP = process.argv[2] || process.env.GALGOS_CAP || path.resolve(__dirname,
 if (!CAP || !fs.existsSync(CAP)) { console.error('Informe a pasta de capturas: node fonte/testes/telas.test.js <pasta>'); process.exit(2); }
 
 dom.instalar();
-const MOTOR = ['motor/util.js', 'motor/dominio.js', 'motor/remarks.js', 'motor/normalizar.js', 'motor/gbgb.js', 'motor/perfil.js', 'motor/modelo.js', 'motor/protocolo.js', 'motor/placar.js'];
-const UI = ['ui/nucleo.js', 'ui/componentes.js', 'ui/graficos.js', 'ui/banco.js', 'ui/ponte.js', 'ui/gbgb-sync.js'];
+const MOTOR = ['motor/util.js', 'motor/dominio.js', 'motor/remarks.js', 'motor/normalizar.js', 'motor/gbgb.js', 'motor/racehub.js', 'motor/perfil.js', 'motor/modelo.js', 'motor/protocolo.js', 'motor/placar.js'];
+const UI = ['ui/nucleo.js', 'ui/componentes.js', 'ui/graficos.js', 'ui/banco.js', 'ui/ponte.js', 'ui/gbgb-sync.js', 'ui/aus-sync.js'];
 const faltando = [];
 MOTOR.concat(UI).forEach((arq) => { const c = path.join(FONTE, arq); if (fs.existsSync(c)) require(c); else faltando.push(arq); });
 const paginas = fs.readdirSync(path.join(FONTE, 'ui')).filter((f) => /^pag-.*\.js$/.test(f)).sort();
@@ -45,7 +45,7 @@ function abrir(hash, rotulo) {
 }
 
 const NAO_CLICAR = /btn--perigo/;
-const IDS_FORA = { 'abrir-site': 1, 'abrir-site-topo': 1, 'salvar-copia': 1, 'escolher-arquivo': 1, 'restaurar-copia': 1, 'remover-exemplo': 1, 'botao-tema': 1, 'apagar-antigas': 1, 'apagar-tudo': 1, 'baixar-userscript': 1, 'btn-sync-gbgb': 1, 'btn-sync-gbgb-vazio': 1, 'btn-sync-gbgb-dados': 1 };
+const IDS_FORA = { 'abrir-site': 1, 'abrir-site-topo': 1, 'salvar-copia': 1, 'escolher-arquivo': 1, 'restaurar-copia': 1, 'remover-exemplo': 1, 'botao-tema': 1, 'apagar-antigas': 1, 'apagar-tudo': 1, 'baixar-userscript': 1, 'btn-sync-gbgb': 1, 'btn-sync-gbgb-vazio': 1, 'btn-sync-gbgb-dados': 1, 'btn-sync-aus': 1, 'btn-sync-aus-vazio': 1, 'btn-sync-aus-dados': 1 };
 
 /** Clica em cada botão seguro da tela (um por vez, redesenhando) e confere que nada quebra. */
 function clicarTudo(hash, rotulo, limite) {
@@ -103,6 +103,14 @@ G.banco.iniciar().then(() => {
   const itens = [];
   arquivos.forEach((f) => { try { const it = JSON.parse(fs.readFileSync(path.join(CAP, f), 'utf8')); if (it && typeof it.corpo === 'string') itens.push({ rota: it.rota, params: it.params || {}, corpo: it.corpo, ts: it.ts || 1795824000000 }); } catch (e) { /* arquivo ilegível: ignora */ } });
   const resumo = G.banco.ingerir(itens, 'teste');
+  const arqAus = path.resolve(__dirname, '..', '..', 'dados', 'aus-recente.json');
+  if (fs.existsSync(arqAus) && G.motor.racehub) {
+    try {
+      const pacAus = JSON.parse(fs.readFileSync(arqAus, 'utf8'));
+      const loteAus = G.motor.racehub.normalizarPacote(pacAus);
+      if (loteAus && !loteAus.vazio) G.banco.mesclarLote(loteAus, 'teste-aus');
+    } catch (e) { falhas.push('erro ao ingerir dados/aus-recente.json: ' + (e && e.message || e)); }
+  }
   const n = G.banco.contagens();
   console.log('ingestão:', JSON.stringify(resumo), '| banco:', JSON.stringify(n), '| módulos ausentes:', faltando.join(', ') || 'nenhum', '| telas:', Object.keys(G.paginas).join(', '));
   if (!n.corridas) falhas.push('nenhuma corrida no banco depois da ingestão');
