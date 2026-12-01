@@ -80,12 +80,12 @@
         h('a', { class: 'btn btn--primario', href: G.url('dados') }, 'Como capturar as corridas')) };
     }
     var hoje = hojeUK();
-    var st = G.ui('corridas', { data: null, pais: '', pista: '', familia: '', soAnalise: false, soFuturas: false, vista: 'hora' });
-    if (ctx.consulta.data && st.dataDaUrl !== ctx.consulta.data) { st.data = ctx.consulta.data; st.dataDaUrl = ctx.consulta.data; }
+    var st = G.ui('corridas', { data: null, dataManual: false, pais: '', pista: '', familia: '', soAnalise: false, soFuturas: false, vista: 'hora' });
+    if (ctx.consulta.data && st.dataDaUrl !== ctx.consulta.data) { st.data = ctx.consulta.data; st.dataDaUrl = ctx.consulta.data; st.dataManual = true; }
     var existe = function (d) { return datas.some(function (x) { return x.data === d; }); };
     var agora = Date.now();
-    if (!st.data || !existe(st.data)) {
-      // por padrão: hoje se ainda tiver corrida para largar; senão o próximo dia já com corridas futuras (ex.: noite/madrugada da Austrália); senão hoje/última
+    if (!st.data || !existe(st.data) || !st.dataManual) {
+      // por padrão: hoje se tiver corridas (ou futuras); senão o próximo dia já com corridas futuras (ex.: noite/madrugada da Austrália); senão última
       var futuras = datas.filter(function (x) { return x.data >= hoje; });
       var hojeTemFutura = existe(hoje) && G.banco.corridasDoDia(hoje).some(function (c0) { return c0.inicio && c0.inicio > agora - 1800000; });
       var proxDiaComFutura = futuras.filter(function (d0) {
@@ -94,16 +94,19 @@
       st.data = hojeTemFutura ? hoje : proxDiaComFutura ? proxDiaComFutura.data : existe(hoje) ? hoje : futuras.length ? futuras[0].data : datas[datas.length - 1].data;
     }
     var todas = G.banco.corridasDoDia(st.data);
-    var pistas = {}, familias = {}, paises = {};
-    todas.forEach(function (x) { if (x.pais) paises[x.pais] = 1; });
+    var pistas = {}, familias = {}, paisesBanco = {};
+    Object.keys((G.banco.dados && G.banco.dados.corridas) || {}).forEach(function (cid) {
+      var cr = G.banco.dados.corridas[cid];
+      if (cr && cr.pais) paisesBanco[cr.pais] = 1;
+    });
     todas.filter(function (x) { return !st.pais || x.pais === st.pais; }).forEach(function (x) {
       pistas[x.pistaId] = x.pista;
       if (familia(x.grade)) familias[familia(x.grade)] = 1;
     });
     var opcoesPais = [{ valor: '', rotulo: 'Todos' }];
-    if (paises.GB) opcoesPais.push({ valor: 'GB', rotulo: 'Reino Unido' });
-    if (paises.IRE) opcoesPais.push({ valor: 'IRE', rotulo: 'Irlanda' });
-    if (paises.AUS) opcoesPais.push({ valor: 'AUS', rotulo: 'Austrália' });
+    if (paisesBanco.GB) opcoesPais.push({ valor: 'GB', rotulo: 'Reino Unido' });
+    if (paisesBanco.IRE) opcoesPais.push({ valor: 'IRE', rotulo: 'Irlanda' });
+    if (paisesBanco.AUS) opcoesPais.push({ valor: 'AUS', rotulo: 'Austrália' });
     var filtradas = todas.filter(function (x) {
       if (st.pais && x.pais !== st.pais) return false;
       if (st.pista && String(x.pistaId) !== String(st.pista)) return false;
@@ -121,11 +124,20 @@
 
     var seletorData = c.selecao('filtro-data', datas.slice().reverse().map(function (d) {
       return { valor: d.data, rotulo: f.data(d.data, true) + (d.data === hoje ? ' (hoje)' : '') + ' · ' + d.corridas + ' corridas' };
-    }), st.data, function (v) { st.data = v; st.pista = ''; G.atualizar(); });
+    }), st.data, function (v) { st.data = v; st.dataManual = true; st.pista = ''; G.atualizar(); });
 
     var filtros = h('div', { class: 'barra-filtros' },
       c.campo('Dia', seletorData),
-      opcoesPais.length > 2 ? c.campo('País', c.selecao('filtro-pais', opcoesPais, st.pais, function (v) { st.pais = v; st.pista = ''; st.familia = ''; G.atualizar(); })) : null,
+      opcoesPais.length > 2 ? c.campo('País', c.selecao('filtro-pais', opcoesPais, st.pais, function (v) {
+        st.pais = v;
+        st.pista = '';
+        st.familia = '';
+        if (v && !G.banco.corridasDoDia(st.data).some(function (x) { return x.pais === v; })) {
+          var comPais = datas.filter(function (d0) { return G.banco.corridasDoDia(d0.data).some(function (x) { return x.pais === v; }); });
+          if (comPais.length) { st.data = comPais[comPais.length - 1].data; st.dataManual = true; }
+        }
+        G.atualizar();
+      })) : null,
       c.campo('Pista', c.selecao('filtro-pista', [{ valor: '', rotulo: 'Todas (' + Object.keys(pistas).length + ')' }].concat(Object.keys(pistas).sort(function (a, b) { return pistas[a].localeCompare(pistas[b]); }).map(function (id) { return { valor: id, rotulo: pistas[id] }; })), st.pista, function (v) { st.pista = v; G.atualizar(); })),
       c.campo('Categoria', c.selecao('filtro-familia', [{ valor: '', rotulo: 'Todas' }].concat(Object.keys(familias).sort().map(function (k) { return { valor: k, rotulo: k }; })), st.familia, function (v) { st.familia = v; G.atualizar(); })),
       c.marcavel('filtro-analise', 'Só com análise', st.soAnalise, function (v) { st.soAnalise = v; G.atualizar(); }),

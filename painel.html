@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<!-- O painel roda localmente no navegador; o único acesso externo permitido é a consulta pública de resultados encerrados da GBGB. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src 'none'; connect-src https://api.gbgb.org.uk; form-action 'none'; base-uri 'none'">
+<!-- O painel roda localmente no navegador; acessos externos permitidos apenas para sincronização pública (GBGB e pacote AUS no próprio GitHub Pages). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src 'none'; connect-src 'self' https://api.gbgb.org.uk https://diegoss14b-spec.github.io; form-action 'none'; base-uri 'none'">
 <title>Painel Galgos</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2033%2032%22%3E%3Crect%20x%3D%222%22%20y%3D%223%22%20width%3D%224%22%20height%3D%2226%22%20rx%3D%221%22%20fill%3D%22%23d6232a%22%20stroke%3D%22%2377756f%22%20stroke-width%3D%220.5%22%2F%3E%3Crect%20x%3D%227%22%20y%3D%223%22%20width%3D%224%22%20height%3D%2226%22%20rx%3D%221%22%20fill%3D%22%231f5fbf%22%20stroke%3D%22%2377756f%22%20stroke-width%3D%220.5%22%2F%3E%3Crect%20x%3D%2212%22%20y%3D%223%22%20width%3D%224%22%20height%3D%2226%22%20rx%3D%221%22%20fill%3D%22%23ffffff%22%20stroke%3D%22%2377756f%22%20stroke-width%3D%220.5%22%2F%3E%3Crect%20x%3D%2217%22%20y%3D%223%22%20width%3D%224%22%20height%3D%2226%22%20rx%3D%221%22%20fill%3D%22%23141414%22%20stroke%3D%22%2377756f%22%20stroke-width%3D%220.5%22%2F%3E%3Crect%20x%3D%2222%22%20y%3D%223%22%20width%3D%224%22%20height%3D%2226%22%20rx%3D%221%22%20fill%3D%22%23f28c1e%22%20stroke%3D%22%2377756f%22%20stroke-width%3D%220.5%22%2F%3E%3Crect%20x%3D%2227%22%20y%3D%223%22%20width%3D%224%22%20height%3D%2226%22%20rx%3D%221%22%20fill%3D%22%23ffffff%22%20stroke%3D%22%2377756f%22%20stroke-width%3D%220.5%22%2F%3E%3Crect%20x%3D%2227%22%20y%3D%224%22%20width%3D%224%22%20height%3D%223%22%20fill%3D%22%23141414%22%2F%3E%3Crect%20x%3D%2227%22%20y%3D%2210%22%20width%3D%224%22%20height%3D%223%22%20fill%3D%22%23141414%22%2F%3E%3Crect%20x%3D%2227%22%20y%3D%2216%22%20width%3D%224%22%20height%3D%223%22%20fill%3D%22%23141414%22%2F%3E%3Crect%20x%3D%2227%22%20y%3D%2222%22%20width%3D%224%22%20height%3D%223%22%20fill%3D%22%23141414%22%2F%3E%3C%2Fsvg%3E">
 <style>
@@ -8462,12 +8462,12 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
         h('a', { class: 'btn btn--primario', href: G.url('dados') }, 'Como capturar as corridas')) };
     }
     var hoje = hojeUK();
-    var st = G.ui('corridas', { data: null, pais: '', pista: '', familia: '', soAnalise: false, soFuturas: false, vista: 'hora' });
-    if (ctx.consulta.data && st.dataDaUrl !== ctx.consulta.data) { st.data = ctx.consulta.data; st.dataDaUrl = ctx.consulta.data; }
+    var st = G.ui('corridas', { data: null, dataManual: false, pais: '', pista: '', familia: '', soAnalise: false, soFuturas: false, vista: 'hora' });
+    if (ctx.consulta.data && st.dataDaUrl !== ctx.consulta.data) { st.data = ctx.consulta.data; st.dataDaUrl = ctx.consulta.data; st.dataManual = true; }
     var existe = function (d) { return datas.some(function (x) { return x.data === d; }); };
     var agora = Date.now();
-    if (!st.data || !existe(st.data)) {
-      // por padrão: hoje se ainda tiver corrida para largar; senão o próximo dia já com corridas futuras (ex.: noite/madrugada da Austrália); senão hoje/última
+    if (!st.data || !existe(st.data) || !st.dataManual) {
+      // por padrão: hoje se tiver corridas (ou futuras); senão o próximo dia já com corridas futuras (ex.: noite/madrugada da Austrália); senão última
       var futuras = datas.filter(function (x) { return x.data >= hoje; });
       var hojeTemFutura = existe(hoje) && G.banco.corridasDoDia(hoje).some(function (c0) { return c0.inicio && c0.inicio > agora - 1800000; });
       var proxDiaComFutura = futuras.filter(function (d0) {
@@ -8476,16 +8476,19 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
       st.data = hojeTemFutura ? hoje : proxDiaComFutura ? proxDiaComFutura.data : existe(hoje) ? hoje : futuras.length ? futuras[0].data : datas[datas.length - 1].data;
     }
     var todas = G.banco.corridasDoDia(st.data);
-    var pistas = {}, familias = {}, paises = {};
-    todas.forEach(function (x) { if (x.pais) paises[x.pais] = 1; });
+    var pistas = {}, familias = {}, paisesBanco = {};
+    Object.keys((G.banco.dados && G.banco.dados.corridas) || {}).forEach(function (cid) {
+      var cr = G.banco.dados.corridas[cid];
+      if (cr && cr.pais) paisesBanco[cr.pais] = 1;
+    });
     todas.filter(function (x) { return !st.pais || x.pais === st.pais; }).forEach(function (x) {
       pistas[x.pistaId] = x.pista;
       if (familia(x.grade)) familias[familia(x.grade)] = 1;
     });
     var opcoesPais = [{ valor: '', rotulo: 'Todos' }];
-    if (paises.GB) opcoesPais.push({ valor: 'GB', rotulo: 'Reino Unido' });
-    if (paises.IRE) opcoesPais.push({ valor: 'IRE', rotulo: 'Irlanda' });
-    if (paises.AUS) opcoesPais.push({ valor: 'AUS', rotulo: 'Austrália' });
+    if (paisesBanco.GB) opcoesPais.push({ valor: 'GB', rotulo: 'Reino Unido' });
+    if (paisesBanco.IRE) opcoesPais.push({ valor: 'IRE', rotulo: 'Irlanda' });
+    if (paisesBanco.AUS) opcoesPais.push({ valor: 'AUS', rotulo: 'Austrália' });
     var filtradas = todas.filter(function (x) {
       if (st.pais && x.pais !== st.pais) return false;
       if (st.pista && String(x.pistaId) !== String(st.pista)) return false;
@@ -8503,11 +8506,20 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
 
     var seletorData = c.selecao('filtro-data', datas.slice().reverse().map(function (d) {
       return { valor: d.data, rotulo: f.data(d.data, true) + (d.data === hoje ? ' (hoje)' : '') + ' · ' + d.corridas + ' corridas' };
-    }), st.data, function (v) { st.data = v; st.pista = ''; G.atualizar(); });
+    }), st.data, function (v) { st.data = v; st.dataManual = true; st.pista = ''; G.atualizar(); });
 
     var filtros = h('div', { class: 'barra-filtros' },
       c.campo('Dia', seletorData),
-      opcoesPais.length > 2 ? c.campo('País', c.selecao('filtro-pais', opcoesPais, st.pais, function (v) { st.pais = v; st.pista = ''; st.familia = ''; G.atualizar(); })) : null,
+      opcoesPais.length > 2 ? c.campo('País', c.selecao('filtro-pais', opcoesPais, st.pais, function (v) {
+        st.pais = v;
+        st.pista = '';
+        st.familia = '';
+        if (v && !G.banco.corridasDoDia(st.data).some(function (x) { return x.pais === v; })) {
+          var comPais = datas.filter(function (d0) { return G.banco.corridasDoDia(d0.data).some(function (x) { return x.pais === v; }); });
+          if (comPais.length) { st.data = comPais[comPais.length - 1].data; st.dataManual = true; }
+        }
+        G.atualizar();
+      })) : null,
       c.campo('Pista', c.selecao('filtro-pista', [{ valor: '', rotulo: 'Todas (' + Object.keys(pistas).length + ')' }].concat(Object.keys(pistas).sort(function (a, b) { return pistas[a].localeCompare(pistas[b]); }).map(function (id) { return { valor: id, rotulo: pistas[id] }; })), st.pista, function (v) { st.pista = v; G.atualizar(); })),
       c.campo('Categoria', c.selecao('filtro-familia', [{ valor: '', rotulo: 'Todas' }].concat(Object.keys(familias).sort().map(function (k) { return { valor: k, rotulo: k }; })), st.familia, function (v) { st.familia = v; G.atualizar(); })),
       c.marcavel('filtro-analise', 'Só com análise', st.soAnalise, function (v) { st.soAnalise = v; G.atualizar(); }),
