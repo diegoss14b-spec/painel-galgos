@@ -426,5 +426,20 @@ details.mais > summary::-webkit-details-marker { display: none; }
 details.mais > summary::before { content: "▸ "; }
 details.mais[open] > summary::before { content: "▾ "; }
 
+/* ---------- recuperação, filtros rápidos e abas de confronto ---------- */
+.rec { display: inline-flex; align-items: center; gap: 2px; font-size: var(--t-12); font-weight: 650; white-space: nowrap; }
+.rec--sobe { color: var(--bom-tinta); }
+.rec--cai { color: var(--critico-tinta); }
+.rec--igual { color: var(--tinta-3); font-weight: 500; }
+.btn-filtro[aria-pressed="true"], .btn-filtro--ativo { background: var(--acento-suave); border-color: var(--acento); color: var(--acento); }
+.resumo-forma { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 6px 10px; border-radius: var(--raio); background: var(--sup-2); font-size: var(--t-12); color: var(--tinta-2); }
+.abas-duelos { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--borda); }
+.aba-duelo { display: inline-flex; align-items: center; border: 1px solid var(--borda-forte); border-radius: var(--raio); background: var(--sup); overflow: hidden; }
+.aba-duelo--ativa { border-color: var(--acento-marca); background: var(--acento-suave); }
+.aba-duelo__ir { border: 0; background: transparent; padding: 4px 9px; font-size: var(--t-12); font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+.aba-duelo--ativa .aba-duelo__ir { color: var(--acento); }
+.aba-duelo__fechar { border: 0; border-left: 1px solid var(--borda); background: transparent; padding: 4px 6px; font-size: var(--t-12); color: var(--tinta-3); cursor: pointer; }
+.aba-duelo__fechar:hover { color: var(--critico-tinta); background: var(--critico-fundo); }
+
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 @media print { .trilho, .cabecalho__acoes, .barra-filtros, .toasts { display: none !important; } .app { display: block; } body { background: #fff; } }

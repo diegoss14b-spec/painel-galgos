@@ -133,6 +133,11 @@
           return h('a', { class: 'forte', href: G.url('pistas', l.id) }, l.nome);
         } },
         { chave: 'pais', rotulo: 'País', valor: function (l) { return l.paisRotulo === '–' ? null : l.paisRotulo; }, celula: function (l) { return l.paisRotulo; } },
+        { chave: 'perfil', rotulo: 'Perfil da pista', valor: function (l) { var pf = G.banco && G.banco.perfilPista ? G.banco.perfilPista(l.id) : null; return pf && pf.taxaFav !== null ? pf.taxaFav : null; }, dirInicial: -1, celula: function (l) {
+          var pf = G.banco && G.banco.perfilPista ? G.banco.perfilPista(l.id) : null;
+          if (!pf || !pf.rotulo) return h('span', { class: 'fraco pequeno' }, 'poucas apuradas');
+          return c.chip(pf.rotulo, pf.tipo, pf.dica);
+        } },
         { chave: 'corridas', rotulo: 'Corridas no painel', classe: 'num', dirInicial: -1, valor: function (l) { return l.corridas; }, celula: function (l) { return String(l.corridas); } },
         { chave: 'resultados', rotulo: 'Com resultado', classe: 'num', dirInicial: -1, valor: function (l) { return l.resultados; }, celula: function (l) { return String(l.resultados); } },
         { chave: 'distancias', rotulo: 'Distâncias', classe: 'quebra', valor: function (l) { return l.distancias[0] || null; }, celula: function (l) {
@@ -172,7 +177,15 @@
       { rotulo: 'Categorias vistas', valor: String(r.grades.length), nota: r.grades.length ? r.grades.slice(0, 5).map(function (g) { return g.grade; }).join(', ') : 'sem categorias no painel' }
     ]);
 
-    var corpo = [tiles];
+    var pfDet = G.banco && G.banco.perfilPista ? G.banco.perfilPista(id) : null;
+    var corpo = [];
+    if (pfDet && (pfDet.rotulo || pfDet.trapDestaque)) {
+      corpo.push(h('div', { class: 'linha' },
+        pfDet.rotulo ? c.chip(pfDet.rotulo, pfDet.tipo, pfDet.dica) : null,
+        pfDet.trapDestaque ? c.chip(pfDet.trapDestaque.rotulo, 'contorno', 'Desempenho histórico acima da média nesta caixa') : null,
+        pfDet.dica ? h('span', { class: 'mudo pequeno' }, pfDet.dica) : null));
+    }
+    corpo.push(tiles);
 
     // Seção Traps: retrospecto recente do site + contagem nos resultados do painel
     var partesTraps = [];

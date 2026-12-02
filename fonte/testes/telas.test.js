@@ -116,7 +116,7 @@ G.banco.iniciar().then(() => {
   if (!n.corridas) falhas.push('nenhuma corrida no banco depois da ingestão');
 
   // 3) telas gerais
-  ['corridas', 'galgos', 'resultados', 'pistas', 'dados', 'ajuda'].forEach((nome) => { if (G.paginas[nome]) clicarTudo('#/' + nome, nome, 80); });
+  ['corridas', 'scanner', 'galgos', 'resultados', 'pistas', 'dados', 'ajuda'].forEach((nome) => { if (G.paginas[nome]) clicarTudo('#/' + nome, nome, 80); });
   G.banco.datas().forEach((d) => { abrir('#/corridas?data=' + d.data, 'corridas por data'); if (G.paginas.resultados) abrir('#/resultados?data=' + d.data, 'resultados por data'); });
 
   // 4) cada corrida com forma (com cliques) e uma amostra das sem forma

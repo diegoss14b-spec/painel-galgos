@@ -95,6 +95,10 @@
     opc = opc || {};
     return h('button', { type: 'button', id: opc.id || null, class: 'btn' + (opc.tipo ? ' btn--' + opc.tipo : '') + (opc.pequeno ? ' btn--p' : ''), title: opc.titulo || null, disabled: !!opc.desabilitado, onclick: aoClicar }, rotulo);
   };
+  /** Botão de filtro liga/desliga com id estável e aria-pressed. */
+  c.alternador = function (id, rotulo, ativo, aoClicar, titulo) {
+    return h('button', { type: 'button', id: id, class: 'btn btn--p btn-filtro' + (ativo ? ' btn-filtro--ativo' : ''), 'aria-pressed': String(!!ativo), title: titulo || null, onclick: function () { aoClicar(!ativo); } }, rotulo);
+  };
   /** Grupo de botões exclusivos. itens: [{ chave, rotulo, titulo }] */
   c.grupo = function (id, itens, atual, aoMudar) {
     return h('div', { class: 'btn-grupo', role: 'group', id: id }, itens.map(function (it) {
@@ -282,21 +286,45 @@
   };
   c.FAIXAS = FAIXAS;
 
+  /** Indicador visual de recuperação na corrida (1ª marca -> chegada): ▲ +N, ▼ −N ou ■ 0. */
+  c.rec = function (r) {
+    var rt = G.motor && G.motor.ritmoRun ? G.motor.ritmoRun(r) : null;
+    if (!rt) return h('span', { class: 'fraco' }, '–');
+    if (rt.rec > 0) {
+      return h('span', { class: 'rec rec--sobe num', title: 'Ganhou ' + rt.rec + (rt.rec === 1 ? ' posição' : ' posições') + ' desde a 1ª marca (' + rt.c1 + 'º → ' + rt.pos + 'º)' }, '▲ +' + rt.rec);
+    }
+    if (rt.rec < 0) {
+      var perdas = Math.abs(rt.rec);
+      return h('span', { class: 'rec rec--cai num', title: 'Perdeu ' + perdas + (perdas === 1 ? ' posição' : ' posições') + ' desde a 1ª marca (' + rt.c1 + 'º → ' + rt.pos + 'º)' }, '▼ −' + perdas);
+    }
+    return h('span', { class: 'rec rec--igual num', title: 'Manteve a posição da 1ª marca (' + rt.c1 + 'º → ' + rt.pos + 'º)' }, '■ 0');
+  };
+
+  /** Selo compacto de desgaste na reta final ("Fumante" quando cede consistentemente; "Forte" quando avança). */
+  c.desgaste = function (d) {
+    if (!d || typeof d.desgasteMed !== 'number' || !isFinite(d.desgasteMed)) return h('span', { class: 'fraco' }, '–');
+    var s = (d.desgasteMed > 0 ? '+' : d.desgasteMed < 0 ? '−' : '') + Math.abs(d.desgasteMed).toFixed(1);
+    if (d.fumante) return c.chip('Fumante ' + s, 'alerta', 'Índice de desgaste final: cede em média ' + Math.abs(d.desgasteMed).toFixed(1) + ' posição(ões) na reta final');
+    if (d.forteFim) return c.chip('Forte ' + s, 'bom', 'Avança em média ' + Math.abs(d.desgasteMed).toFixed(1) + ' posição(ões) na reta final');
+    return h('span', { class: 'num mudo pequeno', title: 'Variação média de posições na reta final (positivo = cede; negativo = avança)' }, s);
+  };
+
   /** Tabela de forma no mesmo desenho do site (uma linha por corrida do cão).
-      opc: { id, runs, limite, pistaId, dist (realça as corridas na mesma pista e distância), compacta } */
+      opc: { id, runs, limite, pistaId, dist (realça as corridas na mesma pista e distância), compacta, pais, semApagar, vazio } */
   c.tabelaForma = function (opc) {
     var runs = opc.runs || [];
     var mesma = function (r) { return opc.pistaId && String(r.pistaId) === String(opc.pistaId) && opc.dist && Math.abs((r.dist || 0) - opc.dist) <= 5; };
     return c.tabela({
-      id: opc.id, compacta: opc.compacta !== false, limite: opc.limite, vazio: 'Nenhuma corrida deste galgo foi capturada ainda.',
-      classeLinha: function (r) { return opc.pistaId && !mesma(r) ? 'apagada' : ''; },
+      id: opc.id, compacta: opc.compacta !== false, limite: opc.limite, vazio: opc.vazio || 'Nenhuma corrida deste galgo foi capturada ainda.',
+      classeLinha: function (r) { return !opc.semApagar && opc.pistaId && !mesma(r) ? 'apagada' : ''; },
       colunas: [
         { chave: 'data', rotulo: 'Data', valor: function (r) { return r.inicio || 0; }, dirInicial: -1, celula: function (r) { return G.fmt.dataCurta(r.data); } },
         { chave: 'pista', rotulo: 'Pista', valor: function (r) { return r.pista || ''; } },
         { chave: 'dist', rotulo: 'Dist', classe: 'num', valor: function (r) { return r.dist; }, celula: function (r) { return r.dist ? r.dist + 'm' : '–'; } },
-        { chave: 'trap', rotulo: 'Trap', classe: 'centro', valor: function (r) { return r.trap; }, celula: function (r) { return r.trap ? c.trap(r.trap, { tam: 'p' }) : '–'; } },
+        { chave: 'trap', rotulo: 'Trap', classe: 'centro', valor: function (r) { return r.trap; }, celula: function (r) { return r.trap ? c.trap(r.trap, { tam: 'p', pais: opc.pais || (/^au:/i.test(String(r.pistaId || '')) ? 'AUS' : null) }) : '–'; } },
         { chave: 'split', rotulo: 'Secc.', classe: 'num', dica: 'Tempo seccional: da largada até cruzar a linha pela primeira vez', valor: function (r) { return r.split; }, celula: function (r) { return G.fmt.tempo(r.split); } },
         { chave: 'curvas', rotulo: 'Curvas', dica: 'Posição em cada curva', celula: function (r) { return r.curvas || '–'; } },
+        { chave: 'rec', rotulo: 'Rec', classe: 'centro', dica: 'Posições ganhas (▲) ou perdidas (▼) da 1ª marca até a chegada', dirInicial: -1, valor: function (r) { var rt = G.motor && G.motor.ritmoRun ? G.motor.ritmoRun(r) : null; return rt ? rt.rec : null; }, celula: function (r) { return c.rec(r); } },
         { chave: 'pos', rotulo: 'Pos', classe: 'centro', valor: function (r) { return r.pos; }, celula: function (r) { return r.pos ? h('span', { class: r.pos === 1 ? 'forte' : null }, r.pos + 'º') : (r.posTxt || '–'); } },
         { chave: 'corpos', rotulo: 'Dif', classe: 'num', dica: 'Corpos de diferença para o vencedor (ou para o segundo, se venceu)', valor: function (r) { return r.corpos; }, celula: function (r) { return r.byTxt || '–'; } },
         { chave: 'outro', rotulo: 'Venc./2º', celula: function (r) { return r.outro || '–'; } },

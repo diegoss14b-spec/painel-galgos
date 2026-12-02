@@ -44,6 +44,75 @@
     return c >= '1' && c <= '8' ? Number(c) : null;
   }
 
+  /** Extrai posições nas curvas, recuperação total (1ª marca -> chegada) e desgaste na reta (chegada - última curva).
+      Em pistas australianas (`au:*`), `pir` inclui a posição de chegada no último dígito quando há 2+ parciais. */
+  function ritmoRun(r) {
+    if (!r || typeof r !== 'object') return null;
+    var pos = typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 8 ? r.pos : null;
+    if (pos === null || typeof r.curvas !== 'string' || !r.curvas) return null;
+    var m = r.curvas.match(/[1-8]/g);
+    if (!m || !m.length) return null;
+    var cs = m.map(Number);
+    var ehAus = /^au:/i.test(String(r.pistaId || ''));
+    var ultCurva = null;
+    if (ehAus) {
+      if (cs.length >= 2 && cs[cs.length - 1] === pos) ultCurva = cs[cs.length - 2];
+      else if (cs.length >= 1 && cs[cs.length - 1] !== pos) ultCurva = cs[cs.length - 1];
+      else return null;
+    } else {
+      ultCurva = cs[cs.length - 1];
+    }
+    var c1 = cs[0];
+    return {
+      curvas: cs,
+      c1: c1,
+      ultCurva: ultCurva,
+      pos: pos,
+      rec: c1 - pos,
+      desgaste: pos - ultCurva
+    };
+  }
+
+  /** Agrega métricas rápidas sobre qualquer recorte de corridas (card, filtros visíveis e Scanner AvB). */
+  function resumoRuns(runs) {
+    var lista = Array.isArray(runs) ? runs : [];
+    var oficiais = lista.filter(function (r) { return r && !r.trial && r.estado !== 'nr'; });
+    var calcs = [], splits = [], posicoes = [], recs = [], desgastes = [];
+    var vit = 0, top3 = 0;
+    oficiais.forEach(function (r) {
+      if (r.pos === 1) vit++;
+      if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 3) top3++;
+      if (typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 8) posicoes.push(r.pos);
+      if (r.estado === 'correu' && typeof r.calc === 'number' && r.calc > 0) calcs.push(r.calc);
+      if (typeof r.split === 'number' && r.split > 0) splits.push(r.split);
+      var rt = ritmoRun(r);
+      if (rt) {
+        recs.push(rt.rec);
+        desgastes.push(rt.desgaste);
+      }
+    });
+    var recMed = recs.length ? arred2(u.media(recs)) : null;
+    var desgasteMed = desgastes.length ? arred2(u.media(desgastes)) : null;
+    var nDesg = desgastes.length;
+    var fumante = nDesg >= 2 && (desgasteMed >= 0.60 || (nDesg >= 3 && desgasteMed >= 0.45 && recMed !== null && recMed <= -0.60));
+    var forteFim = nDesg >= 2 && desgasteMed <= -0.50;
+    return {
+      n: oficiais.length,
+      vit: vit,
+      top3: top3,
+      calcMed: calcs.length ? arred2(u.media(calcs)) : null,
+      melhorCalc: calcs.length ? Math.min.apply(null, calcs) : null,
+      splitMed: splits.length ? arred2(u.media(splits)) : null,
+      melhorSplit: splits.length ? Math.min.apply(null, splits) : null,
+      posMed: posicoes.length ? arred2(u.media(posicoes)) : null,
+      recMed: recMed,
+      desgasteMed: desgasteMed,
+      nDesgaste: nDesg,
+      fumante: fumante,
+      forteFim: forteFim
+    };
+  }
+
   /** Inclinação por corrida (s/corrida) em ordem cronológica; negativo = tempos caindo = galgo melhorando. */
   function calcularTendencia(calcsRecentesPrimeiro) {
     var n = calcsRecentesPrimeiro.length;
@@ -553,9 +622,14 @@
       por(68, 'veterano', 'alerta', '4 anos ou mais (' + fmtIdade(d.idadeMeses) + '): faixa em que o rendimento costuma cair.');
     }
 
-    // 6. Trap contra o estilo
+    // 6. Trap contra o estilo e resistência na reta final
     if (d.trapCoerente === false) {
       por(65, 'trap contra o estilo', 'alerta', 'Corre ' + nomeEstilo(d.estilo) + ', mas hoje larga do trap ' + d.trap + '.');
+    }
+    if (d.fumante && typeof d.desgasteMed === 'number') {
+      por(64, 'cede na reta', 'alerta', 'Índice de desgaste final +' + d.desgasteMed.toFixed(1) + ' pos. em média na reta (cansa nos metros finais).');
+    } else if (d.forteFim && typeof d.desgasteMed === 'number') {
+      por(59, 'forte na reta', 'bom', 'Costuma avançar na reta final (' + Math.abs(d.desgasteMed).toFixed(1) + ' pos. ganhas em média).');
     }
 
     // 7. Tendência (mutuamente exclusivo)
@@ -709,6 +783,7 @@
         consistencia: null,
         gradeAnterior: null, movimentoGrade: null,
         vitorias: { n: 0, de: 0 }, top3: { n: 0, de: 0 },
+        recMed: null, desgasteMed: null, nDesgaste: 0, fumante: false, forteFim: false, posMedRecente: null,
         rp: {
           previsao: positivo(cor.previsaoRP),
           spPrev: cor.spPrev || null,
@@ -784,6 +859,18 @@
       d.gradeAnterior = pr.gradeAnterior; d.movimentoGrade = pr.movimentoGrade;
       d.vitorias = pr.vitorias; d.top3 = pr.top3;
       d.dadosFracos = pr.dadosFracos; d.motivoFraco = pr.motivoFraco;
+      var runsCao = runsPorCao[d.dogId] || [];
+      var compR = runsCao.filter(function (r0) {
+        return r0 && !r0.trial && String(r0.pistaId) === String(corrida.pistaId) && distNum && Math.abs((r0.dist || 0) - distNum) <= 10;
+      }).slice(0, 6);
+      var rrComp = resumoRuns(compR);
+      var rrBase = rrComp.nDesgaste >= 2 ? rrComp : resumoRuns(runsCao.slice(0, 6));
+      d.recMed = rrBase.recMed;
+      d.desgasteMed = rrBase.desgasteMed;
+      d.nDesgaste = rrBase.nDesgaste;
+      d.fumante = rrBase.fumante;
+      d.forteFim = rrBase.forteFim;
+      d.posMedRecente = rrComp.posMed !== null ? rrComp.posMed : rrBase.posMed;
     });
 
     // Metodologia Austrália (Pilares 1 e 3): hierarquia Nível 1/2/3 para quem não correu na pista atual + adaptação regional (Inside 1–3, Middle 4–5, Outside 6–8)
@@ -1020,6 +1107,7 @@
         consistencia: null, splitMed: null, posCurva1: null, idadeMeses: null, faixaEtaria: null,
         tendencia: null, gradeAnterior: null, movimentoGrade: null, estilo: null, trapCoerente: null,
         diasParado: null, peso: null, pesoDelta: null,
+        desgasteMed: null, recMed: null, fumante: false, forteFim: false,
         lider: { n: 0, de: 0 }, problemasRecentes: { n: 0, de: 0 }, vitorias: { n: 0, de: 0 }, top3: { n: 0, de: 0 },
         rp: {}, dadosFracos: true, motivoFraco: 'sem base'
       };
@@ -1049,6 +1137,10 @@
       diasParado: numOuNull(d.diasParado),
       peso: numOuNull(d.peso),
       pesoDelta: numOuNull(d.pesoDelta),
+      desgasteMed: numOuNull(d.desgasteMed),
+      recMed: numOuNull(d.recMed),
+      fumante: !!d.fumante,
+      forteFim: !!d.forteFim,
       lider: parContagem(d.lider),
       problemasRecentes: parContagem(d.problemasRecentes),
       vitorias: parContagem(d.vitorias),
@@ -1186,6 +1278,26 @@
       var frC1 = mC1 ? (gC1.lider.n >= 2 ? 'Costuma passar melhor na 1ª curva (liderou ' + gC1.lider.n + ' de ' + gC1.lider.de + '; média ' + gC1.posCurva1.toFixed(1) + 'º contra ' + pC1Adv.posCurva1.toFixed(1) + 'º).'
         : 'Passa mais à frente na 1ª curva (média ' + gC1.posCurva1.toFixed(1) + 'º contra ' + pC1Adv.posCurva1.toFixed(1) + 'º).') : null;
       addFator('curva1', '1ª curva', txtC1A, txtC1B, mC1, pC1, txtC1, frC1, frC1);
+    }
+
+    // 5c. Reta final / desgaste (fumante vs sustenta)
+    if (A.desgasteMed !== null || B.desgasteMed !== null) {
+      var fmtDesg = function (d) {
+        if (d.desgasteMed === null) return '–';
+        var s = (d.desgasteMed > 0 ? '+' : d.desgasteMed < 0 ? '−' : '') + Math.abs(d.desgasteMed).toFixed(1) + ' pos.';
+        if (d.fumante) return s + ' (cede na reta)';
+        if (d.forteFim) return s + ' (avança na reta)';
+        return s;
+      };
+      var dDg = A.desgasteMed !== null && B.desgasteMed !== null ? Math.abs(B.desgasteMed - A.desgasteMed) : 0;
+      var mDg = A.desgasteMed !== null && B.desgasteMed !== null && dDg >= 0.45 ? (A.desgasteMed < B.desgasteMed ? 'A' : 'B') : null;
+      var pDg = mDg ? Math.min(0.32, dDg / 1.8 * 0.32) : 0.03;
+      var gDg = mDg === 'A' ? A : B, pDgAdv = mDg === 'A' ? B : A;
+      var txtDg = mDg ? ((mDg === 'A' ? nomeA : nomeB) + ' sustenta melhor a reta final') : 'Sustentação parecida na reta final';
+      var frDg = mDg ? (pDgAdv.fumante
+        ? ('Sustenta melhor até a linha; o adversário costuma ceder posições na reta final (+' + pDgAdv.desgasteMed.toFixed(1) + ' pos. em média).')
+        : ('Melhor finalização na reta (' + fmtDesg(gDg) + ' contra ' + fmtDesg(pDgAdv) + ').')) : null;
+      addFator('reta', 'Reta final / desgaste', fmtDesg(A), fmtDesg(B), mDg, pDg, txtDg, frDg, frDg);
     }
 
     // 6. Colocações recentes (forma)
@@ -1443,6 +1555,8 @@
   };
 
   G.motor._prever = _prever;
+  G.motor.ritmoRun = ritmoRun;
+  G.motor.resumoRuns = resumoRuns;
   G.motor.analisar = analisar;
   G.motor.explicar = explicar;
   G.motor.sobre = sobre;

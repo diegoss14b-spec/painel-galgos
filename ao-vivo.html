@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Transmissões Ao Vivo · Painel Galgos</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --plano: #0f1115;
+    --sup: #181b22;
+    --sup-2: #222630;
+    --borda: rgba(255, 255, 255, 0.12);
+    --tinta: #f1f3f5;
+    --tinta-2: #adb5bd;
+    --acento: #3987e5;
+    --bom: #2ecc71;
+    --raio: 10px;
+    --fonte: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --plano: #f4f4f1;
+      --sup: #fcfcfb;
+      --sup-2: #ecebe6;
+      --borda: rgba(0, 0, 0, 0.12);
+      --tinta: #111111;
+      --tinta-2: #555550;
+      --acento: #1c5cab;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 400 14px/1.5 var(--fonte); background: var(--plano); color: var(--tinta); }
+  .topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 22px; background: var(--sup); border-bottom: 1px solid var(--borda); flex-wrap: wrap; }
+  .topo h1 { margin: 0; font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .ponto { width: 9px; height: 9px; border-radius: 50%; background: var(--bom); display: inline-block; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 20px; display: grid; gap: 18px; }
+  .card { background: var(--sup); border: 1px solid var(--borda); border-radius: var(--raio); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .barra { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 7px; border: 1px solid var(--borda); background: var(--sup-2); color: var(--tinta); font-weight: 600; font-size: 13px; text-decoration: none; cursor: pointer; }
+  .btn:hover { border-color: var(--acento); }
+  .btn--ativo, .btn--primario { background: var(--acento); color: #fff; border-color: var(--acento); }
+  .palco-video { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; overflow: hidden; position: relative; }
+  video { width: 100%; height: 100%; display: block; background: #000; }
+  .mudo { color: var(--tinta-2); font-size: 13px; margin: 0; }
+  .grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .portal { padding: 12px 14px; border-radius: 8px; border: 1px solid var(--borda); background: var(--sup-2); display: flex; flex-direction: column; gap: 6px; }
+  .portal strong { font-size: 14px; }
+  .destaque { outline: 2px solid var(--acento); }
+</style>
+</head>
+<body>
+  <header class="topo">
+    <h1><span class="ponto"></span> Transmissões &amp; Replays Externos</h1>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" class="btn" id="btn-pip">Janela flutuante (PiP)</button>
+      <a class="btn" href="./index.html">← Voltar ao Painel Galgos</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="card" id="sec-uk">
+      <div class="barra">
+        <div>
+          <strong>PGR / At The Races — Reino Unido (Ao Vivo · 720p)</strong>
+          <p class="mudo" id="sub-canal">Transmissão direta das pistas britânicas PGR/ATR. Use "Janela flutuante (PiP)" para assistir sobre o painel sem poluir a tela de análise.</p>
+        </div>
+        <button type="button" class="btn btn--primario" id="btn-recarregar">Recarregar sinal</button>
+      </div>
+      <div class="palco-video">
+        <video id="player" controls autoplay muted playsinline></video>
+      </div>
+      <p class="mudo" id="status-stream">Conectando ao stream PGR UK…</p>
+    </section>
+
+    <section class="card">
+      <strong>Portais Oficiais por País (abrem direto na fonte)</strong>
+      <p class="mudo">Links externos oficiais separados por circuito para acompanhar transmissões, replays e resultados oficiais.</p>
+      <div class="grade">
+        <div class="portal" id="card-gb">
+          <strong>🇬🇧 Reino Unido &amp; Irlanda</strong>
+          <span class="mudo">Cards, replays gratuitos de corridas encerradas e resultados oficiais GBGB.</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">
+            <a class="btn" href="https://greyhounds.attheraces.com/racecards" target="_blank" rel="noopener">At The Races ↗</a>
+            <a class="btn" href="https://greyhoundbet.racingpost.com/" target="_blank" rel="noopener">Racing Post ↗</a>
+            <a class="btn" href="https://www.gbgb.org.uk/racing/results/" target="_blank" rel="noopener">GBGB Oficial ↗</a>
+          </div>
+        </div>
+
+        <div class="portal" id="card-aus">
+          <strong>🇦🇺 Austrália (NSW · VIC · QLD · WA · SA · TAS)</strong>
+          <span class="mudo">Portal oficial TheDogs, guia completo RaceHub e replays estaduais Watchdog GRV.</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">
+            <a class="btn" href="https://racehub.com.au/form-guide/greyhound-racing" target="_blank" rel="noopener">RaceHub AUS ↗</a>
+            <a class="btn" href="https://www.thedogs.com.au/racing/racecards" target="_blank" rel="noopener">TheDogs.com.au ↗</a>
+            <a class="btn" href="https://watchdog.grv.org.au/" target="_blank" rel="noopener">Watchdog GRV ↗</a>
+          </div>
+        </div>
+
+        <div class="portal" id="card-us">
+          <strong>🇺🇸 Estados Unidos (Replays Oficiais)</strong>
+          <span class="mudo">Arquivo oficial de vídeo das pistas Tri-State (Mardi Gras WV) e Wheeling Island.</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">
+            <a class="btn" href="https://replays.robertsstream.com/racereplays/generic/genplayer.php?cust=Tristate" target="_blank" rel="noopener">Replays Tri-State ↗</a>
+            <a class="btn" href="https://replays.robertsstream.com/racereplays/generic/genplayer.php?cust=WheelingDowns" target="_blank" rel="noopener">Replays Wheeling ↗</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" crossorigin="anonymous"></script>
+  <script>
+  (function () {
+    'use strict';
+    var STREAM_PGR = 'https://ns3.vermantiagaming.com/live/attheraces/playlist.m3u8';
+    var video = document.getElementById('player');
+    var statusEl = document.getElementById('status-stream');
+    var hlsInst = null;
+
+    var params = new URLSearchParams(location.search);
+    var pais = (params.get('pais') || '').toUpperCase();
+    var pista = params.get('pista') || '';
+    if (pista) {
+      document.getElementById('sub-canal').textContent = 'Aberta a partir de ' + pista + (pais ? ' (' + pais + ')' : '') + '. Use "Janela flutuante (PiP)" se quiser deixar o vídeo solto.';
+    }
+    if (pais === 'AUS') {
+      var ca = document.getElementById('card-aus');
+      if (ca) ca.classList.add('destaque');
+    } else if (pais === 'GB' || pais === 'IRE') {
+      var cg = document.getElementById('card-gb');
+      if (cg) cg.classList.add('destaque');
+    }
+
+    function iniciarStream() {
+      if (hlsInst) { try { hlsInst.destroy(); } catch (e) {} hlsInst = null; }
+      statusEl.textContent = 'Carregando transmissão ao vivo PGR UK…';
+      if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src = STREAM_PGR;
+        video.play().catch(function () {});
+        statusEl.textContent = 'Transmissão conectada (HLS nativo). Ative o som no controle do vídeo se desejar.';
+      } else if (window.Hls && window.Hls.isSupported()) {
+        hlsInst = new window.Hls({ lowLatencyMode: true, maxBufferLength: 20 });
+        hlsInst.loadSource(STREAM_PGR);
+        hlsInst.attachMedia(video);
+        hlsInst.on(window.Hls.Events.MANIFEST_PARSED, function () {
+          video.play().catch(function () {});
+          statusEl.textContent = 'Transmissão PGR UK ao vivo conectada (720p). Clique no ícone de volume do player para ativar o áudio.';
+        });
+        hlsInst.on(window.Hls.Events.ERROR, function (_, data) {
+          if (data && data.fatal) {
+            statusEl.textContent = 'Sinal temporariamente indisponível ou fora do horário de corridas britânicas. Use os portais abaixo ou clique em "Recarregar sinal".';
+          }
+        });
+      } else {
+        statusEl.textContent = 'Este navegador não suporta reprodução HLS direta.';
+      }
+    }
+
+    document.getElementById('btn-recarregar').addEventListener('click', iniciarStream);
+    document.getElementById('btn-pip').addEventListener('click', function () {
+      if (document.pictureInPictureElement) {
+        document.exitPictureInPicture().catch(function () {});
+      } else if (video.requestPictureInPicture) {
+        video.requestPictureInPicture().catch(function () {
+          statusEl.textContent = 'Aguarde o vídeo iniciar antes de ativar a janela flutuante (PiP).';
+        });
+      }
+    });
+
+    iniciarStream();
+  })();
+  </script>
+</body>
+</html>

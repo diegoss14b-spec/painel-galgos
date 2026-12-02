@@ -245,6 +245,38 @@ testar('4. G.motor.pistaResumo para todas as pistas do banco e conferência de M
   assert.strictEqual(G.motor.pistaResumo(null, banco, agoraRef), null);
 });
 
+testar('5. G.motor.perfilPista classifica pistas reais sem NaN e distingue boa p/ favoritos, equilibrada, variância e amostra curta', function () {
+  Object.keys(banco.pistas).forEach(function (pid) {
+    var pf = G.motor.perfilPista(pid, banco);
+    assert.ok(pf && typeof pf === 'object', 'perfilPista nulo em ' + pid);
+    semNaN(pf, 'perfilPista(' + pid + ')');
+  });
+  assert.strictEqual(G.motor.perfilPista('__proto__', banco), null);
+  assert.strictEqual(G.motor.perfilPista(null, banco), null);
+
+  function montarBancoSintetico(vitoriasFav, totalCorridas) {
+    var b = { pistas: { '99': { id: '99', nome: 'Teste Oval', pais: 'GB' } }, corridas: {}, resultados: {}, runs: {} };
+    for (var i = 1; i <= totalCorridas; i++) {
+      var favVence = i <= vitoriasFav;
+      b.resultados['r' + i] = {
+        id: 'r' + i, pistaId: '99', data: '2026-11-28', hora: (10 + Math.floor(i / 6)) + ':' + ('0' + (i % 60)).slice(-2), completo: true,
+        ordem: [
+          { trap: 1, pos: favVence ? 1 : 4, spDec: 2.10 },
+          { trap: 2, pos: favVence ? 2 : 1, spDec: 4.50 },
+          { trap: 3, pos: 3, spDec: 5.00 },
+          { trap: 4, pos: favVence ? 4 : 2, spDec: 6.00 }
+        ]
+      };
+    }
+    return b;
+  }
+
+  assert.strictEqual(G.motor.perfilPista('99', montarBancoSintetico(3, 5)).codigo, 'amostra_curta');
+  assert.strictEqual(G.motor.perfilPista('99', montarBancoSintetico(5, 10)).codigo, 'favoritos');
+  assert.strictEqual(G.motor.perfilPista('99', montarBancoSintetico(3, 10)).codigo, 'equilibrada');
+  assert.strictEqual(G.motor.perfilPista('99', montarBancoSintetico(1, 10)).codigo, 'variancia');
+});
+
 if (falhas > 0) {
   console.error('\n' + falhas + ' de ' + total + ' testes falharam.');
   process.exit(1);

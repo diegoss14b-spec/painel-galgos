@@ -388,6 +388,48 @@ teste('6. fuzz de entradas malformadas nunca lança nem gera NaN; G.motor.sobre 
   assert.ok(txtSobre.includes((medido.t2.nucleo.referencias.r3.acerto * 100).toFixed(1) + '%'), 'acerto mercado em sobre');
 });
 
+// 7. ritmoRun, resumoRuns e classificação de desgaste na reta ("Fumante" vs "Forte na reta") em UK e AUS
+teste('7. ritmoRun e resumoRuns tratam bndPos (UK) e pir (AUS) corretamente e classificam Fumante / Forte na reta', () => {
+  // UK: bndPos tem apenas as curvas antes da chegada
+  const ukRec = M.ritmoRun({ pistaId: '4', curvas: '5432', pos: 1 });
+  assert.strictEqual(ukRec.c1, 5);
+  assert.strictEqual(ukRec.ultCurva, 2);
+  assert.strictEqual(ukRec.rec, 4);
+  assert.strictEqual(ukRec.desgaste, -1);
+
+  // UK: ponteiro que entrega na reta final
+  const ukFum = M.ritmoRun({ pistaId: '4', curvas: '1123', pos: 5 });
+  assert.strictEqual(ukFum.rec, -4);
+  assert.strictEqual(ukFum.desgaste, 2);
+
+  // AUS: pir com 3 dígitos cujo último coincide com a chegada (2ª curva -> 2º; chegada -> 6º)
+  const ausFum = M.ritmoRun({ pistaId: 'au:hobart', curvas: '226', pos: 6 });
+  assert.strictEqual(ausFum.c1, 2);
+  assert.strictEqual(ausFum.ultCurva, 2);
+  assert.strictEqual(ausFum.rec, -4);
+  assert.strictEqual(ausFum.desgaste, 4);
+
+  // AUS: pir de 1 único dígito igual à chegada = sem parcial intermediária
+  assert.strictEqual(M.ritmoRun({ pistaId: 'au:angle-park', curvas: '3', pos: 3 }), null);
+
+  const resumoFumante = M.resumoRuns([
+    { pistaId: '4', estado: 'correu', trial: false, calc: 29.80, split: 4.12, curvas: '1123', pos: 5 },
+    { pistaId: '4', estado: 'correu', trial: false, calc: 29.90, split: 4.15, curvas: '1223', pos: 5 },
+    { pistaId: '4', estado: 'correu', trial: false, calc: 29.75, split: 4.10, curvas: '2223', pos: 4 }
+  ]);
+  assert.strictEqual(resumoFumante.fumante, true);
+  assert.strictEqual(resumoFumante.forteFim, false);
+  assert.ok(resumoFumante.desgasteMed >= 1.5);
+
+  const resumoForte = M.resumoRuns([
+    { pistaId: '4', estado: 'correu', trial: false, calc: 29.50, split: 4.35, curvas: '5543', pos: 2 },
+    { pistaId: '4', estado: 'correu', trial: false, calc: 29.48, split: 4.32, curvas: '4433', pos: 1 }
+  ]);
+  assert.strictEqual(resumoForte.forteFim, true);
+  assert.strictEqual(resumoForte.fumante, false);
+  assert.ok(resumoForte.desgasteMed <= -1.0);
+});
+
 console.log('\ndesempenho: analisar() média ' + tempoMedioMs.toFixed(2) + ' ms | pior caso ' + piorMs.toFixed(2) + ' ms | pares explicados: ' + totalParesExplicados);
 console.log('RESUMO: ' + (feitos + falhas.length) + ' testes, ' + feitos + ' ok, ' + falhas.length + ' falha(s)');
 process.exit(falhas.length ? 1 : 0);

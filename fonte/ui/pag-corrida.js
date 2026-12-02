@@ -39,6 +39,7 @@
     var ondeHora = corrida.pais === 'AUS' ? ' na Austrália' : corrida.pais === 'IRE' ? ' na Irlanda' : ' no Reino Unido';
     var moeda = corrida.pais === 'AUS' ? 'A$' : corrida.pais === 'IRE' ? '€' : '£';
     var rotPick = corrida.pais === 'AUS' ? 'Seleção RaceHub' : 'Post Pick';
+    var pfPista = G.banco && G.banco.perfilPista ? G.banco.perfilPista(corrida.pistaId) : null;
     return h('div', { class: 'linha' },
       c.largada(corrida.inicio),
       h('span', { class: 'num forte' }, f.hora(corrida.inicio)), h('span', { class: 'fraco' }, '(' + (corrida.hora || '–') + ondeHora + ')'),
@@ -46,6 +47,8 @@
       corrida.distancia ? h('span', null, corrida.distancia + ' m', dist && dist.rotulo ? h('span', { class: 'fraco' }, ' · ' + dist.rotulo) : null) : null,
       corrida.tipo === 'H' ? c.chip('barreiras', 'info') : null,
       corrida.handicap ? c.chip('handicap', 'info', 'Largadas escalonadas: os tempos não são diretamente comparáveis') : null,
+      pfPista && pfPista.rotulo ? c.chip(pfPista.rotulo, pfPista.tipo, pfPista.dica) : null,
+      pfPista && pfPista.trapDestaque ? c.chip(pfPista.trapDestaque.rotulo, 'contorno', 'Caixa com taxa histórica de vitória acima do esperado nesta pista') : null,
       corrida.premio ? h('span', { class: 'mudo' }, 'prêmio ' + moeda + corrida.premio) : null,
       corrida.postPick && corrida.postPick.length ? h('span', { class: 'linha', style: { gap: '4px' } }, h('span', { class: 'mudo' }, rotPick), c.ordemTraps(corrida.postPick, 'Seleção dos analistas para os primeiros lugares', corrida.pais)) : null,
       h('span', { class: 'chips', style: { 'margin-left': 'auto' } },
@@ -58,7 +61,7 @@
   function tabelaRanking(corrida, analise, st) {
     var porRank = analise.caes.slice().sort(function (a, b) { return (a.fora ? 99 : a.rank || 98) - (b.fora ? 99 : b.rank || 98) || a.trap - b.trap; });
     var maxP = Math.max.apply(null, analise.caes.map(function (x) { return x.fora ? 0 : x.pVencer || 0; }).concat([0.01]));
-    return c.tabela({
+    var tabela = c.tabela({
       id: 'tab-ranking',
       classeLinha: function (d) { return d.fora ? 'apagada' : ''; },
       colunas: [
@@ -79,6 +82,7 @@
         { chave: 'pv', rotulo: 'Vencer', dica: 'Chance de vencer a corrida segundo o modelo', celula: function (d) { return d.fora ? '–' : c.medidor((d.pVencer || 0) / Math.max(maxP, 0.4), f.pct(d.pVencer)); } },
         { chave: 'odd', rotulo: 'Odd justa', classe: 'num', dica: 'Odd que corresponde à chance de vencer (1 ÷ chance). Uma odd oferecida acima disso tem valor segundo o modelo.', celula: function (d) { return d.fora ? '–' : h('span', { class: 'forte' }, f.odd(d.oddJusta)); } },
         { chave: 't3', rotulo: 'Top 3', classe: 'num', dica: 'Chance de terminar entre os três primeiros (e a odd justa correspondente)', celula: function (d) { return d.fora ? '–' : h('span', null, h('span', { class: 'forte' }, f.pct(d.pTop3)), h('span', { class: 'fraco' }, ' · ' + f.odd(d.oddTop3))); } },
+        { chave: 'reta', rotulo: 'Reta', dica: 'Índice de desgaste final na reta: positivo = cede posições (Fumante); negativo = avança nos metros finais', valor: function (d) { return d.fora ? null : d.desgasteMed; }, celula: function (d) { return d.fora ? '–' : c.desgaste(d); } },
         { chave: 'forma', rotulo: 'Últimos tempos', dica: 'Tempos calculados recentes nesta pista e distância (subindo = melhorando)', celula: function (d) {
           var runs = d.dogId ? G.banco.runsDe(d.dogId).filter(function (r) { return r.calc && r.inicio < corrida.inicio && String(r.pistaId) === String(corrida.pistaId) && Math.abs((r.dist || 0) - corrida.distancia) <= 5; }).slice(0, 6).reverse() : [];
           return g_centelha(runs);
@@ -90,14 +94,21 @@
         { chave: 'acao', rotulo: '', celula: function (d) {
           if (!d.dogId || d.motivoFora === 'vago') return null;
           var retirado = st.fora.indexOf(d.trap) >= 0;
-          return c.botao(retirado ? 'recolocar' : 'retirar', function () {
+          return c.botao(retirado ? 'recolocar' : 'descartar', function () {
             st.fora = retirado ? st.fora.filter(function (t) { return t !== d.trap; }) : st.fora.concat([d.trap]);
             G.atualizar();
-          }, { tipo: 'fantasma', pequeno: true, id: 'retirar-' + d.trap, titulo: retirado ? 'Voltar a contar este galgo' : 'Não vai correr? Retire para recalcular as chances' });
+          }, { tipo: 'fantasma', pequeno: true, id: 'retirar-' + d.trap, titulo: retirado ? 'Voltar a incluir este galgo na análise' : 'Descartar este galgo e recalcular chances, Top 3 e AvBs' });
         } }
       ],
       linhas: porRank
     });
+    if (!st.fora || !st.fora.length) return tabela;
+    return h('div', { class: 'pilha pilha--p' },
+      c.aviso('info',
+        h('div', { class: 'linha linha--entre' },
+          h('span', null, h('strong', null, st.fora.length === 1 ? '1 galgo descartado manualmente' : st.fora.length + ' galgos descartados manualmente'), ' (trap ' + st.fora.slice().sort(function (x, y) { return x - y; }).join(', ') + ') — chances, Top 3 e confrontos AvB recalculados.'),
+          c.botao('Restaurar todos', function () { st.fora = []; G.atualizar(); }, { pequeno: true, id: 'restaurar-todos' }))),
+      tabela);
   }
   function g_centelha(runs) {
     if (runs.length < 2) return h('span', { class: 'fraco' }, runs.length ? f.tempo(runs[0].calc) : '–');
@@ -105,6 +116,43 @@
   }
 
   // ---------- matriz e confronto ----------
+  function sincronizarAbaAtiva(st) {
+    if (!Array.isArray(st.abasAvb)) st.abasAvb = [];
+    if (st.abasAvb.length && st.abaAvbIdx >= 0 && st.abaAvbIdx < st.abasAvb.length) {
+      st.abasAvb[st.abaAvbIdx].a = st.a;
+      st.abasAvb[st.abaAvbIdx].b = st.b;
+      st.abasAvb[st.abaAvbIdx].oddA = st.oddA || '';
+      st.abasAvb[st.abaAvbIdx].oddB = st.oddB || '';
+    }
+  }
+
+  function selecionarParAvb(st, a, b, emNovaAba) {
+    if (!Array.isArray(st.abasAvb)) st.abasAvb = [];
+    sincronizarAbaAtiva(st);
+    for (var i = 0; i < st.abasAvb.length; i++) {
+      if (st.abasAvb[i].a === a && st.abasAvb[i].b === b) {
+        st.abaAvbIdx = i;
+        st.a = a; st.b = b;
+        st.oddA = st.abasAvb[i].oddA || '';
+        st.oddB = st.abasAvb[i].oddB || '';
+        return;
+      }
+    }
+    if (emNovaAba && st.abasAvb.length < 6) {
+      st.abasAvb.push({ a: a, b: b, oddA: '', oddB: '' });
+      st.abaAvbIdx = st.abasAvb.length - 1;
+      st.a = a; st.b = b; st.oddA = ''; st.oddB = '';
+      return;
+    }
+    st.a = a; st.b = b; st.oddA = ''; st.oddB = '';
+    if (!st.abasAvb.length) {
+      st.abasAvb.push({ a: a, b: b, oddA: '', oddB: '' });
+      st.abaAvbIdx = 0;
+    } else {
+      sincronizarAbaAtiva(st);
+    }
+  }
+
   function matriz(analise, st) {
     var ativos = analise.caes.filter(function (d) { return !d.fora; });
     var tab = h('table', { class: 'matriz', id: 'matriz-avb' },
@@ -117,7 +165,7 @@
             var sel = st.a === a.trap && st.b === b.trap;
             var botao = h('button', { type: 'button', class: 'cel ' + c.classeCel(p), id: 'cel-' + a.trap + '-' + b.trap, 'aria-pressed': String(sel),
               'aria-label': a.nome + ' vence ' + b.nome + ': ' + f.pct(p) + ', odd justa ' + f.odd(1 / p),
-              onclick: function () { st.a = a.trap; st.b = b.trap; G.atualizar(); } }, f.pct(p), h('small', null, f.odd(p ? 1 / p : null)));
+              onclick: function () { selecionarParAvb(st, a.trap, b.trap, false); G.atualizar(); } }, f.pct(p), h('small', null, f.odd(p ? 1 / p : null)));
             return h('td', null, botao);
           }));
       })));
@@ -145,7 +193,7 @@
         var a = porTrap[m.a], b = porTrap[m.b];
         if (!a || !b || a.fora || b.fora || !(m.p > 0)) return null;
         var justa = 1 / m.p;
-        return h('button', { type: 'button', class: 'btn', id: 'melhor-' + m.a + '-' + m.b, style: { 'justify-content': 'flex-start', 'flex-wrap': 'wrap', 'max-width': '100%', gap: '6px 8px', 'white-space': 'normal', 'text-align': 'left', 'font-weight': '500' }, onclick: function () { st.a = m.a; st.b = m.b; G.atualizar(); } },
+        return h('button', { type: 'button', class: 'btn', id: 'melhor-' + m.a + '-' + m.b, style: { 'justify-content': 'flex-start', 'flex-wrap': 'wrap', 'max-width': '100%', gap: '6px 8px', 'white-space': 'normal', 'text-align': 'left', 'font-weight': '500' }, onclick: function () { selecionarParAvb(st, m.a, m.b, false); G.atualizar(); } },
           c.trap(a.trap, { tam: 'p' }), h('span', { class: 'forte' }, a.nome), h('span', { class: 'fraco' }, 'vence'), c.trap(b.trap, { tam: 'p' }), h('span', null, b.nome),
           h('span', { class: 'num forte', style: { 'margin-left': 'auto' } }, f.pct(m.p)), h('span', { class: 'num fraco' }, 'justa ' + f.odd(justa)),
           justa <= minima ? c.chip('valor a ' + minima.toFixed(2) + ' ou mais', 'bom', 'A odd justa (' + f.odd(justa) + ') está abaixo da sua odd mínima: se a casa pagar ' + minima.toFixed(2) + ' ou mais neste galgo, o modelo vê valor.') : null);
@@ -158,15 +206,44 @@
     return { odd: o, ev: p * o - 1 };
   }
 
-  function confronto(analise, st) {
+  function cartoesLadoALado(corrida, x) {
+    function cardLado(d, sufixo) {
+      var runs = d.dogId ? G.banco.runsDe(d.dogId).filter(function (r) { return !corrida.inicio || (r.inicio || 0) < corrida.inicio; }).slice(0, 5) : [];
+      var rr = G.motor && G.motor.resumoRuns ? G.motor.resumoRuns(runs) : null;
+      return h('div', { class: 'painel pilha pilha--p', style: { background: 'var(--sup-2)' } },
+        h('div', { class: 'linha linha--entre' },
+          c.cao(d.trap, d.nome, d.dogId, { pais: corrida.pais }),
+          d.rank ? c.chip(d.rank + 'º no modelo · ' + f.pct(d.pVencer), d.rank <= 3 ? 'bom' : 'contorno') : null),
+        c.def([
+          ['Tempo esperado', d.mu ? f.tempo(d.mu) + ' s (±' + f.tempo(d.sigma) + ')' : '–'],
+          ['Melhor / Seccional', (d.melhor ? f.tempo(d.melhor) + ' s' : '–') + ' · secc. ' + (d.splitMed ? f.tempo(d.splitMed) + ' s' : '–')],
+          ['Chegada / Rec méd.', (rr && rr.posMed !== null ? rr.posMed.toFixed(1) + 'º' : '–') + ' · rec ' + (d.recMed !== null && d.recMed !== undefined ? f.delta(d.recMed, 1) : '–')],
+          ['Reta / Desgaste', c.desgaste(d)]
+        ]),
+        c.tabelaForma({ id: 'tab-avb-lado-' + sufixo, runs: runs, limite: 5, pistaId: corrida.pistaId, dist: corrida.distancia, pais: corrida.pais, compacta: true }));
+    }
+    return h('div', { class: 'grade-2', id: 'bloco-avb-lado-a-lado' }, cardLado(x.a, 'a'), cardLado(x.b, 'b'));
+  }
+
+  function confronto(corrida, analise, st) {
     var ativos = analise.caes.filter(function (d) { return !d.fora; });
     if (ativos.length < 2) return null;
     var trapsOk = ativos.map(function (d) { return d.trap; });
+    if (!Array.isArray(st.abasAvb)) st.abasAvb = [];
+    // filtra abas inválidas caso um galgo tenha sido descartado
+    st.abasAvb = st.abasAvb.filter(function (ab) { return ab && trapsOk.indexOf(ab.a) >= 0 && trapsOk.indexOf(ab.b) >= 0 && ab.a !== ab.b; });
     if (trapsOk.indexOf(st.a) < 0 || trapsOk.indexOf(st.b) < 0 || st.a === st.b) {
-      // escolhe um par válido: o confronto mais claro entre os galgos que correm, ou os dois primeiros
       var m0 = (analise.melhoresConfrontos || []).filter(function (m) { return trapsOk.indexOf(m.a) >= 0 && trapsOk.indexOf(m.b) >= 0 && m.a !== m.b; })[0];
       st.a = m0 ? m0.a : trapsOk[0];
       st.b = m0 ? m0.b : trapsOk[1];
+    }
+    if (!st.abasAvb.length) {
+      st.abasAvb.push({ a: st.a, b: st.b, oddA: st.oddA || '', oddB: st.oddB || '' });
+      st.abaAvbIdx = 0;
+    } else if (st.abaAvbIdx < 0 || st.abaAvbIdx >= st.abasAvb.length) {
+      st.abaAvbIdx = 0;
+      st.a = st.abasAvb[0].a; st.b = st.abasAvb[0].b;
+      st.oddA = st.abasAvb[0].oddA || ''; st.oddB = st.abasAvb[0].oddB || '';
     }
     if (!analise.matriz[st.a] || typeof analise.matriz[st.a][st.b] !== 'number') return null;
     var x = G.motor.explicar(analise, st.a, st.b);
@@ -178,24 +255,60 @@
       return c.chip((v.ev >= 0 ? '+' : '−') + Math.abs(v.ev * 100).toFixed(0) + '% de valor esperado', bom ? 'bom' : v.ev < -0.02 ? 'critico' : 'alerta', 'Chance do modelo × odd oferecida − 1. Positivo: a odd paga mais do que o modelo acha justo.');
     }
     var margem = oa && ob ? (1 / oa.odd + 1 / ob.odd - 1) : null;
+
+    var barraAbas = h('div', { class: 'abas-duelos' },
+      st.abasAvb.map(function (ab, idx) {
+        var pPar = analise.matriz[ab.a] ? analise.matriz[ab.a][ab.b] : null;
+        var ativa = idx === st.abaAvbIdx;
+        return h('span', { class: 'aba-duelo' + (ativa ? ' aba-duelo--ativa' : '') },
+          h('button', { type: 'button', class: 'aba-duelo__ir', id: 'avb-aba-' + idx, onclick: function () {
+            sincronizarAbaAtiva(st);
+            st.abaAvbIdx = idx;
+            st.a = ab.a; st.b = ab.b; st.oddA = ab.oddA || ''; st.oddB = ab.oddB || '';
+            G.atualizar();
+          } }, c.trap(ab.a, { tam: 'p', pais: corrida.pais }), '×', c.trap(ab.b, { tam: 'p', pais: corrida.pais }), pPar !== null ? h('span', { class: 'num' }, f.pct(pPar)) : null),
+          st.abasAvb.length > 1 ? h('button', { type: 'button', class: 'aba-duelo__fechar', id: 'avb-fechar-' + idx, title: 'Fechar esta aba de duelo', onclick: function () {
+            st.abasAvb.splice(idx, 1);
+            if (st.abaAvbIdx >= st.abasAvb.length) st.abaAvbIdx = st.abasAvb.length - 1;
+            var cur = st.abasAvb[st.abaAvbIdx];
+            st.a = cur.a; st.b = cur.b; st.oddA = cur.oddA || ''; st.oddB = cur.oddB || '';
+            G.atualizar();
+          } }, '×') : null);
+      }),
+      st.abasAvb.length < 6 ? c.botao('+ Novo duelo', function () {
+        sincronizarAbaAtiva(st);
+        var cand = (analise.melhoresConfrontos || []).filter(function (m) {
+          return trapsOk.indexOf(m.a) >= 0 && trapsOk.indexOf(m.b) >= 0 && m.a !== m.b &&
+            !st.abasAvb.some(function (ab) { return (ab.a === m.a && ab.b === m.b) || (ab.a === m.b && ab.b === m.a); });
+        })[0];
+        var na = cand ? cand.a : trapsOk[0];
+        var nb = cand ? cand.b : trapsOk[1];
+        selecionarParAvb(st, na, nb, true);
+        G.atualizar();
+      }, { tipo: 'fantasma', pequeno: true, id: 'avb-nova-aba', titulo: 'Abrir outra aba de comparação A × B sem perder o duelo atual' }) : null,
+      h('span', { style: { 'margin-left': 'auto' } },
+        c.alternador('avb-lado-a-lado', 'Fichas lado a lado', !!st.ladoALado, function (v) { st.ladoALado = v; G.atualizar(); }, 'Exibe as últimas corridas e médias de A e B lado a lado')));
+
     return h('div', { class: 'painel pilha', id: 'confronto' },
+      barraAbas,
       h('div', { class: 'linha' },
-        c.campo('Galgo A', c.selecao('sel-a', opcoes, st.a, function (v) { st.a = Number(v); if (st.a === st.b) st.b = trapsOk.filter(function (t) { return t !== st.a; })[0]; G.atualizar(); })),
+        c.campo('Galgo A', c.selecao('sel-a', opcoes, st.a, function (v) { st.a = Number(v); if (st.a === st.b) st.b = trapsOk.filter(function (t) { return t !== st.a; })[0]; sincronizarAbaAtiva(st); G.atualizar(); })),
         h('span', { class: 'fraco forte', style: { 'align-self': 'flex-end', 'padding-bottom': '6px' } }, '×'),
-        c.campo('Galgo B', c.selecao('sel-b', opcoes, st.b, function (v) { st.b = Number(v); if (st.a === st.b) st.a = trapsOk.filter(function (t) { return t !== st.b; })[0]; G.atualizar(); })),
-        c.botao('inverter', function () { var t = st.a; st.a = st.b; st.b = t; var o = st.oddA; st.oddA = st.oddB; st.oddB = o; G.atualizar(); }, { tipo: 'fantasma', pequeno: true, id: 'inverter' })),
+        c.campo('Galgo B', c.selecao('sel-b', opcoes, st.b, function (v) { st.b = Number(v); if (st.a === st.b) st.a = trapsOk.filter(function (t) { return t !== st.b; })[0]; sincronizarAbaAtiva(st); G.atualizar(); })),
+        c.botao('inverter', function () { var t = st.a; st.a = st.b; st.b = t; var o = st.oddA; st.oddA = st.oddB; st.oddB = o; sincronizarAbaAtiva(st); G.atualizar(); }, { tipo: 'fantasma', pequeno: true, id: 'inverter' })),
       h('div', { class: 'vs' },
         h('div', { class: 'vs__lado' }, c.cao(x.a.trap, x.a.nome, x.a.dogId, { tam: 'g' }), h('div', { class: 'vs__prob marcador-a' }, f.pct(x.pA)), h('div', { class: 'mudo num' }, 'odd justa ' + f.odd(x.oddJustaA))),
         h('div', { class: 'vs__meio' }, x.veredito === 'equilibrado' ? 'equilibrado' : '×'),
         h('div', { class: 'vs__lado vs__lado--b' }, c.cao(x.b.trap, x.b.nome, x.b.dogId, { tam: 'g' }), h('div', { class: 'vs__prob marcador-b' }, f.pct(x.pB)), h('div', { class: 'mudo num' }, 'odd justa ' + f.odd(x.oddJustaB)))),
       h('div', { class: 'barra-vs', role: 'img', 'aria-label': x.a.nome + ' ' + f.pct(x.pA) + ', ' + x.b.nome + ' ' + f.pct(x.pB) }, h('i', { class: 'a', style: { width: (x.pA * 100).toFixed(1) + '%' } }), h('i', { class: 'b', style: { width: (x.pB * 100).toFixed(1) + '%' } })),
+      st.ladoALado ? cartoesLadoALado(corrida, x) : null,
       h('div', { class: 'grade-2' },
         h('div', { class: 'pilha pilha--p' }, h('div', { class: 'rotulo' }, 'Por que'),
           x.motivos && x.motivos.length ? h('ul', { class: 'motivos' }, x.motivos.map(function (m) { return h('li', null, m); })) : h('p', { class: 'mudo' }, 'Sem diferenças claras entre os dois.'),
           x.ressalvas && x.ressalvas.length ? [h('div', { class: 'rotulo', style: { 'margin-top': '6px' } }, 'Cuidado'), h('ul', { class: 'motivos' }, x.ressalvas.map(function (m) { return h('li', null, m); }))] : null),
         h('div', { class: 'pilha pilha--p' }, h('div', { class: 'rotulo' }, 'A odd oferecida vale a pena?'),
-          h('div', { class: 'linha' }, c.campo('Odd de ' + x.a.nome, h('input', { type: 'text', inputmode: 'decimal', id: 'odd-a', value: st.oddA || '', placeholder: 'ex.: 1.65', style: { width: '110px' }, oninput: function (e) { st.oddA = e.target.value; G.atualizar(); } })), blocoValor(oa)),
-          h('div', { class: 'linha' }, c.campo('Odd de ' + x.b.nome, h('input', { type: 'text', inputmode: 'decimal', id: 'odd-b', value: st.oddB || '', placeholder: 'ex.: 2.10', style: { width: '110px' }, oninput: function (e) { st.oddB = e.target.value; G.atualizar(); } })), blocoValor(ob)),
+          h('div', { class: 'linha' }, c.campo('Odd de ' + x.a.nome, h('input', { type: 'text', inputmode: 'decimal', id: 'odd-a', value: st.oddA || '', placeholder: 'ex.: 1.65', style: { width: '110px' }, oninput: function (e) { st.oddA = e.target.value; sincronizarAbaAtiva(st); G.atualizar(); } })), blocoValor(oa)),
+          h('div', { class: 'linha' }, c.campo('Odd de ' + x.b.nome, h('input', { type: 'text', inputmode: 'decimal', id: 'odd-b', value: st.oddB || '', placeholder: 'ex.: 2.10', style: { width: '110px' }, oninput: function (e) { st.oddB = e.target.value; sincronizarAbaAtiva(st); G.atualizar(); } })), blocoValor(ob)),
           margem !== null ? h('span', { class: 'fraco pequeno' }, 'Margem da casa neste confronto: ' + (margem * 100).toFixed(1) + '%.') : null,
           h('span', { class: 'fraco pequeno' }, 'O valor esperado compara a odd com a chance estimada pelo modelo. É uma estimativa, não uma garantia.'))),
       h('details', { class: 'mais', id: 'det-fatores', open: st.verFatores, ontoggle: function (e) { st.verFatores = e.target.open; } }, h('summary', null, 'Comparar fator por fator'),
@@ -237,9 +350,37 @@
   }
 
   // ---------- forma por galgo ----------
-  function blocoForma(corrida, d) {
+  function regiaoAusDe(bx) { return bx >= 1 && bx <= 3 ? 'inside' : bx >= 4 && bx <= 5 ? 'middle' : bx >= 6 && bx <= 8 ? 'outside' : null; }
+
+  function filtrarRunsCard(corrida, d, runs, st) {
+    var tolDist = corrida.pais === 'AUS' ? 12 : 5;
+    var filtradas = runs.filter(function (r) {
+      if (st.fPista && String(r.pistaId) !== String(corrida.pistaId)) return false;
+      if (st.fDist && (!corrida.distancia || Math.abs((r.dist || 0) - corrida.distancia) > tolDist)) return false;
+      if (st.fCat && (!corrida.grade || String(r.grade || '') !== String(corrida.grade))) return false;
+      if (st.fTrap) {
+        if (corrida.pais === 'AUS') {
+          var rgH = regiaoAusDe(d.trap), rgR = regiaoAusDe(r.trap);
+          if (!rgH || rgR !== rgH) return false;
+        } else if (r.trap !== d.trap) {
+          return false;
+        }
+      }
+      return true;
+    });
+    var lim = st.fLim === 'todas' ? filtradas.length : (Number(st.fLim) || 6);
+    return { filtradas: filtradas, visiveis: filtradas.slice(0, lim) };
+  }
+
+  function blocoForma(corrida, d, st) {
     var cao = d.dogId ? G.banco.cao(d.dogId) : null;
-    var runs = d.dogId ? G.banco.runsDe(d.dogId).filter(function (r) { return !corrida.inicio || (r.inicio || 0) < corrida.inicio; }) : [];
+    var todasRuns = d.dogId ? G.banco.runsDe(d.dogId).filter(function (r) { return !corrida.inicio || (r.inicio || 0) < corrida.inicio; }) : [];
+    var recorte = filtrarRunsCard(corrida, d, todasRuns, st);
+    var visiveis = recorte.visiveis;
+    var rrVis = G.motor && G.motor.resumoRuns ? G.motor.resumoRuns(visiveis) : null;
+    var temFiltroAtivo = !!(st.fPista || st.fDist || st.fCat || st.fTrap);
+    var retiradoManual = st.fora && st.fora.indexOf(d.trap) >= 0;
+
     var linhaDados = [
       cao && cao.cor ? cao.cor : null,
       cao && cao.pai && cao.mae ? cao.pai + ' × ' + cao.mae : null,
@@ -247,17 +388,65 @@
       d.cio ? 'cio em ' + f.data(d.cio, true) : null
     ].filter(Boolean).join(' · ');
     var corredor = (corrida.corredores || []).filter(function (x) { return x.trap === d.trap; })[0] || {};
-    return h('div', { class: 'painel pilha pilha--p', id: 'forma-' + d.trap },
+    return h('div', { class: 'painel pilha pilha--p', id: 'forma-' + d.trap, style: retiradoManual ? { opacity: '0.58' } : null },
       h('div', { class: 'linha linha--entre linha--topo' },
         h('div', { class: 'pilha', style: { gap: '2px' } },
-          h('div', { class: 'linha' }, c.cao(d.trap, d.nome || 'Trap vago', d.dogId, { tam: 'g' }), d.idadeMeses ? c.idade(d.idadeMeses, d.faixaEtaria) : null, d.fora ? c.chip(d.motivoFora || 'fora', 'alerta') : null),
+          h('div', { class: 'linha' },
+            c.cao(d.trap, d.nome || 'Trap vago', d.dogId, { tam: 'g', pais: corrida.pais }),
+            d.idadeMeses ? c.idade(d.idadeMeses, d.faixaEtaria) : null,
+            d.fora ? c.chip(d.motivoFora || 'fora', 'alerta') : null),
           linhaDados ? h('span', { class: 'fraco pequeno' }, linhaDados) : null),
-        h('div', { class: 'pilha', style: { gap: '2px', 'text-align': 'right', 'align-items': 'flex-end' } },
-          corredor.treinador ? h('span', { class: 'mudo pequeno' }, 'Treinador: ' + corredor.treinador) : null,
+        h('div', { class: 'pilha', style: { gap: '4px', 'text-align': 'right', 'align-items': 'flex-end' } },
+          h('div', { class: 'linha', style: { gap: '6px' } },
+            corredor.treinador ? h('span', { class: 'mudo pequeno' }, 'Treinador: ' + corredor.treinador) : null,
+            d.dogId && d.motivoFora !== 'vago' ? c.botao(retiradoManual ? 'recolocar na análise' : 'descartar da análise', function () {
+              st.fora = retiradoManual ? st.fora.filter(function (t) { return t !== d.trap; }) : st.fora.concat([d.trap]);
+              G.atualizar();
+            }, { tipo: 'fantasma', pequeno: true, id: 'forma-retirar-' + d.trap }) : null),
           corredor.brt ? h('span', { class: 'mudo pequeno num' }, 'Melhor tempo recente: ' + f.tempo(corredor.brt) + (corredor.brtGrade ? ' ' + corredor.brtGrade : '') + (corredor.brtData ? ' (' + f.data(corredor.brtData) + ')' : '')) : null)),
       corredor.comentario ? h('p', { class: 'mudo', style: { 'font-style': 'italic' } }, '“' + corredor.comentario + '” ', h('span', { class: 'fraco', style: { 'font-style': 'normal' } }, '— ' + (corrida.pais === 'AUS' ? 'RaceHub' : 'Racing Post') + (corredor.spPrev ? ' · odd/SP ' + corredor.spPrev : '') + (corredor.previsaoRP ? ' · tempo previsto ' + f.tempo(corredor.previsaoRP) : ''))) : null,
       !d.fora && d.ajustes && d.ajustes.length ? h('div', { class: 'chips' }, h('span', { class: 'fraco pequeno' }, 'Ajustes do modelo sobre o tempo base ' + f.tempo(d.base) + ':'), d.ajustes.map(function (a) { return c.chip(f.delta(a.seg) + ' s · ' + a.texto, a.seg > 0.004 ? 'alerta' : a.seg < -0.004 ? 'bom' : null); })) : null,
-      c.tabelaForma({ id: 'tab-forma-' + d.trap, runs: runs, limite: 6, pistaId: corrida.pistaId, dist: corrida.distancia }));
+      rrVis && todasRuns.length ? h('div', { class: 'resumo-forma num' },
+        h('span', { class: 'forte' }, (temFiltroAtivo ? 'Médias filtradas (' : 'Médias visíveis (') + visiveis.length + ' de ' + todasRuns.length + '):'),
+        h('span', null, 'T.calc ', h('strong', null, f.tempo(rrVis.calcMed)), rrVis.melhorCalc ? h('span', { class: 'fraco' }, ' (melhor ' + f.tempo(rrVis.melhorCalc) + ')') : null),
+        h('span', null, 'Secc. ', h('strong', null, f.tempo(rrVis.splitMed))),
+        h('span', null, 'Pos. méd. ', h('strong', null, rrVis.posMed !== null ? rrVis.posMed.toFixed(1) + 'º' : '–'), rrVis.n ? h('span', { class: 'fraco' }, ' (' + rrVis.vit + '/' + rrVis.n + ' vit)') : null),
+        h('span', null, 'Rec méd. ', h('strong', null, rrVis.recMed !== null ? f.delta(rrVis.recMed, 1) : '–')),
+        h('span', { class: 'linha', style: { gap: '4px' } }, 'Reta:', c.desgaste(rrVis))) : null,
+      c.tabelaForma({
+        id: 'tab-forma-' + d.trap,
+        runs: visiveis,
+        pistaId: corrida.pistaId,
+        dist: corrida.distancia,
+        pais: corrida.pais,
+        semApagar: temFiltroAtivo,
+        vazio: temFiltroAtivo ? 'Nenhuma corrida deste galgo atende aos filtros selecionados acima.' : 'Nenhuma corrida deste galgo foi capturada ainda.'
+      }));
+  }
+
+  function secaoForma(corrida, analise, st) {
+    var temFiltro = !!(st.fPista || st.fDist || st.fCat || st.fTrap);
+    var rotTrap = corrida.pais === 'AUS' ? 'Mesma região (In/Mid/Out)' : 'Mesmo trap';
+    var barra = h('div', { class: 'barra-filtros painel', style: { padding: '10px 14px', 'align-items': 'center' } },
+      h('span', { class: 'rotulo', style: { 'margin-right': '4px' } }, 'Filtrar histórico:'),
+      c.alternador('f-hist-pista', 'Mesma pista', st.fPista, function (v) { st.fPista = v; G.atualizar(); }, 'Mostrar apenas corridas realizadas nesta mesma pista'),
+      c.alternador('f-hist-dist', 'Mesma distância', st.fDist, function (v) { st.fDist = v; G.atualizar(); }, 'Mostrar apenas corridas nesta mesma distância'),
+      c.alternador('f-hist-cat', 'Mesma categoria', st.fCat, function (v) { st.fCat = v; G.atualizar(); }, 'Mostrar apenas corridas na categoria atual (' + (corrida.grade || '–') + ')'),
+      c.alternador('f-hist-trap', rotTrap, st.fTrap, function (v) { st.fTrap = v; G.atualizar(); }, corrida.pais === 'AUS' ? 'Mostrar apenas corridas na mesma região de boxes (Inside 1–3, Middle 4–5 ou Outside 6–8)' : 'Mostrar apenas corridas largando deste mesmo trap'),
+      temFiltro ? c.botao('Limpar filtros', function () { st.fPista = false; st.fDist = false; st.fCat = false; st.fTrap = false; G.atualizar(); }, { tipo: 'fantasma', pequeno: true, id: 'f-hist-limpar' }) : null,
+      h('span', { class: 'linha', style: { 'margin-left': 'auto', gap: '6px' } },
+        h('span', { class: 'pequeno mudo' }, 'Corridas por card:'),
+        c.grupo('f-hist-lim', [
+          { chave: '3', rotulo: '3' },
+          { chave: '5', rotulo: '5' },
+          { chave: '6', rotulo: '6' },
+          { chave: '10', rotulo: '10' },
+          { chave: 'todas', rotulo: 'Todas' }
+        ], st.fLim || '6', function (v) { st.fLim = v; G.atualizar(); })));
+    return c.secao('Forma de cada galgo',
+      temFiltro ? 'exibindo apenas corridas compatíveis com os filtros marcados (médias recalculadas)' : 'linhas apagadas = outra pista ou distância (não entram no tempo esperado)',
+      barra,
+      analise.caes.filter(function (d) { return d.dogId; }).map(function (d) { return blocoForma(corrida, d, st); }));
   }
 
   // ---------- estatísticas do site ----------
@@ -434,7 +623,7 @@
               c.cao(av.b.trap, av.b.nome, av.b.dogId, { tam: 'p' }),
               chipForca,
               av.recomendado ? h('span', { class: 'num fraco pequeno' }, 'odd justa ' + f.odd(av.oddJustaA)) : null),
-            c.botao('calcular odd', function () { st.a = av.a.trap; st.b = av.b.trap; G.atualizar(); var el = document.getElementById('confronto'); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); },
+            c.botao('comparar duelo', function () { selecionarParAvb(st, av.a.trap, av.b.trap, false); G.atualizar(); var el = document.getElementById('confronto'); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); },
               { tipo: 'fantasma', pequeno: true, id: 'prot-avb-' + av.a.trap + '-' + av.b.trap })),
           h('ul', { class: 'motivos pequeno' },
             h('li', null, h('strong', null, 'Adaptação às traps: '), av.adaptacaoTraps),
@@ -595,7 +784,7 @@
               c.cao(av.b.trap, av.b.nome, av.b.dogId, { tam: 'p' }),
               chipForca,
               av.recomendado ? h('span', { class: 'num fraco pequeno' }, 'odd justa ' + f.odd(av.oddJustaA)) : null),
-            c.botao('calcular odd', function () { st.a = av.a.trap; st.b = av.b.trap; G.atualizar(); var el = document.getElementById('confronto'); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); },
+            c.botao('comparar duelo', function () { selecionarParAvb(st, av.a.trap, av.b.trap, false); G.atualizar(); var el = document.getElementById('confronto'); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); },
               { tipo: 'fantasma', pequeno: true, id: 'prot-avb-' + av.a.trap + '-' + av.b.trap })),
           h('ul', { class: 'motivos pequeno' },
             h('li', null, h('strong', null, 'Vantagem: '), av.vantagemPrincipal),
@@ -702,8 +891,16 @@
     if (!corrida) {
       return { titulo: 'Corrida não encontrada', corpo: c.vazio('Esta corrida não está no painel', 'Ela pode ter sido apagada, ou o endereço está incompleto.', h('a', { class: 'btn btn--primario', href: G.url('corridas') }, 'Ver as corridas')) };
     }
-    var st = G.ui('corrida:' + corrida.id, { fora: [], a: null, b: null, oddA: '', oddB: '', oddsVencedor: {}, verOddsMercado: false, verFichasTecnicas: false, verFatores: false });
-    if (ctx.consulta.a && ctx.consulta.b && !st.lidoDaUrl) { st.a = Number(ctx.consulta.a); st.b = Number(ctx.consulta.b); st.lidoDaUrl = true; }
+    var st = G.ui('corrida:' + corrida.id, {
+      fora: [], a: null, b: null, oddA: '', oddB: '', abasAvb: [], abaAvbIdx: 0, ladoALado: false,
+      fPista: false, fDist: false, fCat: false, fTrap: false, fLim: '6',
+      oddsVencedor: {}, verOddsMercado: false, verFichasTecnicas: false, verFatores: false
+    });
+    var chaveParUrl = (ctx.consulta.a && ctx.consulta.b) ? (ctx.consulta.a + '-' + ctx.consulta.b) : '';
+    if (chaveParUrl && st.lidoDaUrl !== chaveParUrl) {
+      selecionarParAvb(st, Number(ctx.consulta.a), Number(ctx.consulta.b), false);
+      st.lidoDaUrl = chaveParUrl;
+    }
     var analise = G.banco.analise(corrida.id, { fora: st.fora });
     var prot = analise && analise.ok && G.banco.protocolo ? G.banco.protocolo(corrida.id, {
       fora: st.fora,
@@ -711,10 +908,12 @@
       parSelecionado: st.a && st.b ? { a: st.a, b: st.b, oddA: st.oddA, oddB: st.oddB } : null
     }) : null;
     var viz = vizinhas(corrida);
+    var urlAoVivo = './ao-vivo.html' + (corrida.pais ? '?pais=' + encodeURIComponent(corrida.pais) + (corrida.pista ? '&pista=' + encodeURIComponent(corrida.pista) : '') : '');
     var acoes = [
       viz.anterior ? h('a', { class: 'btn', href: G.url('corrida', viz.anterior.id), title: 'Corrida anterior desta reunião' }, '← ' + (viz.anterior.hora || '')) : null,
       viz.proxima ? h('a', { class: 'btn', href: G.url('corrida', viz.proxima.id), title: 'Próxima corrida desta reunião' }, (viz.proxima.hora || '') + ' →') : null,
       prot && prot.ok ? c.botao('Copiar análise técnica', function () { copiarTexto(prot.textoFormatado); }, { id: 'copiar-analise', titulo: 'Copia o parecer técnico completo (Top 3, ordem prevista, AVBs e consistência) em texto pronto para enviar' }) : null,
+      h('a', { class: 'btn', href: urlAoVivo, target: '_blank', rel: 'noopener', title: 'Abre a transmissão ao vivo em outra página fora do painel' }, 'Ao vivo ↗'),
       linkSite(corrida, 'form', 'Abrir no site'),
       corrida.inicio && corrida.inicio < Date.now() - 5 * 60000 && !(G.banco.resultado(corrida.id) || {}).completo ? linkResultadoSite(corrida, 'Resultado no site') : null
     ];
@@ -755,12 +954,12 @@
     corpo.push(secaoProtocolo(corrida, prot, st));
     corpo.push(c.secao('Confrontos A × B', 'quem chega na frente de quem',
       h('div', { class: 'grade-2' }, matriz(analise, st), melhores(analise, st)),
-      confronto(analise, st)));
+      confronto(corrida, analise, st)));
     corpo.push(h('div', { class: 'grade-2' },
       h('div', { class: 'painel' }, graficoTempos(analise)),
       h('div', { class: 'secao' }, h('div', { class: 'secao__cab' }, h('h2', null, 'Largada e primeira curva'), h('span', { class: 'mudo' }, 'retrospecto recente; quem lidera na primeira curva vence perto de metade das vezes')), tabelaRitmo(analise))));
     corpo.push(blocoResultado(corrida, analise, prot));
-    corpo.push(c.secao('Forma de cada galgo', 'linhas apagadas = outra pista ou distância (não entram no tempo esperado)', analise.caes.filter(function (d) { return d.dogId; }).map(function (d) { return blocoForma(corrida, d); })));
+    corpo.push(secaoForma(corrida, analise, st));
     var stats = tabelaStats(corrida, analise);
     if (stats) corpo.push(c.secao('Retrospecto no site', null, stats));
     corpo.push(h('p', { class: 'fraco pequeno' }, 'As chances vêm de um modelo estatístico sobre tempos passados. Corrida de galgo tem trânsito, tropeços e dias ruins: nenhuma chance aqui é garantia. Aposte só o que pode perder.'));

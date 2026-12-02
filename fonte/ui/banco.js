@@ -320,6 +320,20 @@
     return res;
   }
 
+  var cachePerfilPista = { versao: -1, mapa: null };
+  function perfilPista(pistaId) {
+    if (!pistaId || !G.motor.perfilPista) return null;
+    if (cachePerfilPista.versao !== G.estado.versaoDados || !cachePerfilPista.mapa) {
+      cachePerfilPista = { versao: G.estado.versaoDados, mapa: Object.create(null) };
+    }
+    var k = String(pistaId);
+    if (!chaveSegura(k)) return null;
+    if (!TEM.call(cachePerfilPista.mapa, k)) {
+      cachePerfilPista.mapa[k] = G.motor.perfilPista(k, B.dados);
+    }
+    return cachePerfilPista.mapa[k];
+  }
+
   /** Protocolo técnico completo da corrida (Top 3, ordem prevista, dinâmica de vizinhos, mercado e AVBs consistentes). */
   function protocolo(raceId, opc) {
     var c = corrida(raceId);
@@ -334,6 +348,7 @@
   B.iniciar = iniciar;
   B.ingerir = ingerir;
   B.mesclarLote = mesclarLote;
+  B.perfilPista = perfilPista;
   B.protocolo = protocolo;
   B.exportar = exportar;
   B.importarCopia = importarCopia;

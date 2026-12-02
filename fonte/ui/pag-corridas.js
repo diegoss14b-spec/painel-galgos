@@ -180,7 +180,14 @@
     }
     corpo.push(h('p', { class: 'fraco pequeno' }, 'Horários principais no fuso deste computador; ao lado, a hora local na pista (Reino Unido, Irlanda ou Austrália).'));
 
-    return { titulo: 'Corridas', acoes: [c.botao('Abrir o site', function () { G.ponte.abrirSite(); }, { id: 'abrir-site-topo', titulo: 'Abre o Racing Post em outra aba, ligada a este painel' })], corpo: corpo };
+    return {
+      titulo: 'Corridas',
+      acoes: [
+        h('a', { class: 'btn', href: './ao-vivo.html', target: '_blank', rel: 'noopener', title: 'Abre a página externa de transmissões ao vivo em outra aba' }, 'Ao vivo ↗'),
+        c.botao('Abrir o site', function () { G.ponte.abrirSite(); }, { id: 'abrir-site-topo', titulo: 'Abre o Racing Post em outra aba, ligada a este painel' })
+      ],
+      corpo: corpo
+    };
   }
 
   G.registrar('corridas', { titulo: 'Corridas', render: render });

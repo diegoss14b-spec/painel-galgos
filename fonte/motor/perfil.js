@@ -466,6 +466,164 @@
     };
   }
 
+  /** Classifica o perfil estatístico de uma pista (confirmação de favoritos, variância/trânsito e trap de destaque)
+      usando apenas resultados e corridas reais guardados no banco. Exige >= 8 corridas para rotular o perfil. */
+  function perfilPista(pistaId, banco) {
+    if (pistaId === null || pistaId === undefined || pistaId === '' || !banco || typeof banco !== 'object') return null;
+    var pid = String(pistaId);
+    if (pid === '__proto__' || (pid in Object.prototype)) return null;
+
+    var objPista = banco.pistas && TEM.call(banco.pistas, pid) ? banco.pistas[pid] : null;
+    var mapaCorridas = banco.corridas && typeof banco.corridas === 'object' ? banco.corridas : {};
+    var mapaRes = banco.resultados && typeof banco.resultados === 'object' ? banco.resultados : {};
+    var mapaRuns = banco.runs && typeof banco.runs === 'object' ? banco.runs : {};
+    var ehAus = (objPista && objPista.pais === 'AUS') || /^au:/i.test(pid);
+
+    var favCorridas = Object.create(null);
+    var nFav = 0, vitFav = 0, top3Fav = 0;
+
+    // 1. Resultados completos/parciais da pista
+    Object.keys(mapaRes).forEach(function (rid) {
+      var r = mapaRes[rid];
+      if (!r || String(r.pistaId) !== pid || !Array.isArray(r.ordem) || r.ordem.length < 3) return;
+      var comSp = r.ordem.filter(function (o) { return o && !o.naoCorreu && typeof o.spDec === 'number' && o.spDec > 1; });
+      var favTrap = null, favPos = null;
+      if (comSp.length >= 4) {
+        var menorSp = Math.min.apply(null, comSp.map(function (o) { return o.spDec; }));
+        var favs = comSp.filter(function (o) { return Math.abs(o.spDec - menorSp) < 1e-6; });
+        favTrap = favs[0].trap;
+        favPos = favs.some(function (o) { return o.pos === 1; }) ? 1
+          : favs.some(function (o) { return typeof o.pos === 'number' && o.pos >= 1 && o.pos <= 3; }) ? 2 : 4;
+      } else {
+        var cor = mapaCorridas[rid];
+        if (cor && Array.isArray(cor.postPick) && cor.postPick.length > 0 && r.completo) {
+          favTrap = cor.postPick[0];
+          var itemPP = r.ordem.filter(function (o) { return o && o.trap === favTrap && !o.naoCorreu; })[0];
+          if (itemPP && typeof itemPP.pos === 'number') favPos = itemPP.pos;
+        }
+      }
+      if (favTrap !== null && favPos !== null) {
+        var chRes = r.data && r.hora ? (r.data + '|' + r.hora) : ('id:' + rid);
+        favCorridas[chRes] = true;
+        favCorridas['id:' + rid] = true;
+        nFav++;
+        if (favPos === 1) vitFav++;
+        if (favPos >= 1 && favPos <= 3) top3Fav++;
+      }
+    });
+
+    // 2. Corridas históricas em `runs` nesta pista onde o favorito está marcado (`r.fav === true`) e trânsito (`obs`)
+    var nObs = 0, nComTransito = 0;
+    Object.keys(mapaRuns).forEach(function (dogId) {
+      var m = mapaRuns[dogId];
+      if (!m || typeof m !== 'object') return;
+      Object.keys(m).forEach(function (k) {
+        var r = m[k];
+        if (!r || r.trial || r.estado === 'nr' || String(r.pistaId) !== pid) return;
+        if (r.obs && String(r.obs).trim() && G.motor.remarks) {
+          nObs++;
+          if (!G.motor.remarks.ler(r.obs).limpa) nComTransito++;
+        }
+        if (r.fav && typeof r.pos === 'number' && r.pos >= 1) {
+          var ch = r.raceId ? ('id:' + r.raceId) : (r.data ? (r.data + '|' + (r.hora || '') + '|' + (r.dist || '')) : null);
+          if (ch && !favCorridas[ch]) {
+            favCorridas[ch] = true;
+            nFav++;
+            if (r.pos === 1) vitFav++;
+            if (r.pos <= 3) top3Fav++;
+          }
+        }
+      });
+    });
+
+    // 3. Viés de trap (quando houver janela suficiente >= 24 corridas)
+    var trapDestaque = null;
+    var nBoxes = ehAus ? 8 : 6;
+    var limiarTrap = ehAus ? 0.21 : 0.25;
+    var accTrap = {};
+    for (var ti = 1; ti <= nBoxes; ti++) accTrap[ti] = { larg: 0, vit: 0 };
+    Object.keys(mapaRes).forEach(function (rid) {
+      var r = mapaRes[rid];
+      if (!r || String(r.pistaId) !== pid || !Array.isArray(r.ordem)) return;
+      r.ordem.forEach(function (o) {
+        if (!o || o.naoCorreu || !(o.trap >= 1 && o.trap <= nBoxes)) return;
+        accTrap[o.trap].larg++;
+        if (o.pos === 1) accTrap[o.trap].vit++;
+      });
+    });
+    var melhorT = null, melhorTx = 0;
+    for (var tj = 1; tj <= nBoxes; tj++) {
+      if (accTrap[tj].larg >= 6) {
+        var tx = accTrap[tj].vit / accTrap[tj].larg;
+        if (tx >= limiarTrap && tx > melhorTx) { melhorTx = tx; melhorT = tj; }
+      }
+    }
+    if (melhorT !== null) {
+      trapDestaque = { trap: melhorT, taxa: arred3(melhorTx), rotulo: (ehAus ? 'Box ' : 'Trap ') + melhorT + ' forte (' + Math.round(melhorTx * 100) + '%)' };
+    }
+
+    var taxaFav = nFav > 0 ? arred3(vitFav / nFav) : null;
+    var taxaTop3 = nFav > 0 ? arred3(top3Fav / nFav) : null;
+    var taxaTransito = nObs >= 15 ? arred3(nComTransito / nObs) : null;
+
+    if (nFav < 8) {
+      return {
+        codigo: 'amostra_curta',
+        rotulo: null,
+        tipo: 'contorno',
+        nFav: nFav,
+        taxaFav: taxaFav,
+        taxaTop3: taxaTop3,
+        taxaTransito: taxaTransito,
+        trapDestaque: trapDestaque,
+        dica: 'Amostra ainda pequena nesta pista (' + nFav + ' corridas com favorito apurado).'
+      };
+    }
+
+    var pctFav = Math.round(taxaFav * 100);
+    var pctT3 = Math.round(taxaTop3 * 100);
+    var notaTr = taxaTransito !== null ? ' · trânsito em ' + Math.round(taxaTransito * 100) + '% das corridas' : '';
+
+    if (taxaFav >= (ehAus ? 0.36 : 0.37)) {
+      return {
+        codigo: 'favoritos',
+        rotulo: 'Boa p/ favoritos',
+        tipo: 'bom',
+        nFav: nFav,
+        taxaFav: taxaFav,
+        taxaTop3: taxaTop3,
+        taxaTransito: taxaTransito,
+        trapDestaque: trapDestaque,
+        dica: 'Favoritos venceram ' + pctFav + '% das ' + nFav + ' corridas apuradas nesta pista (Top 3 em ' + pctT3 + '%' + notaTr + ').'
+      };
+    }
+    if (taxaFav <= (ehAus ? 0.21 : 0.24) || (taxaTransito !== null && taxaTransito >= 0.56 && taxaFav < 0.31)) {
+      return {
+        codigo: 'variancia',
+        rotulo: 'Alta variância',
+        tipo: 'alerta',
+        nFav: nFav,
+        taxaFav: taxaFav,
+        taxaTop3: taxaTop3,
+        taxaTransito: taxaTransito,
+        trapDestaque: trapDestaque,
+        dica: 'Favoritos venceram apenas ' + pctFav + '% de ' + nFav + ' corridas apuradas nesta pista (Top 3 em ' + pctT3 + '%' + notaTr + ') — exija margem maior nos confrontos AvB.'
+      };
+    }
+    return {
+      codigo: 'equilibrada',
+      rotulo: 'Pista equilibrada · Top 3 & AvB',
+      tipo: 'info',
+      nFav: nFav,
+      taxaFav: taxaFav,
+      taxaTop3: taxaTop3,
+      taxaTransito: taxaTransito,
+      trapDestaque: trapDestaque,
+      dica: 'Confirmação regular de favoritos (' + pctFav + '% de vitória e ' + pctT3 + '% no Top 3 em ' + nFav + ' corridas apuradas' + notaTr + ').'
+    };
+  }
+
   G.motor.perfil = perfil;
   G.motor.pistaResumo = pistaResumo;
+  G.motor.perfilPista = perfilPista;
 })(typeof window !== 'undefined' ? (window.G = window.G || {}) : (globalThis.G = globalThis.G || {}));
