@@ -257,7 +257,7 @@
             c.toast('Filtro salvo removido.');
             G.atualizar();
           }, { tipo: 'fantasma', pequeno: true, id: 'scanner-excluir-salvo' }) : null,
-          h('input', { type: 'text', id: 'scanner-nome-salvar', value: st.nomeSalvar || '', placeholder: 'Nome p/ salvar filtro…', style: { width: '160px', 'min-height': '28px', padding: '2px 8px' }, oninput: function (e) { st.nomeSalvar = e.target.value; } }),
+          h('input', { type: 'text', id: 'scanner-nome-salvar', value: st.nomeSalvar || '', placeholder: 'Nome p/ salvar filtro…', style: { width: '165px', 'max-width': '100%', padding: '4px 8px' }, oninput: function (e) { st.nomeSalvar = e.target.value; } }),
           c.botao('Salvar filtro', function () {
             var nm = String(st.nomeSalvar || '').trim().slice(0, 40);
             if (!nm) { c.toast('Digite um nome curto antes de salvar o filtro.'); return; }
@@ -329,39 +329,36 @@
         ? 'Nenhum confronto atende a todos os critérios marcados acima. Experimente relaxar a chance mínima ou desmarcar filtros restritivos.'
         : 'Nenhuma corrida com aba Form/histórico analisável nesta data (' + f.data(st.data, true) + '). Escolha outra data ou capture a aba Form das corridas.',
       colunas: [
-        { chave: 'hora', rotulo: 'Hora', valor: function (l) { return l.corrida.inicio || 0; }, celula: function (l) {
-          return h('span', { class: 'linha', style: { gap: '5px', 'flex-wrap': 'nowrap' } },
-            h('span', { class: 'corrida-linha__hora' }, f.hora(l.corrida.inicio)),
-            h('span', { class: 'fraco pequeno num' }, l.corrida.hora || ''));
-        } },
-        { chave: 'largada', rotulo: 'Largada', celula: function (l) {
-          return l.corrida.inicio && Math.abs(l.corrida.inicio - Date.now()) < 18 * 3600000 ? c.largada(l.corrida.inicio) : h('span', { class: 'fraco' }, f.data(l.corrida.data));
-        } },
-        { chave: 'pista', rotulo: 'Pista · Prova', valor: function (l) { return (l.corrida.pista || '') + ' ' + (l.corrida.numero || 0); }, celula: function (l) {
+        { chave: 'hora', rotulo: 'Prova', classe: 'sc-col-prova', valor: function (l) { return l.corrida.inicio || 0; }, celula: function (l) {
           var sigla = l.corrida.pais === 'AUS' ? ' · AUS' : l.corrida.pais === 'IRE' ? ' · IRL' : '';
+          var cont = l.corrida.inicio && Math.abs(l.corrida.inicio - Date.now()) < 18 * 3600000 ? f.contagem(l.corrida.inicio) : f.data(l.corrida.data);
           return h('div', { class: 'pilha', style: { gap: '1px' } },
-            h('span', { class: 'forte' }, l.corrida.pista, sigla ? h('span', { class: 'fraco', style: { 'font-weight': '400' } }, sigla) : null),
-            h('span', { class: 'pequeno mudo' }, (l.corrida.numero ? 'R' + l.corrida.numero : 'Corrida') + ' · ' + (l.corrida.grade || '–') + (l.corrida.distancia ? ' · ' + l.corrida.distancia + 'm' : '')));
+            h('span', { class: 'linha', style: { gap: '5px' } },
+              h('span', { class: 'corrida-linha__hora' }, f.hora(l.corrida.inicio)),
+              h('span', { class: 'forte' }, l.corrida.pista),
+              sigla ? h('span', { class: 'fraco pequeno' }, sigla) : null),
+            h('span', { class: 'pequeno mudo num' }, (l.corrida.numero ? 'R' + l.corrida.numero : 'Prova') + ' · ' + (l.corrida.grade || '–') + (l.corrida.distancia ? ' ' + l.corrida.distancia + 'm' : '') + (cont ? ' · ' + cont : '')));
         } },
-        { chave: 'duelo', rotulo: 'Confronto (Galgo A vence Galgo B)', celula: function (l) {
-          return h('span', { class: 'linha', style: { gap: '6px', 'flex-wrap': 'nowrap' } },
-            c.cao(l.a.trap, l.a.nome, null, { semLink: true, pais: l.corrida.pais }),
-            h('span', { class: 'pequeno fraco num' }, '(' + l.a.rank + 'º)'),
-            h('span', { class: 'fraco pequeno' }, 'vence'),
-            c.cao(l.b.trap, l.b.nome, null, { semLink: true, pais: l.corrida.pais }),
-            h('span', { class: 'pequeno fraco num' }, '(' + l.b.rank + 'º)'));
+        { chave: 'duelo', rotulo: 'Confronto (A vence B)', celula: function (l) {
+          return h('div', { class: 'pilha', style: { gap: '2px' } },
+            h('span', { class: 'linha', style: { gap: '5px', 'flex-wrap': 'nowrap' } },
+              c.cao(l.a.trap, l.a.nome, null, { semLink: true, pais: l.corrida.pais, tam: 'p' }),
+              h('span', { class: 'pequeno fraco num' }, '(' + l.a.rank + 'º)')),
+            h('span', { class: 'linha', style: { gap: '5px', 'flex-wrap': 'nowrap' } },
+              h('span', { class: 'fraco pequeno' }, 'vence'),
+              c.cao(l.b.trap, l.b.nome, null, { semLink: true, pais: l.corrida.pais, tam: 'p' }),
+              h('span', { class: 'pequeno fraco num' }, '(' + l.b.rank + 'º)')));
         } },
-        { chave: 'p', rotulo: 'Chance', dirInicial: -1, valor: function (l) { return l.p; }, celula: function (l) {
-          return c.medidor(l.p, f.pct(l.p));
-        } },
-        { chave: 'justa', rotulo: 'Odd justa', classe: 'num', valor: function (l) { return l.oddJusta; }, celula: function (l) {
-          return h('span', { class: 'forte' }, f.odd(l.oddJusta));
+        { chave: 'p', rotulo: 'Chance · Justa', dirInicial: -1, valor: function (l) { return l.p; }, celula: function (l) {
+          return h('div', { class: 'pilha', style: { gap: '1px' } },
+            h('span', { class: 'num forte' }, f.pct(l.p)),
+            h('span', { class: 'pequeno mudo num' }, 'justa ' + f.odd(l.oddJusta)));
         } },
         { chave: 'vt', rotulo: 'Vant. tempo', classe: 'num', dirInicial: -1, dica: 'Diferença de tempo esperado a favor do Galgo A (segundos)', valor: function (l) { return l.vantTempo; }, celula: function (l) {
-          return l.vantTempo !== null ? f.delta(l.vantTempo) + ' s' : '–';
+          return l.vantTempo !== null ? f.delta(l.vantTempo) + '\u00a0s' : '–';
         } },
         { chave: 'vs', rotulo: 'Vant. split', classe: 'num', dirInicial: -1, dica: 'Diferença de seccional típico a favor do Galgo A (positivo = A larga mais rápido)', valor: function (l) { return l.vantSplit; }, celula: function (l) {
-          return l.vantSplit !== null ? f.delta(l.vantSplit) + ' s' : '–';
+          return l.vantSplit !== null ? f.delta(l.vantSplit) + '\u00a0s' : '–';
         } },
         { chave: 'retaB', rotulo: 'Reta de B', dica: 'Comportamento do adversário (Galgo B) na reta final: Fumante = costuma perder posições no fim', dirInicial: -1, valor: function (l) { return l.b.desgasteMed; }, celula: function (l) {
           return c.desgaste(l.b);

@@ -142,7 +142,12 @@
     var atual = estado.rota.pagina;
     var grupo = (paginas[atual] && paginas[atual].grupo) || atual;
     Array.prototype.forEach.call(document.querySelectorAll('.nav a'), function (a) {
-      if (a.dataset.pagina === grupo) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+      if (a.dataset.pagina === grupo) {
+        a.setAttribute('aria-current', 'page');
+        try { if (window.innerWidth <= 900 && a.scrollIntoView) a.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
+      } else {
+        a.removeAttribute('aria-current');
+      }
     });
   }
 

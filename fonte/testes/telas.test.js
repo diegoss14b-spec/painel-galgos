@@ -45,7 +45,7 @@ function abrir(hash, rotulo) {
 }
 
 const NAO_CLICAR = /btn--perigo/;
-const IDS_FORA = { 'abrir-site': 1, 'abrir-site-topo': 1, 'salvar-copia': 1, 'escolher-arquivo': 1, 'restaurar-copia': 1, 'remover-exemplo': 1, 'botao-tema': 1, 'apagar-antigas': 1, 'apagar-tudo': 1, 'baixar-userscript': 1, 'btn-sync-gbgb': 1, 'btn-sync-gbgb-vazio': 1, 'btn-sync-gbgb-dados': 1, 'btn-sync-aus': 1, 'btn-sync-aus-vazio': 1, 'btn-sync-aus-dados': 1 };
+const IDS_FORA = { 'abrir-site': 1, 'abrir-site-topo': 1, 'salvar-copia': 1, 'escolher-arquivo': 1, 'restaurar-copia': 1, 'remover-exemplo': 1, 'botao-tema': 1, 'apagar-antigas': 1, 'apagar-tudo': 1, 'baixar-userscript': 1, 'btn-sync-corridas': 1, 'btn-sync-gbgb': 1, 'btn-sync-gbgb-vazio': 1, 'btn-sync-gbgb-dados': 1, 'btn-sync-aus': 1, 'btn-sync-aus-vazio': 1, 'btn-sync-aus-dados': 1 };
 
 /** Clica em cada botão seguro da tela (um por vez, redesenhando) e confere que nada quebra. */
 function clicarTudo(hash, rotulo, limite) {

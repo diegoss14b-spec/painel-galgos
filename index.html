@@ -190,18 +190,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .barra-filtros { display: flex; align-items: flex-end; gap: 10px 14px; flex-wrap: wrap; }
 
-@media (max-width: 900px) {
-  .app { grid-template-columns: minmax(0, 1fr); }
-  .trilho { position: static; height: auto; flex-direction: row; align-items: center; gap: 8px; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--borda); overflow-x: auto; }
-  .marca { padding: 0 4px; }
-  .marca__sub { display: none; }
-  .nav { flex-direction: row; }
-  .nav a { white-space: nowrap; padding: 6px 10px; }
-  .nav a .conta { display: none; }
-  .trilho__pe { margin: 0 0 0 auto; flex-direction: row; align-items: center; padding: 0; white-space: nowrap; }
-  .cabecalho { position: static; }
-}
-
 /* ---------- controles ---------- */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -451,6 +439,71 @@ details.mais[open] > summary::before { content: "▾ "; }
 .aba-duelo--ativa .aba-duelo__ir { color: var(--acento); }
 .aba-duelo__fechar { border: 0; border-left: 1px solid var(--borda); background: transparent; padding: 4px 6px; font-size: var(--t-12); color: var(--tinta-3); cursor: pointer; }
 .aba-duelo__fechar:hover { color: var(--critico-tinta); background: var(--critico-fundo); }
+
+/* ---------- adaptação mobile e telas de toque ---------- */
+@media (max-width: 900px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .trilho {
+    position: sticky; top: 0; z-index: 30; height: auto;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "marca pe" "nav nav";
+    align-items: center; gap: 6px 8px;
+    padding: 8px max(12px, env(safe-area-inset-right, 0px)) 6px max(12px, env(safe-area-inset-left, 0px));
+    border-right: 0; border-bottom: 1px solid var(--borda); overflow: visible;
+  }
+  .marca { grid-area: marca; padding: 0; gap: 8px; min-width: 0; }
+  .marca__nome { font-size: 0.9375rem; white-space: nowrap; }
+  .marca__sub { display: none; }
+  .marca__traps i { width: 5px; height: 18px; }
+  .trilho__pe { grid-area: pe; margin: 0; flex-direction: row; align-items: center; gap: 6px; padding: 0; white-space: nowrap; }
+  .trilho__pe > .num { display: none; }
+  .nav {
+    grid-area: nav; display: flex; flex-direction: row; gap: 4px;
+    overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+    border-top: 1px solid var(--borda); padding: 6px 0 2px; margin: 0 -2px;
+  }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav a { white-space: nowrap; padding: 6px 10px; font-size: var(--t-13); min-height: 32px; }
+  .nav a .conta { display: none; }
+  .cabecalho { position: static; padding: 12px max(12px, env(safe-area-inset-right, 0px)) 10px max(12px, env(safe-area-inset-left, 0px)); gap: 8px; }
+  .cabecalho__acoes { margin-left: 0; width: 100%; }
+  .conteudo {
+    padding-block: 12px 40px;
+    padding-left: max(12px, env(safe-area-inset-left, 0px));
+    padding-right: max(12px, env(safe-area-inset-right, 0px));
+    gap: 14px;
+  }
+  /* Evita auto-zoom forçado do iOS Safari em inputs (< 16px) e amplia alvos de toque */
+  .app input[type="text"], .app input[type="search"], .app input[type="number"], .app input[type="date"], .app select, .app textarea {
+    font-size: 16px; min-height: 38px;
+  }
+  label.marcavel { min-height: 34px; padding: 3px 0; gap: 8px; }
+  label.marcavel input[type="checkbox"] { width: 18px; height: 18px; flex: none; margin: 0; }
+  .btn { max-width: 100%; min-height: 34px; }
+  .btn--p { min-height: 30px; padding: 3px 9px; }
+  .tabela thead th { position: static; }
+  .dica { max-width: calc(100vw - 20px); }
+}
+
+@media (max-width: 600px) {
+  .trilho__pe > a { display: none; } /* Em telas estreitas, o estado da captura já fica na aba Dados, liberando espaço no topo */
+  .painel { padding: 12px; }
+  .conteudo .btn:not(.cel) { white-space: normal; text-align: center; line-height: 1.25; }
+  .btn-grupo { display: flex; flex-wrap: wrap; width: 100%; }
+  .btn-grupo button { flex: 1 1 auto; min-height: 34px; padding: 5px 8px; border-left: 0 !important; box-shadow: 0 0 0 0.5px var(--borda); }
+  .barra-filtros > .campo { flex: 1 1 140px; }
+  .barra-filtros > .campo select, .barra-filtros > .campo input { width: 100%; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tile { padding: 10px 12px; }
+  .tile__valor { font-size: 1.375rem; }
+  .tabela th, .tabela td { padding: 6px 7px; }
+  .tabela td.quebra { min-width: 150px; }
+  .tabela td.sc-col-prova { max-width: 145px; white-space: normal; }
+  .vs { gap: 6px 10px; }
+  .vs__prob { font-size: 1.45rem; }
+  .fator { grid-template-columns: minmax(0, 1fr) minmax(74px, 108px) minmax(0, 1fr); gap: 4px 8px; font-size: var(--t-12); }
+  .def { grid-template-columns: minmax(88px, auto) 1fr; gap: 4px 10px; font-size: var(--t-13); }
+}
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 @media print { .trilho, .cabecalho__acoes, .barra-filtros, .toasts { display: none !important; } .app { display: block; } body { background: #fff; } }
@@ -8634,7 +8687,12 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
     var atual = estado.rota.pagina;
     var grupo = (paginas[atual] && paginas[atual].grupo) || atual;
     Array.prototype.forEach.call(document.querySelectorAll('.nav a'), function (a) {
-      if (a.dataset.pagina === grupo) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+      if (a.dataset.pagina === grupo) {
+        a.setAttribute('aria-current', 'page');
+        try { if (window.innerWidth <= 900 && a.scrollIntoView) a.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
+      } else {
+        a.removeAttribute('aria-current');
+      }
     });
   }
 
@@ -8869,16 +8927,32 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
     return caixa;
   };
 
-  // ---------- dica flutuante (uma só para a página inteira) ----------
-  var dicaEl = null;
+  // ---------- dica flutuante (uma só para a página inteira, com suporte a mouse, teclado e toque) ----------
+  var dicaEl = null, dicaToqueEl = null, ouvintesDicaGlobais = false;
+  function contemNo(pai, filho) {
+    var n = filho;
+    while (n) { if (n === pai) return true; n = n.parentNode; }
+    return false;
+  }
+  function garantirOuvintesDica() {
+    if (ouvintesDicaGlobais) return;
+    ouvintesDicaGlobais = true;
+    try { window.addEventListener('scroll', function () { c.esconderDica(); }, { passive: true }); } catch (e) {}
+    try {
+      document.addEventListener('pointerdown', function (ev) {
+        if (dicaToqueEl && !contemNo(dicaToqueEl, ev.target)) c.esconderDica();
+      });
+    } catch (e2) {}
+  }
   function garantirDica() {
+    garantirOuvintesDica();
     if (!dicaEl || !dicaEl.isConnected) { dicaEl = h('div', { class: 'dica', role: 'tooltip', hidden: true }); document.body.appendChild(dicaEl); }
     return dicaEl;
   }
   function posicionar(x, y) {
     var el = garantirDica();
     var r = el.getBoundingClientRect();
-    var px = Math.min(Math.max(8, x + 14), window.innerWidth - r.width - 8);
+    var px = Math.min(Math.max(8, x + 14), Math.max(8, window.innerWidth - r.width - 8));
     var py = y + 18 + r.height > window.innerHeight ? Math.max(8, y - r.height - 12) : y + 18;
     el.style.left = px + 'px';
     el.style.top = py + 'px';
@@ -8891,14 +8965,21 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
     el.hidden = false;
     posicionar(x, y);
   };
-  c.esconderDica = function () { if (dicaEl) dicaEl.hidden = true; };
-  /** Liga uma dica a um elemento (passar do mouse e foco do teclado). conteudo: nó/texto ou função que devolve isso.
+  c.esconderDica = function () { dicaToqueEl = null; if (dicaEl) dicaEl.hidden = true; };
+  /** Liga uma dica a um elemento (passar do mouse, foco do teclado e toque no celular). conteudo: nó/texto ou função que devolve isso.
       opc.semFoco: não cria parada de teclado (use quando a mesma informação está disponível de outro jeito na tela). */
   c.dica = function (el, conteudo, opc) {
     function abrir(x, y) { var v = typeof conteudo === 'function' ? conteudo() : conteudo; if (v) c.mostrarDica(v, x, y); }
-    el.addEventListener('pointerenter', function (e) { abrir(e.clientX, e.clientY); });
-    el.addEventListener('pointermove', function (e) { if (dicaEl && !dicaEl.hidden) posicionar(e.clientX, e.clientY); });
-    el.addEventListener('pointerleave', c.esconderDica);
+    el.addEventListener('pointerenter', function (e) { if (e && e.pointerType === 'touch') return; abrir(e.clientX, e.clientY); });
+    el.addEventListener('pointermove', function (e) { if (e && e.pointerType === 'touch') return; if (dicaEl && !dicaEl.hidden) posicionar(e.clientX, e.clientY); });
+    el.addEventListener('pointerleave', function (e) { if (e && e.pointerType === 'touch') return; c.esconderDica(); });
+    el.addEventListener('pointerup', function (e) {
+      if (!e || e.pointerType !== 'touch' || /^(A|BUTTON|INPUT|SELECT|TEXTAREA|SUMMARY)$/.test(el.tagName)) return;
+      if (dicaToqueEl === el && dicaEl && !dicaEl.hidden) { c.esconderDica(); return; }
+      dicaToqueEl = el;
+      var r = el.getBoundingClientRect();
+      abrir(r.left, r.bottom - 8);
+    });
     el.addEventListener('focus', function () { var r = el.getBoundingClientRect(); abrir(r.left, r.bottom - 12); });
     el.addEventListener('blur', c.esconderDica);
     if (!(opc && opc.semFoco) && !el.hasAttribute('tabindex') && !/^(A|BUTTON|INPUT|SELECT|TEXTAREA|SUMMARY)$/.test(el.tagName)) el.setAttribute('tabindex', '0');
@@ -10264,7 +10345,7 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
       { rotulo: 'Corridas em ' + f.data(st.data), valor: String(todas.length), nota: Object.keys(pistas).length + (Object.keys(pistas).length === 1 ? ' pista' : ' pistas') },
       { rotulo: 'Com análise', valor: String(comAnalise), nota: comAnalise < todas.length ? 'abra a aba Form das outras no site' : 'todas prontas' },
       { rotulo: 'Próxima largada', valor: proxima ? f.hora(proxima.inicio) : '–', nota: proxima ? proxima.pista + ' · ' + f.contagem(proxima.inicio) : 'nenhuma corrida à frente neste dia' },
-      { rotulo: 'Com resultado', valor: String(comResultado), nota: comResultado ? 'veja o placar em Resultados' : 'abra "full meeting results" no site' }
+      { rotulo: 'Com resultado', valor: String(comResultado), nota: comResultado ? 'veja o placar em Resultados' : 'sincroniza automático (AUS / GBGB)' }
     ]));
     corpo.push(filtros);
 
@@ -10294,9 +10375,14 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
     }
     corpo.push(h('p', { class: 'fraco pequeno' }, 'Horários principais no fuso deste computador; ao lado, a hora local na pista (Reino Unido, Irlanda ou Austrália).'));
 
+    var sincRodando = (G.aus && G.aus.estado && G.aus.estado.rodando) || (G.gbgb && G.gbgb.estado && G.gbgb.estado.rodando);
     return {
       titulo: 'Corridas',
       acoes: [
+        (G.aus || G.gbgb) ? c.botao(sincRodando ? 'Sincronizando…' : 'Atualizar dados', function () {
+          if (G.aus && G.aus.sincronizar) G.aus.sincronizar({ forcar: true });
+          if (G.gbgb && G.gbgb.sincronizar) G.gbgb.sincronizar({ forcar: false });
+        }, { id: 'btn-sync-corridas', desabilitado: !!sincRodando, titulo: 'Busca corridas e resultados recentes da Austrália (RaceHub) e do Reino Unido (GBGB)' }) : null,
         h('a', { class: 'btn', href: './ao-vivo.html', target: '_blank', rel: 'noopener', title: 'Abre a página externa de transmissões ao vivo em outra aba' }, 'Ao vivo ↗'),
         c.botao('Abrir o site', function () { G.ponte.abrirSite(); }, { id: 'abrir-site-topo', titulo: 'Abre o Racing Post em outra aba, ligada a este painel' })
       ],
@@ -10567,7 +10653,7 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
             c.toast('Filtro salvo removido.');
             G.atualizar();
           }, { tipo: 'fantasma', pequeno: true, id: 'scanner-excluir-salvo' }) : null,
-          h('input', { type: 'text', id: 'scanner-nome-salvar', value: st.nomeSalvar || '', placeholder: 'Nome p/ salvar filtro…', style: { width: '160px', 'min-height': '28px', padding: '2px 8px' }, oninput: function (e) { st.nomeSalvar = e.target.value; } }),
+          h('input', { type: 'text', id: 'scanner-nome-salvar', value: st.nomeSalvar || '', placeholder: 'Nome p/ salvar filtro…', style: { width: '165px', 'max-width': '100%', padding: '4px 8px' }, oninput: function (e) { st.nomeSalvar = e.target.value; } }),
           c.botao('Salvar filtro', function () {
             var nm = String(st.nomeSalvar || '').trim().slice(0, 40);
             if (!nm) { c.toast('Digite um nome curto antes de salvar o filtro.'); return; }
@@ -10639,39 +10725,36 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
         ? 'Nenhum confronto atende a todos os critérios marcados acima. Experimente relaxar a chance mínima ou desmarcar filtros restritivos.'
         : 'Nenhuma corrida com aba Form/histórico analisável nesta data (' + f.data(st.data, true) + '). Escolha outra data ou capture a aba Form das corridas.',
       colunas: [
-        { chave: 'hora', rotulo: 'Hora', valor: function (l) { return l.corrida.inicio || 0; }, celula: function (l) {
-          return h('span', { class: 'linha', style: { gap: '5px', 'flex-wrap': 'nowrap' } },
-            h('span', { class: 'corrida-linha__hora' }, f.hora(l.corrida.inicio)),
-            h('span', { class: 'fraco pequeno num' }, l.corrida.hora || ''));
-        } },
-        { chave: 'largada', rotulo: 'Largada', celula: function (l) {
-          return l.corrida.inicio && Math.abs(l.corrida.inicio - Date.now()) < 18 * 3600000 ? c.largada(l.corrida.inicio) : h('span', { class: 'fraco' }, f.data(l.corrida.data));
-        } },
-        { chave: 'pista', rotulo: 'Pista · Prova', valor: function (l) { return (l.corrida.pista || '') + ' ' + (l.corrida.numero || 0); }, celula: function (l) {
+        { chave: 'hora', rotulo: 'Prova', classe: 'sc-col-prova', valor: function (l) { return l.corrida.inicio || 0; }, celula: function (l) {
           var sigla = l.corrida.pais === 'AUS' ? ' · AUS' : l.corrida.pais === 'IRE' ? ' · IRL' : '';
+          var cont = l.corrida.inicio && Math.abs(l.corrida.inicio - Date.now()) < 18 * 3600000 ? f.contagem(l.corrida.inicio) : f.data(l.corrida.data);
           return h('div', { class: 'pilha', style: { gap: '1px' } },
-            h('span', { class: 'forte' }, l.corrida.pista, sigla ? h('span', { class: 'fraco', style: { 'font-weight': '400' } }, sigla) : null),
-            h('span', { class: 'pequeno mudo' }, (l.corrida.numero ? 'R' + l.corrida.numero : 'Corrida') + ' · ' + (l.corrida.grade || '–') + (l.corrida.distancia ? ' · ' + l.corrida.distancia + 'm' : '')));
+            h('span', { class: 'linha', style: { gap: '5px' } },
+              h('span', { class: 'corrida-linha__hora' }, f.hora(l.corrida.inicio)),
+              h('span', { class: 'forte' }, l.corrida.pista),
+              sigla ? h('span', { class: 'fraco pequeno' }, sigla) : null),
+            h('span', { class: 'pequeno mudo num' }, (l.corrida.numero ? 'R' + l.corrida.numero : 'Prova') + ' · ' + (l.corrida.grade || '–') + (l.corrida.distancia ? ' ' + l.corrida.distancia + 'm' : '') + (cont ? ' · ' + cont : '')));
         } },
-        { chave: 'duelo', rotulo: 'Confronto (Galgo A vence Galgo B)', celula: function (l) {
-          return h('span', { class: 'linha', style: { gap: '6px', 'flex-wrap': 'nowrap' } },
-            c.cao(l.a.trap, l.a.nome, null, { semLink: true, pais: l.corrida.pais }),
-            h('span', { class: 'pequeno fraco num' }, '(' + l.a.rank + 'º)'),
-            h('span', { class: 'fraco pequeno' }, 'vence'),
-            c.cao(l.b.trap, l.b.nome, null, { semLink: true, pais: l.corrida.pais }),
-            h('span', { class: 'pequeno fraco num' }, '(' + l.b.rank + 'º)'));
+        { chave: 'duelo', rotulo: 'Confronto (A vence B)', celula: function (l) {
+          return h('div', { class: 'pilha', style: { gap: '2px' } },
+            h('span', { class: 'linha', style: { gap: '5px', 'flex-wrap': 'nowrap' } },
+              c.cao(l.a.trap, l.a.nome, null, { semLink: true, pais: l.corrida.pais, tam: 'p' }),
+              h('span', { class: 'pequeno fraco num' }, '(' + l.a.rank + 'º)')),
+            h('span', { class: 'linha', style: { gap: '5px', 'flex-wrap': 'nowrap' } },
+              h('span', { class: 'fraco pequeno' }, 'vence'),
+              c.cao(l.b.trap, l.b.nome, null, { semLink: true, pais: l.corrida.pais, tam: 'p' }),
+              h('span', { class: 'pequeno fraco num' }, '(' + l.b.rank + 'º)')));
         } },
-        { chave: 'p', rotulo: 'Chance', dirInicial: -1, valor: function (l) { return l.p; }, celula: function (l) {
-          return c.medidor(l.p, f.pct(l.p));
-        } },
-        { chave: 'justa', rotulo: 'Odd justa', classe: 'num', valor: function (l) { return l.oddJusta; }, celula: function (l) {
-          return h('span', { class: 'forte' }, f.odd(l.oddJusta));
+        { chave: 'p', rotulo: 'Chance · Justa', dirInicial: -1, valor: function (l) { return l.p; }, celula: function (l) {
+          return h('div', { class: 'pilha', style: { gap: '1px' } },
+            h('span', { class: 'num forte' }, f.pct(l.p)),
+            h('span', { class: 'pequeno mudo num' }, 'justa ' + f.odd(l.oddJusta)));
         } },
         { chave: 'vt', rotulo: 'Vant. tempo', classe: 'num', dirInicial: -1, dica: 'Diferença de tempo esperado a favor do Galgo A (segundos)', valor: function (l) { return l.vantTempo; }, celula: function (l) {
-          return l.vantTempo !== null ? f.delta(l.vantTempo) + ' s' : '–';
+          return l.vantTempo !== null ? f.delta(l.vantTempo) + '\u00a0s' : '–';
         } },
         { chave: 'vs', rotulo: 'Vant. split', classe: 'num', dirInicial: -1, dica: 'Diferença de seccional típico a favor do Galgo A (positivo = A larga mais rápido)', valor: function (l) { return l.vantSplit; }, celula: function (l) {
-          return l.vantSplit !== null ? f.delta(l.vantSplit) + ' s' : '–';
+          return l.vantSplit !== null ? f.delta(l.vantSplit) + '\u00a0s' : '–';
         } },
         { chave: 'retaB', rotulo: 'Reta de B', dica: 'Comportamento do adversário (Galgo B) na reta final: Fumante = costuma perder posições no fim', dirInicial: -1, valor: function (l) { return l.b.desgasteMed; }, celula: function (l) {
           return c.desgaste(l.b);
@@ -10925,9 +11008,9 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
           c.cao(d.trap, d.nome, d.dogId, { pais: corrida.pais }),
           d.rank ? c.chip(d.rank + 'º no modelo · ' + f.pct(d.pVencer), d.rank <= 3 ? 'bom' : 'contorno') : null),
         c.def([
-          ['Tempo esperado', d.mu ? f.tempo(d.mu) + ' s (±' + f.tempo(d.sigma) + ')' : '–'],
-          ['Melhor / Seccional', (d.melhor ? f.tempo(d.melhor) + ' s' : '–') + ' · secc. ' + (d.splitMed ? f.tempo(d.splitMed) + ' s' : '–')],
-          ['Chegada / Rec méd.', (rr && rr.posMed !== null ? rr.posMed.toFixed(1) + 'º' : '–') + ' · rec ' + (d.recMed !== null && d.recMed !== undefined ? f.delta(d.recMed, 1) : '–')],
+          ['Tempo esperado', d.mu ? f.tempo(d.mu) + '\u00a0s (±' + f.tempo(d.sigma) + ')' : '–'],
+          ['Melhor / Secc.', (d.melhor ? f.tempo(d.melhor) + '\u00a0s' : '–') + ' · secc. ' + (d.splitMed ? f.tempo(d.splitMed) + '\u00a0s' : '–')],
+          ['Chegada / Rec', (rr && rr.posMed !== null ? rr.posMed.toFixed(1) + 'º' : '–') + ' · rec ' + (d.recMed !== null && d.recMed !== undefined ? f.delta(d.recMed, 1) : '–')],
           ['Reta / Desgaste', c.desgaste(d)]
         ]),
         c.tabelaForma({ id: 'tab-avb-lado-' + sufixo, runs: runs, limite: 5, pistaId: corrida.pistaId, dist: corrida.distancia, pais: corrida.pais, compacta: true }));
@@ -13092,42 +13175,42 @@ window.G.EXEMPLO = {"rotulo":"dados capturados na criação do painel","dados":{
     var corpo = [
       estado,
       avisos,
-      c.secao('Como capturar', 'leva um minuto para preparar; depois é só navegar', h('div', { class: 'painel' }, passos())),
-      c.secao('O que cada página do site alimenta', null, oQueAlimenta()),
-      c.secao('Sem o favorito: Tampermonkey ou arquivo', null,
-        h('div', { class: 'painel pilha' },
-          h('p', { class: 'mudo' }, 'Quem usa Tampermonkey ou Violentmonkey pode instalar o script automático abaixo (ele liga a captura sozinho toda vez que o site abre, sem precisar clicar no favorito). Se você abriu o site sem passar pelo painel, também pode baixar o arquivo de captura no selo e arrastá-lo para cá.'),
-          h('div', { class: 'linha' },
-            /^https?:/i.test(location.protocol)
-              ? h('a', { class: 'btn btn--primario', href: './captura-galgos.user.js', target: '_blank', rel: 'noopener' }, 'Instalar no Tampermonkey (captura-galgos.user.js)')
-              : c.botao('Baixar captura-galgos.user.js', function () {
-                  var cab = ['// ==UserScript==', '// @name         Captura Galgos (Painel Galgos)', '// @description  Copia para o Painel Galgos o que o próprio site carrega enquanto você navega. Não faz requisições.', '// @version      1.0', '// @match        https://greyhoundbet.racingpost.com/*', '// @run-at       document-start', '// @grant        none', '// ==/UserScript==', '', G.CAPTURA_FONTE || '', ''].join('\n');
-                  G.ponte.salvarArquivo('captura-galgos.user.js', cab);
-                }, { tipo: 'primario', id: 'baixar-userscript' }),
-            c.botao('Escolher arquivo de captura…', function () { entrada.click(); }, { id: 'escolher-arquivo' }),
-            entrada))),
-      c.secao('Sincronização automática: Reino Unido (GBGB) e Austrália (RaceHub)', 'atualiza a cada 20 minutos sem precisar de VPN nem abrir páginas manualmente',
+      c.secao('Sincronização automática (funciona direto no celular e no computador)', 'atualiza a cada 20 minutos sem precisar de extensão nem VPN',
         h('div', { class: 'painel pilha pilha--p' },
           h('div', { class: 'linha linha--entre' },
-            h('span', { class: 'mudo' }, 'Austrália (8 boxes): o GitHub Actions atualiza de 20 em 20 minutos as corridas do dia com fichas completas (tempos, splits, PIR nas curvas, odds) e resultados oficiais encerrados, direto no painel sem VPN.'),
+            h('span', { class: 'mudo' }, 'Austrália (8 boxes): corridas do dia com fichas completas (tempos, splits, PIR nas curvas, odds) e resultados oficiais encerrados via RaceHub.'),
             G.aus ? c.botao(G.aus.estado.rodando ? 'Sincronizando AUS…' : 'Atualizar Austrália agora', function () { G.aus.sincronizar({ forcar: true }); }, { id: 'btn-sync-aus-dados', desabilitado: !!G.aus.estado.rodando }) : null),
           h('div', { class: 'linha linha--entre', style: { 'padding-top': '8px', 'border-top': '1px solid var(--borda)' } },
-            h('span', { class: 'mudo' }, 'Reino Unido (GBGB): o painel consulta sozinho a API oficial (api.gbgb.org.uk) de 20 em 20 minutos para preencher resultados encerrados. Pistas da Irlanda continuam vindo pela aba Results do site.'),
+            h('span', { class: 'mudo' }, 'Reino Unido (GBGB): consulta direta à API oficial (api.gbgb.org.uk) para preencher resultados encerrados das pistas britânicas.'),
             G.gbgb ? c.botao(G.gbgb.estado.rodando ? 'Consultando GBGB…' : 'Atualizar UK (GBGB) agora', function () { G.gbgb.sincronizar({ forcar: false }); }, { id: 'btn-sync-gbgb-dados', desabilitado: !!G.gbgb.estado.rodando }) : null))),
-      c.secao('Cópia de segurança', 'os dados ficam só neste navegador; a cópia serve para trocar de computador ou guardar',
-        h('div', { class: 'linha' },
-          c.botao('Salvar cópia em arquivo', function () {
+      c.secao('Importar capturas ou cópia de segurança (.json)', 'no celular, importe aqui arquivos gerados no computador ou salve seu backup',
+        h('div', { class: 'painel linha' },
+          c.botao('Escolher arquivo .json…', function () { entrada.click(); }, { tipo: 'primario', id: 'escolher-arquivo' }),
+          c.botao('Salvar cópia de segurança', function () {
             var d = new Date();
             var nome = 'painel-galgos-copia-' + d.getFullYear() + (d.getMonth() < 9 ? '0' : '') + (d.getMonth() + 1) + (d.getDate() < 10 ? '0' : '') + d.getDate() + '.json';
             G.ponte.salvarArquivo(nome, JSON.stringify(B.exportar()));
             c.toast('Cópia salva na pasta de downloads: ' + nome);
           }, { id: 'salvar-copia' }),
-          c.botao('Restaurar de um arquivo…', function () { entrada.click(); }, { id: 'restaurar-copia' }))),
+          c.botao('Restaurar cópia…', function () { entrada.click(); }, { id: 'restaurar-copia' }),
+          entrada)),
+      c.secao('Captura pelo computador (Racing Post UK & Irlanda)', 'para alimentar abas Form do Reino Unido e Irlanda navegando pelo computador',
+        h('div', { class: 'painel pilha' },
+          passos(),
+          h('div', { class: 'linha', style: { 'padding-top': '8px', 'border-top': '1px solid var(--borda)' } },
+            h('span', { class: 'mudo pequeno' }, 'Alternativa automática no computador (Tampermonkey / Violentmonkey):'),
+            /^https?:/i.test(location.protocol)
+              ? h('a', { class: 'btn', href: './captura-galgos.user.js', target: '_blank', rel: 'noopener' }, 'Instalar script Tampermonkey')
+              : c.botao('Baixar script Tampermonkey', function () {
+                  var cab = ['// ==UserScript==', '// @name         Captura Galgos (Painel Galgos)', '// @description  Copia para o Painel Galgos o que o próprio site carrega enquanto você navega. Não faz requisições.', '// @version      1.0', '// @match        https://greyhoundbet.racingpost.com/*', '// @run-at       document-start', '// @grant        none', '// ==/UserScript==', '', G.CAPTURA_FONTE || '', ''].join('\n');
+                  G.ponte.salvarArquivo('captura-galgos.user.js', cab);
+                }, { id: 'baixar-userscript' })))),
+      c.secao('O que cada página do site alimenta', null, oQueAlimenta()),
       c.secao('Limpeza', null,
         h('div', { class: 'linha' },
-          botaoPerigoso('apagar-antigas', 'Apagar corridas com mais de 30 dias', 'Clique de novo para confirmar', function () { B.apagarAntesDe(corte).then(function (q) { c.toast(q + ' corridas antigas apagadas. O histórico dos galgos foi mantido.'); G.atualizar(); }); }),
-          botaoPerigoso('apagar-tudo', 'Apagar tudo', 'Clique de novo: isto apaga todos os dados', function () { G.gravarPref('galgos:semExemplo', '1'); B.limpar().then(function () { c.toast('Todos os dados foram apagados deste navegador.'); G.atualizar(); }); }))),
-      h('p', { class: 'fraco pequeno' }, 'Os dados das corridas pertencem ao Racing Post e ficam guardados só neste computador, para uso pessoal. O painel não tem acesso à internet: nada do que está aqui é enviado para lugar nenhum.')
+          botaoPerigoso('apagar-antigas', 'Apagar corridas com mais de 30 dias', 'Toque de novo para confirmar', function () { B.apagarAntesDe(corte).then(function (q) { c.toast(q + ' corridas antigas apagadas. O histórico dos galgos foi mantido.'); G.atualizar(); }); }),
+          botaoPerigoso('apagar-tudo', 'Apagar tudo', 'Toque de novo: apaga todos os dados', function () { G.gravarPref('galgos:semExemplo', '1'); B.limpar().then(function () { c.toast('Todos os dados foram apagados deste navegador.'); G.atualizar(); }); }))),
+      h('p', { class: 'fraco pequeno' }, 'Os dados ficam guardados localmente neste navegador para uso pessoal. Apenas as sincronizações públicas (RaceHub AUS no próprio GitHub Pages e resultados oficiais GBGB) acessam a rede.')
     ];
     return { titulo: 'Captura e dados', corpo: corpo };
   }

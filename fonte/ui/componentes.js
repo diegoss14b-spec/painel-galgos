@@ -178,16 +178,32 @@
     return caixa;
   };
 
-  // ---------- dica flutuante (uma só para a página inteira) ----------
-  var dicaEl = null;
+  // ---------- dica flutuante (uma só para a página inteira, com suporte a mouse, teclado e toque) ----------
+  var dicaEl = null, dicaToqueEl = null, ouvintesDicaGlobais = false;
+  function contemNo(pai, filho) {
+    var n = filho;
+    while (n) { if (n === pai) return true; n = n.parentNode; }
+    return false;
+  }
+  function garantirOuvintesDica() {
+    if (ouvintesDicaGlobais) return;
+    ouvintesDicaGlobais = true;
+    try { window.addEventListener('scroll', function () { c.esconderDica(); }, { passive: true }); } catch (e) {}
+    try {
+      document.addEventListener('pointerdown', function (ev) {
+        if (dicaToqueEl && !contemNo(dicaToqueEl, ev.target)) c.esconderDica();
+      });
+    } catch (e2) {}
+  }
   function garantirDica() {
+    garantirOuvintesDica();
     if (!dicaEl || !dicaEl.isConnected) { dicaEl = h('div', { class: 'dica', role: 'tooltip', hidden: true }); document.body.appendChild(dicaEl); }
     return dicaEl;
   }
   function posicionar(x, y) {
     var el = garantirDica();
     var r = el.getBoundingClientRect();
-    var px = Math.min(Math.max(8, x + 14), window.innerWidth - r.width - 8);
+    var px = Math.min(Math.max(8, x + 14), Math.max(8, window.innerWidth - r.width - 8));
     var py = y + 18 + r.height > window.innerHeight ? Math.max(8, y - r.height - 12) : y + 18;
     el.style.left = px + 'px';
     el.style.top = py + 'px';
@@ -200,14 +216,21 @@
     el.hidden = false;
     posicionar(x, y);
   };
-  c.esconderDica = function () { if (dicaEl) dicaEl.hidden = true; };
-  /** Liga uma dica a um elemento (passar do mouse e foco do teclado). conteudo: nó/texto ou função que devolve isso.
+  c.esconderDica = function () { dicaToqueEl = null; if (dicaEl) dicaEl.hidden = true; };
+  /** Liga uma dica a um elemento (passar do mouse, foco do teclado e toque no celular). conteudo: nó/texto ou função que devolve isso.
       opc.semFoco: não cria parada de teclado (use quando a mesma informação está disponível de outro jeito na tela). */
   c.dica = function (el, conteudo, opc) {
     function abrir(x, y) { var v = typeof conteudo === 'function' ? conteudo() : conteudo; if (v) c.mostrarDica(v, x, y); }
-    el.addEventListener('pointerenter', function (e) { abrir(e.clientX, e.clientY); });
-    el.addEventListener('pointermove', function (e) { if (dicaEl && !dicaEl.hidden) posicionar(e.clientX, e.clientY); });
-    el.addEventListener('pointerleave', c.esconderDica);
+    el.addEventListener('pointerenter', function (e) { if (e && e.pointerType === 'touch') return; abrir(e.clientX, e.clientY); });
+    el.addEventListener('pointermove', function (e) { if (e && e.pointerType === 'touch') return; if (dicaEl && !dicaEl.hidden) posicionar(e.clientX, e.clientY); });
+    el.addEventListener('pointerleave', function (e) { if (e && e.pointerType === 'touch') return; c.esconderDica(); });
+    el.addEventListener('pointerup', function (e) {
+      if (!e || e.pointerType !== 'touch' || /^(A|BUTTON|INPUT|SELECT|TEXTAREA|SUMMARY)$/.test(el.tagName)) return;
+      if (dicaToqueEl === el && dicaEl && !dicaEl.hidden) { c.esconderDica(); return; }
+      dicaToqueEl = el;
+      var r = el.getBoundingClientRect();
+      abrir(r.left, r.bottom - 8);
+    });
     el.addEventListener('focus', function () { var r = el.getBoundingClientRect(); abrir(r.left, r.bottom - 12); });
     el.addEventListener('blur', c.esconderDica);
     if (!(opc && opc.semFoco) && !el.hasAttribute('tabindex') && !/^(A|BUTTON|INPUT|SELECT|TEXTAREA|SUMMARY)$/.test(el.tagName)) el.setAttribute('tabindex', '0');

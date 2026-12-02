@@ -215,9 +215,9 @@
           c.cao(d.trap, d.nome, d.dogId, { pais: corrida.pais }),
           d.rank ? c.chip(d.rank + 'º no modelo · ' + f.pct(d.pVencer), d.rank <= 3 ? 'bom' : 'contorno') : null),
         c.def([
-          ['Tempo esperado', d.mu ? f.tempo(d.mu) + ' s (±' + f.tempo(d.sigma) + ')' : '–'],
-          ['Melhor / Seccional', (d.melhor ? f.tempo(d.melhor) + ' s' : '–') + ' · secc. ' + (d.splitMed ? f.tempo(d.splitMed) + ' s' : '–')],
-          ['Chegada / Rec méd.', (rr && rr.posMed !== null ? rr.posMed.toFixed(1) + 'º' : '–') + ' · rec ' + (d.recMed !== null && d.recMed !== undefined ? f.delta(d.recMed, 1) : '–')],
+          ['Tempo esperado', d.mu ? f.tempo(d.mu) + '\u00a0s (±' + f.tempo(d.sigma) + ')' : '–'],
+          ['Melhor / Secc.', (d.melhor ? f.tempo(d.melhor) + '\u00a0s' : '–') + ' · secc. ' + (d.splitMed ? f.tempo(d.splitMed) + '\u00a0s' : '–')],
+          ['Chegada / Rec', (rr && rr.posMed !== null ? rr.posMed.toFixed(1) + 'º' : '–') + ' · rec ' + (d.recMed !== null && d.recMed !== undefined ? f.delta(d.recMed, 1) : '–')],
           ['Reta / Desgaste', c.desgaste(d)]
         ]),
         c.tabelaForma({ id: 'tab-avb-lado-' + sufixo, runs: runs, limite: 5, pistaId: corrida.pistaId, dist: corrida.distancia, pais: corrida.pais, compacta: true }));

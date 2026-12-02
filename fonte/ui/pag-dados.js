@@ -77,42 +77,42 @@
     var corpo = [
       estado,
       avisos,
-      c.secao('Como capturar', 'leva um minuto para preparar; depois é só navegar', h('div', { class: 'painel' }, passos())),
-      c.secao('O que cada página do site alimenta', null, oQueAlimenta()),
-      c.secao('Sem o favorito: Tampermonkey ou arquivo', null,
-        h('div', { class: 'painel pilha' },
-          h('p', { class: 'mudo' }, 'Quem usa Tampermonkey ou Violentmonkey pode instalar o script automático abaixo (ele liga a captura sozinho toda vez que o site abre, sem precisar clicar no favorito). Se você abriu o site sem passar pelo painel, também pode baixar o arquivo de captura no selo e arrastá-lo para cá.'),
-          h('div', { class: 'linha' },
-            /^https?:/i.test(location.protocol)
-              ? h('a', { class: 'btn btn--primario', href: './captura-galgos.user.js', target: '_blank', rel: 'noopener' }, 'Instalar no Tampermonkey (captura-galgos.user.js)')
-              : c.botao('Baixar captura-galgos.user.js', function () {
-                  var cab = ['// ==UserScript==', '// @name         Captura Galgos (Painel Galgos)', '// @description  Copia para o Painel Galgos o que o próprio site carrega enquanto você navega. Não faz requisições.', '// @version      1.0', '// @match        https://greyhoundbet.racingpost.com/*', '// @run-at       document-start', '// @grant        none', '// ==/UserScript==', '', G.CAPTURA_FONTE || '', ''].join('\n');
-                  G.ponte.salvarArquivo('captura-galgos.user.js', cab);
-                }, { tipo: 'primario', id: 'baixar-userscript' }),
-            c.botao('Escolher arquivo de captura…', function () { entrada.click(); }, { id: 'escolher-arquivo' }),
-            entrada))),
-      c.secao('Sincronização automática: Reino Unido (GBGB) e Austrália (RaceHub)', 'atualiza a cada 20 minutos sem precisar de VPN nem abrir páginas manualmente',
+      c.secao('Sincronização automática (funciona direto no celular e no computador)', 'atualiza a cada 20 minutos sem precisar de extensão nem VPN',
         h('div', { class: 'painel pilha pilha--p' },
           h('div', { class: 'linha linha--entre' },
-            h('span', { class: 'mudo' }, 'Austrália (8 boxes): o GitHub Actions atualiza de 20 em 20 minutos as corridas do dia com fichas completas (tempos, splits, PIR nas curvas, odds) e resultados oficiais encerrados, direto no painel sem VPN.'),
+            h('span', { class: 'mudo' }, 'Austrália (8 boxes): corridas do dia com fichas completas (tempos, splits, PIR nas curvas, odds) e resultados oficiais encerrados via RaceHub.'),
             G.aus ? c.botao(G.aus.estado.rodando ? 'Sincronizando AUS…' : 'Atualizar Austrália agora', function () { G.aus.sincronizar({ forcar: true }); }, { id: 'btn-sync-aus-dados', desabilitado: !!G.aus.estado.rodando }) : null),
           h('div', { class: 'linha linha--entre', style: { 'padding-top': '8px', 'border-top': '1px solid var(--borda)' } },
-            h('span', { class: 'mudo' }, 'Reino Unido (GBGB): o painel consulta sozinho a API oficial (api.gbgb.org.uk) de 20 em 20 minutos para preencher resultados encerrados. Pistas da Irlanda continuam vindo pela aba Results do site.'),
+            h('span', { class: 'mudo' }, 'Reino Unido (GBGB): consulta direta à API oficial (api.gbgb.org.uk) para preencher resultados encerrados das pistas britânicas.'),
             G.gbgb ? c.botao(G.gbgb.estado.rodando ? 'Consultando GBGB…' : 'Atualizar UK (GBGB) agora', function () { G.gbgb.sincronizar({ forcar: false }); }, { id: 'btn-sync-gbgb-dados', desabilitado: !!G.gbgb.estado.rodando }) : null))),
-      c.secao('Cópia de segurança', 'os dados ficam só neste navegador; a cópia serve para trocar de computador ou guardar',
-        h('div', { class: 'linha' },
-          c.botao('Salvar cópia em arquivo', function () {
+      c.secao('Importar capturas ou cópia de segurança (.json)', 'no celular, importe aqui arquivos gerados no computador ou salve seu backup',
+        h('div', { class: 'painel linha' },
+          c.botao('Escolher arquivo .json…', function () { entrada.click(); }, { tipo: 'primario', id: 'escolher-arquivo' }),
+          c.botao('Salvar cópia de segurança', function () {
             var d = new Date();
             var nome = 'painel-galgos-copia-' + d.getFullYear() + (d.getMonth() < 9 ? '0' : '') + (d.getMonth() + 1) + (d.getDate() < 10 ? '0' : '') + d.getDate() + '.json';
             G.ponte.salvarArquivo(nome, JSON.stringify(B.exportar()));
             c.toast('Cópia salva na pasta de downloads: ' + nome);
           }, { id: 'salvar-copia' }),
-          c.botao('Restaurar de um arquivo…', function () { entrada.click(); }, { id: 'restaurar-copia' }))),
+          c.botao('Restaurar cópia…', function () { entrada.click(); }, { id: 'restaurar-copia' }),
+          entrada)),
+      c.secao('Captura pelo computador (Racing Post UK & Irlanda)', 'para alimentar abas Form do Reino Unido e Irlanda navegando pelo computador',
+        h('div', { class: 'painel pilha' },
+          passos(),
+          h('div', { class: 'linha', style: { 'padding-top': '8px', 'border-top': '1px solid var(--borda)' } },
+            h('span', { class: 'mudo pequeno' }, 'Alternativa automática no computador (Tampermonkey / Violentmonkey):'),
+            /^https?:/i.test(location.protocol)
+              ? h('a', { class: 'btn', href: './captura-galgos.user.js', target: '_blank', rel: 'noopener' }, 'Instalar script Tampermonkey')
+              : c.botao('Baixar script Tampermonkey', function () {
+                  var cab = ['// ==UserScript==', '// @name         Captura Galgos (Painel Galgos)', '// @description  Copia para o Painel Galgos o que o próprio site carrega enquanto você navega. Não faz requisições.', '// @version      1.0', '// @match        https://greyhoundbet.racingpost.com/*', '// @run-at       document-start', '// @grant        none', '// ==/UserScript==', '', G.CAPTURA_FONTE || '', ''].join('\n');
+                  G.ponte.salvarArquivo('captura-galgos.user.js', cab);
+                }, { id: 'baixar-userscript' })))),
+      c.secao('O que cada página do site alimenta', null, oQueAlimenta()),
       c.secao('Limpeza', null,
         h('div', { class: 'linha' },
-          botaoPerigoso('apagar-antigas', 'Apagar corridas com mais de 30 dias', 'Clique de novo para confirmar', function () { B.apagarAntesDe(corte).then(function (q) { c.toast(q + ' corridas antigas apagadas. O histórico dos galgos foi mantido.'); G.atualizar(); }); }),
-          botaoPerigoso('apagar-tudo', 'Apagar tudo', 'Clique de novo: isto apaga todos os dados', function () { G.gravarPref('galgos:semExemplo', '1'); B.limpar().then(function () { c.toast('Todos os dados foram apagados deste navegador.'); G.atualizar(); }); }))),
-      h('p', { class: 'fraco pequeno' }, 'Os dados das corridas pertencem ao Racing Post e ficam guardados só neste computador, para uso pessoal. O painel não tem acesso à internet: nada do que está aqui é enviado para lugar nenhum.')
+          botaoPerigoso('apagar-antigas', 'Apagar corridas com mais de 30 dias', 'Toque de novo para confirmar', function () { B.apagarAntesDe(corte).then(function (q) { c.toast(q + ' corridas antigas apagadas. O histórico dos galgos foi mantido.'); G.atualizar(); }); }),
+          botaoPerigoso('apagar-tudo', 'Apagar tudo', 'Toque de novo: apaga todos os dados', function () { G.gravarPref('galgos:semExemplo', '1'); B.limpar().then(function () { c.toast('Todos os dados foram apagados deste navegador.'); G.atualizar(); }); }))),
+      h('p', { class: 'fraco pequeno' }, 'Os dados ficam guardados localmente neste navegador para uso pessoal. Apenas as sincronizações públicas (RaceHub AUS no próprio GitHub Pages e resultados oficiais GBGB) acessam a rede.')
     ];
     return { titulo: 'Captura e dados', corpo: corpo };
   }

@@ -150,7 +150,7 @@
       { rotulo: 'Corridas em ' + f.data(st.data), valor: String(todas.length), nota: Object.keys(pistas).length + (Object.keys(pistas).length === 1 ? ' pista' : ' pistas') },
       { rotulo: 'Com análise', valor: String(comAnalise), nota: comAnalise < todas.length ? 'abra a aba Form das outras no site' : 'todas prontas' },
       { rotulo: 'Próxima largada', valor: proxima ? f.hora(proxima.inicio) : '–', nota: proxima ? proxima.pista + ' · ' + f.contagem(proxima.inicio) : 'nenhuma corrida à frente neste dia' },
-      { rotulo: 'Com resultado', valor: String(comResultado), nota: comResultado ? 'veja o placar em Resultados' : 'abra "full meeting results" no site' }
+      { rotulo: 'Com resultado', valor: String(comResultado), nota: comResultado ? 'veja o placar em Resultados' : 'sincroniza automático (AUS / GBGB)' }
     ]));
     corpo.push(filtros);
 
@@ -180,9 +180,14 @@
     }
     corpo.push(h('p', { class: 'fraco pequeno' }, 'Horários principais no fuso deste computador; ao lado, a hora local na pista (Reino Unido, Irlanda ou Austrália).'));
 
+    var sincRodando = (G.aus && G.aus.estado && G.aus.estado.rodando) || (G.gbgb && G.gbgb.estado && G.gbgb.estado.rodando);
     return {
       titulo: 'Corridas',
       acoes: [
+        (G.aus || G.gbgb) ? c.botao(sincRodando ? 'Sincronizando…' : 'Atualizar dados', function () {
+          if (G.aus && G.aus.sincronizar) G.aus.sincronizar({ forcar: true });
+          if (G.gbgb && G.gbgb.sincronizar) G.gbgb.sincronizar({ forcar: false });
+        }, { id: 'btn-sync-corridas', desabilitado: !!sincRodando, titulo: 'Busca corridas e resultados recentes da Austrália (RaceHub) e do Reino Unido (GBGB)' }) : null,
         h('a', { class: 'btn', href: './ao-vivo.html', target: '_blank', rel: 'noopener', title: 'Abre a página externa de transmissões ao vivo em outra aba' }, 'Ao vivo ↗'),
         c.botao('Abrir o site', function () { G.ponte.abrirSite(); }, { id: 'abrir-site-topo', titulo: 'Abre o Racing Post em outra aba, ligada a este painel' })
       ],

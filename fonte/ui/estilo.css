@@ -179,18 +179,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .barra-filtros { display: flex; align-items: flex-end; gap: 10px 14px; flex-wrap: wrap; }
 
-@media (max-width: 900px) {
-  .app { grid-template-columns: minmax(0, 1fr); }
-  .trilho { position: static; height: auto; flex-direction: row; align-items: center; gap: 8px; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--borda); overflow-x: auto; }
-  .marca { padding: 0 4px; }
-  .marca__sub { display: none; }
-  .nav { flex-direction: row; }
-  .nav a { white-space: nowrap; padding: 6px 10px; }
-  .nav a .conta { display: none; }
-  .trilho__pe { margin: 0 0 0 auto; flex-direction: row; align-items: center; padding: 0; white-space: nowrap; }
-  .cabecalho { position: static; }
-}
-
 /* ---------- controles ---------- */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -440,6 +428,71 @@ details.mais[open] > summary::before { content: "▾ "; }
 .aba-duelo--ativa .aba-duelo__ir { color: var(--acento); }
 .aba-duelo__fechar { border: 0; border-left: 1px solid var(--borda); background: transparent; padding: 4px 6px; font-size: var(--t-12); color: var(--tinta-3); cursor: pointer; }
 .aba-duelo__fechar:hover { color: var(--critico-tinta); background: var(--critico-fundo); }
+
+/* ---------- adaptação mobile e telas de toque ---------- */
+@media (max-width: 900px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .trilho {
+    position: sticky; top: 0; z-index: 30; height: auto;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "marca pe" "nav nav";
+    align-items: center; gap: 6px 8px;
+    padding: 8px max(12px, env(safe-area-inset-right, 0px)) 6px max(12px, env(safe-area-inset-left, 0px));
+    border-right: 0; border-bottom: 1px solid var(--borda); overflow: visible;
+  }
+  .marca { grid-area: marca; padding: 0; gap: 8px; min-width: 0; }
+  .marca__nome { font-size: 0.9375rem; white-space: nowrap; }
+  .marca__sub { display: none; }
+  .marca__traps i { width: 5px; height: 18px; }
+  .trilho__pe { grid-area: pe; margin: 0; flex-direction: row; align-items: center; gap: 6px; padding: 0; white-space: nowrap; }
+  .trilho__pe > .num { display: none; }
+  .nav {
+    grid-area: nav; display: flex; flex-direction: row; gap: 4px;
+    overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+    border-top: 1px solid var(--borda); padding: 6px 0 2px; margin: 0 -2px;
+  }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav a { white-space: nowrap; padding: 6px 10px; font-size: var(--t-13); min-height: 32px; }
+  .nav a .conta { display: none; }
+  .cabecalho { position: static; padding: 12px max(12px, env(safe-area-inset-right, 0px)) 10px max(12px, env(safe-area-inset-left, 0px)); gap: 8px; }
+  .cabecalho__acoes { margin-left: 0; width: 100%; }
+  .conteudo {
+    padding-block: 12px 40px;
+    padding-left: max(12px, env(safe-area-inset-left, 0px));
+    padding-right: max(12px, env(safe-area-inset-right, 0px));
+    gap: 14px;
+  }
+  /* Evita auto-zoom forçado do iOS Safari em inputs (< 16px) e amplia alvos de toque */
+  .app input[type="text"], .app input[type="search"], .app input[type="number"], .app input[type="date"], .app select, .app textarea {
+    font-size: 16px; min-height: 38px;
+  }
+  label.marcavel { min-height: 34px; padding: 3px 0; gap: 8px; }
+  label.marcavel input[type="checkbox"] { width: 18px; height: 18px; flex: none; margin: 0; }
+  .btn { max-width: 100%; min-height: 34px; }
+  .btn--p { min-height: 30px; padding: 3px 9px; }
+  .tabela thead th { position: static; }
+  .dica { max-width: calc(100vw - 20px); }
+}
+
+@media (max-width: 600px) {
+  .trilho__pe > a { display: none; } /* Em telas estreitas, o estado da captura já fica na aba Dados, liberando espaço no topo */
+  .painel { padding: 12px; }
+  .conteudo .btn:not(.cel) { white-space: normal; text-align: center; line-height: 1.25; }
+  .btn-grupo { display: flex; flex-wrap: wrap; width: 100%; }
+  .btn-grupo button { flex: 1 1 auto; min-height: 34px; padding: 5px 8px; border-left: 0 !important; box-shadow: 0 0 0 0.5px var(--borda); }
+  .barra-filtros > .campo { flex: 1 1 140px; }
+  .barra-filtros > .campo select, .barra-filtros > .campo input { width: 100%; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tile { padding: 10px 12px; }
+  .tile__valor { font-size: 1.375rem; }
+  .tabela th, .tabela td { padding: 6px 7px; }
+  .tabela td.quebra { min-width: 150px; }
+  .tabela td.sc-col-prova { max-width: 145px; white-space: normal; }
+  .vs { gap: 6px 10px; }
+  .vs__prob { font-size: 1.45rem; }
+  .fator { grid-template-columns: minmax(0, 1fr) minmax(74px, 108px) minmax(0, 1fr); gap: 4px 8px; font-size: var(--t-12); }
+  .def { grid-template-columns: minmax(88px, auto) 1fr; gap: 4px 10px; font-size: var(--t-13); }
+}
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 @media print { .trilho, .cabecalho__acoes, .barra-filtros, .toasts { display: none !important; } .app { display: block; } body { background: #fff; } }
