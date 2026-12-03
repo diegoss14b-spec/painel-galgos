@@ -69,18 +69,42 @@
 
     var avisos = [];
     if (!B.persistente) avisos.push(c.aviso('alerta', h('strong', null, 'Este navegador não deixou guardar os dados em disco. '), 'O painel funciona, mas tudo some ao fechar a aba. Use a cópia de segurança abaixo antes de fechar, ou abra o painel em outro navegador (Chrome ou Edge).'));
-    if (meta.exemplo && !meta.temDadosProprios) avisos.push(c.aviso('info', h('strong', null, 'Você está vendo dados incluídos com o painel'), meta.exemploRotulo ? ' (' + meta.exemploRotulo + '). ' : '. ', 'São dados reais, capturados quando o painel foi criado. Quando capturar os seus, eles se somam a estes. ',
-      c.botao('Remover os dados incluídos', function () { G.gravarPref('galgos:semExemplo', '1'); B.limpar().then(function () { c.toast('Dados incluídos removidos.'); G.atualizar(); }); }, { tipo: 'fantasma', pequeno: true, id: 'remover-exemplo' })));
+    if (meta.exemplo && !meta.temDadosProprios) {
+      var ehDemoSimulado = /simulad/i.test(String(meta.exemploRotulo || ''));
+      avisos.push(c.aviso(ehDemoSimulado ? 'alerta' : 'info',
+        h('strong', null, ehDemoSimulado ? 'Modo demonstração (banco isolado)' : 'Você está vendo dados incluídos com o painel'),
+        meta.exemploRotulo ? ' (' + meta.exemploRotulo + '). ' : '. ',
+        ehDemoSimulado
+          ? 'Inclui forma pré-corrida simulada apenas para exibição, guardada em banco separado sem contaminar o painel principal. '
+          : 'São dados reais, capturados quando o painel foi criado. Quando capturar os seus, eles se somam a estes. ',
+        c.botao('Remover os dados incluídos', function () { G.gravarPref('galgos:semExemplo', '1'); B.limpar().then(function () { c.toast('Dados incluídos removidos.'); G.atualizar(); }); }, { tipo: 'fantasma', pequeno: true, id: 'remover-exemplo' })));
+    }
+
+    var infoAus = G.aus && typeof G.aus.infoIdade === 'function' ? G.aus.infoIdade() : null;
+    if (infoAus && (infoAus.nivel === 'critico' || infoAus.nivel === 'alerta')) {
+      avisos.push(c.aviso(infoAus.nivel === 'critico' ? 'serio' : 'alerta',
+        h('strong', null, infoAus.nivel === 'critico' ? 'Pacote da Austrália defasado: ' : 'Atenção à idade dos dados da Austrália: '),
+        'dados gerados em ' + infoAus.geradoTxt + ' (há ' + infoAus.idadeDadosTxt + ')' +
+        (infoAus.consultadoTxt ? ' · última consulta HTTP há ' + infoAus.consultadoTxt + '.' : '.')));
+    }
 
     var corte = (function () { var d = new Date(Date.now() - 30 * 86400000); return d.getFullYear() + '-' + (d.getMonth() < 9 ? '0' : '') + (d.getMonth() + 1) + '-' + (d.getDate() < 10 ? '0' : '') + d.getDate(); })();
+
+    var subAus = infoAus && (infoAus.geradoEm || infoAus.consultadoEm)
+      ? h('span', { class: 'pequeno mudo num' },
+          'Última consulta HTTP: ' + (infoAus.consultadoTxt ? 'há ' + infoAus.consultadoTxt : '–') +
+          ' · Dados do pacote AUS gerados: ' + (infoAus.geradoTxt ? infoAus.geradoTxt + ' (há ' + infoAus.idadeDadosTxt + ')' : 'ainda não lido'))
+      : null;
 
     var corpo = [
       estado,
       avisos,
-      c.secao('Sincronização automática (funciona direto no celular e no computador)', 'atualiza a cada 20 minutos sem precisar de extensão nem VPN',
+      c.secao('Sincronização automática (funciona direto no celular e no computador)', 'consulta a cada 20 minutos sem precisar de extensão nem VPN',
         h('div', { class: 'painel pilha pilha--p' },
           h('div', { class: 'linha linha--entre' },
-            h('span', { class: 'mudo' }, 'Austrália (8 boxes): corridas do dia com fichas completas (tempos, splits, PIR nas curvas, odds) e resultados oficiais encerrados via RaceHub.'),
+            h('div', { class: 'pilha', style: { gap: '2px' } },
+              h('span', { class: 'mudo' }, 'Austrália (8 boxes): corridas do dia com fichas completas (tempos, splits, PIR nas curvas, odds) e resultados oficiais encerrados via RaceHub.'),
+              subAus),
             G.aus ? c.botao(G.aus.estado.rodando ? 'Sincronizando AUS…' : 'Atualizar Austrália agora', function () { G.aus.sincronizar({ forcar: true }); }, { id: 'btn-sync-aus-dados', desabilitado: !!G.aus.estado.rodando }) : null),
           h('div', { class: 'linha linha--entre', style: { 'padding-top': '8px', 'border-top': '1px solid var(--borda)' } },
             h('span', { class: 'mudo' }, 'Reino Unido (GBGB): consulta direta à API oficial (api.gbgb.org.uk) para preencher resultados encerrados das pistas britânicas.'),

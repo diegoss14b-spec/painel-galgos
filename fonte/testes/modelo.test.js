@@ -430,6 +430,46 @@ teste('7. ritmoRun e resumoRuns tratam bndPos (UK) e pir (AUS) corretamente e cl
   assert.ok(resumoForte.desgasteMed <= -1.0);
 });
 
+// 8. Vazamento 12:00 UTC em corridas noturnas de WA (GAL-15), guarda de trap > 8 na AUS (GAL-04) e exclusão de calcBruto (GAL-12)
+teste('8. corridas noturnas de WA excluem formEntries da própria data (12:00 UTC), AUS bloqueia trap > 8 e calcBruto não entra em nComp', () => {
+  // Cannington às 22:00 AWST de 2026-12-02 = 2026-12-02T14:00:00Z (> 12:00:00Z!)
+  const iniWa = Date.parse('2026-12-02T14:00:00.000Z');
+  const runsWa = [
+    { chave: 'mesmo-dia', data: '2026-12-02', hora: '12:00', inicio: Date.parse('2026-12-02T12:00:00.000Z'), pistaId: 'au:cannington', dist: 520, estado: 'correu', calc: 29.50, tempoVenc: 29.50, pos: 1, trial: false, tipo: 'F', fonte: 'form' },
+    { chave: 'anterior-1', data: '2026-11-25', hora: '12:00', inicio: Date.parse('2026-11-25T12:00:00.000Z'), pistaId: 'au:cannington', dist: 520, estado: 'correu', calc: 30.20, tempoVenc: 29.95, pos: 4, trial: false, tipo: 'F', fonte: 'form' },
+    { chave: 'anterior-2', data: '2026-11-18', hora: '12:00', inicio: Date.parse('2026-11-18T12:00:00.000Z'), pistaId: 'au:cannington', dist: 520, estado: 'correu', calc: 30.24, tempoVenc: 30.00, pos: 3, trial: false, tipo: 'F', fonte: 'form' }
+  ];
+  const corWa = {
+    id: 'au:wa_noite', pistaId: 'au:cannington', pista: 'Cannington', pais: 'AUS', data: '2026-12-02', hora: '22:00',
+    inicio: iniWa, distancia: 520, grade: 'G5', tipo: 'F', fontes: { form: 1 },
+    corredores: [
+      { trap: 1, dogId: 'au:w1', nome: 'WA Dog One', vago: false, naoCorre: false },
+      { trap: 2, dogId: 'au:w2', nome: 'WA Dog Two', vago: false, naoCorre: false },
+      // Reserva legada em cache com trap 9 e naoCorre=false: modelo deve forçar fora=true!
+      { trap: 9, dogId: 'au:w9', nome: 'WA Reserve Nine', vago: false, reserva: true, naoCorre: false }
+    ]
+  };
+  const anWa = M.analisar(corWa, {
+    cao: (id) => ({ id, nome: id, pais: 'AUS' }),
+    runsDe: (id) => id === 'au:w1' ? runsWa : runsWa.slice(1),
+    pista: () => ({ id: 'au:cannington', nome: 'Cannington', pais: 'AUS' })
+  });
+  const d1 = anWa.caes.find((d) => d.trap === 1);
+  const d9 = anWa.caes.find((d) => d.trap === 9);
+  assert.strictEqual(d1.nComp, 2, 'Run de 2026-12-02 12:00 UTC não pode vazar para corrida noturna da mesma data em WA');
+  assert.strictEqual(d1.melhor, 30.20);
+  assert.strictEqual(d9.fora, true, 'Trap 9 na Austrália jamais pode ficar ativo na simulação');
+  assert.strictEqual(anWa.caes.filter((d) => !d.fora).length, 2);
+
+  // GBGB calcBruto=true não entra nas comparáveis de _prever
+  const prBruto = M._prever({ id: 'gb1' }, [
+    { chave: 'bruto', data: '2026-11-25', hora: '19:00', inicio: 2000, pistaId: '4', dist: 480, estado: 'correu', calc: 28.40, calcBruto: true, trial: false, tipo: 'F' },
+    { chave: 'ajustado', data: '2026-11-18', hora: '19:00', inicio: 1000, pistaId: '4', dist: 480, estado: 'correu', calc: 29.10, calcBruto: false, trial: false, tipo: 'F' }
+  ], { pistaId: '4', dist: 480, tipo: 'F', data: '2026-11-28', inicio: 5000, trap: 1, pais: 'GB' });
+  assert.strictEqual(prBruto.nComp, 1);
+  assert.strictEqual(prBruto.melhor, 29.10);
+});
+
 console.log('\ndesempenho: analisar() média ' + tempoMedioMs.toFixed(2) + ' ms | pior caso ' + piorMs.toFixed(2) + ' ms | pares explicados: ' + totalParesExplicados);
 console.log('RESUMO: ' + (feitos + falhas.length) + ' testes, ' + feitos + ' ok, ' + falhas.length + ' falha(s)');
-process.exit(falhas.length ? 1 : 0);
+process.exitCode = falhas.length ? 1 : 0;

@@ -1324,4 +1324,4 @@ console.log('fontes: programação ' + valores(REF.corridas).filter((c) => c.fon
 if (SAUDE) console.log('conferidos: ' + SAUDE.corredores + ' corredores, ' + SAUDE.linhas + ' linhas de resultado, ' + SAUDE.idades + ' idades, ' + SAUDE.vencedores + ' tempos de vencedor/solo');
 console.log('JSON do banco: ' + tamanho + ' bytes (' + (tamanho / 1024).toFixed(0) + ' KB)' + (tempoMs === null ? '' : ' | normalizar + mesclar as 59 capturas (a frio): ' + cpuMs.toFixed(0) + ' ms de CPU, ' + tempoMs.toFixed(0) + ' ms no relógio'));
 console.log(feitos + ' testes ok, ' + falhas.length + ' com falha' + (falhas.length ? ': ' + falhas.join(' | ') : ''));
-process.exit(falhas.length ? 1 : 0);
+process.exitCode = falhas.length ? 1 : 0;

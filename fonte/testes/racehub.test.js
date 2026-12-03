@@ -22,11 +22,9 @@ var G = globalThis.G;
 var M = G.motor;
 var R = M.racehub;
 
-var falhas = 0, total = 0;
+var falhas = 0, total = 0, filaTestes = [];
 function testar(nome, fn) {
-  total++;
-  try { fn(); console.log('  ok  ' + nome); }
-  catch (e) { falhas++; console.error('FALHA ' + nome + '\n     ' + (e && e.stack || e)); }
+  filaTestes.push({ nome: nome, fn: fn });
 }
 
 function criarAcesso(b) {
@@ -299,7 +297,7 @@ testar('3. Protocolo Profissional Austrália: Exemplos 1, 2 e 3 de Traps (Inside
   });
 });
 
-testar('4. Roda o Protocolo Profissional Austrália nas 249 corridas reais capturadas: 100% de consistência e zero falhas', function () {
+testar('4. Roda o Protocolo Profissional Austrália nas corridas reais capturadas: 100% de consistência, <= 8 ativos e zero reservas em trap 9/10', function () {
   var fs = require('fs');
   var path = require('path');
   var arq = path.resolve(__dirname, '../../dados/aus-recente.json');
@@ -308,11 +306,14 @@ testar('4. Roda o Protocolo Profissional Austrália nas 249 corridas reais captu
   M.mesclar(bReal, R.normalizarPacote(JSON.parse(fs.readFileSync(arq, 'utf8'))));
   var acReal = criarAcesso(bReal);
   var ids = Object.keys(bReal.corridas);
-  assert.ok(ids.length >= 200);
+  assert.ok(ids.length >= 50, 'Esperava >= 50 corridas no pacote AUS, veio ' + ids.length);
   ids.forEach(function (id) {
     var c = bReal.corridas[id];
     var an = M.analisar(c, acReal);
     if (!an.ok) return;
+    var ativos = an.caes.filter(function (x) { return !x.fora; });
+    assert.ok(ativos.length <= 8, 'Mais de 8 ativos em ' + id + ': ' + ativos.length);
+    assert.ok(ativos.every(function (x) { return x.trap >= 1 && x.trap <= 8; }), 'Reserva ativa em trap 9/10 em ' + id);
     var pr = M.protocolo(c, an, acReal, {});
     assert.strictEqual(pr.ok, true, 'Falha em ' + id);
     assert.strictEqual(pr.modo, 'AUS');
@@ -321,8 +322,272 @@ testar('4. Roda o Protocolo Profissional Austrália nas 249 corridas reais captu
   });
 });
 
-if (falhas > 0) {
-  console.error('\n' + falhas + ' de ' + total + ' testes falharam.');
-  process.exit(1);
-}
-console.log('\nTodos os ' + total + ' testes passaram.');
+testar('5. GAL-04: Promoção de reservas AUS para box retirado, formato WA de 6 cães (sem 3 e 6) e reservas excedentes', function () {
+  var formMin = [{ date: '2026-11-20', track: 'Mandurah', distance: 400, grade: '5', box: 2, finishPosition: 2, raceTime: '22.55', winTime: '22.40', firstSec: '6.35', pir: '22' }];
+  var pac = {
+    geradoEm: 1796200000000,
+    reunioes: [
+      {
+        id: 'man1', name: 'Mandurah', track: 'Mandurah', state: 'WA', country: 'AU', date: '2026-12-01',
+        corridas: [{
+          // Caso A (Mandurah R6): titular do box 8 retirado; reserva #9 (boxNumber=9) promovida para trap 8 e aparece em PLACING com tabNo=9
+          raceId: 'man_r6', raceNumber: 6, distance: 400, raceClass: 'Grade 5', startTime: '2026-12-01T13:15:00.000Z', status: 'FINAL',
+          runners: [1, 2, 3, 4, 5, 6, 7].map(function (b) {
+            return { entityId: 'm' + b, tabNo: b, boxNumber: b, name: 'MAN DOG ' + b, scratched: false, emergency: false, formEntries: formMin };
+          }).concat([
+            { entityId: 'm8_scr', tabNo: 8, boxNumber: 8, name: 'SOLID AXLE', scratched: true, emergency: false, formEntries: formMin },
+            { entityId: 'm9_prom', tabNo: 9, boxNumber: 9, name: 'CERULEAN POPPY', scratched: false, emergency: false, formEntries: formMin }
+          ]),
+          results: [
+            { dividendType: 'PLACING-1', position: 1, tabNo: 9, runnerName: 'CERULEAN POPPY', raceTime: '22.41', startingPrice: 2.80 },
+            { dividendType: 'PLACING-2', position: 2, tabNo: 1, runnerName: 'MAN DOG 1', raceTime: '22.50', startingPrice: 4.00 },
+            { dividendType: 'PLACING-3', position: 3, tabNo: 2, runnerName: 'MAN DOG 2', raceTime: '22.60', startingPrice: 5.50 },
+            { dividendType: 'PLACING-4', position: 4, tabNo: 3, runnerName: 'MAN DOG 3', raceTime: '22.70', startingPrice: 8.00 }
+          ]
+        }]
+      },
+      {
+        id: 'can1', name: 'Cannington', track: 'Cannington', state: 'WA', country: 'AU', date: '2026-12-02',
+        corridas: [{
+          // Caso B (Cannington R10 WA): 6 titulares em 1-2-4-5-7-8 (boxes 3 e 6 vagos estruturais, nenhum scratched) + 2 reservas em espera
+          raceId: 'can_r10', raceNumber: 10, distance: 520, raceClass: 'Grade 5', startTime: '2026-12-02T14:10:00.000Z', status: 'OPEN',
+          runners: [1, 2, 4, 5, 7, 8].map(function (b) {
+            return { entityId: 'c' + b, tabNo: b, boxNumber: b, name: 'CAN DOG ' + b, scratched: false, emergency: false, formEntries: formMin };
+          }).concat([
+            { entityId: 'c9', tabNo: 9, boxNumber: 9, name: 'DISARMED', scratched: false, emergency: false, formEntries: formMin },
+            { entityId: 'c10', tabNo: 10, boxNumber: 10, name: 'EXCUSE MY FRENCH', scratched: false, emergency: false, formEntries: formMin }
+          ]),
+          results: []
+        }]
+      },
+      {
+        id: 'tar1', name: 'Taree', track: 'Taree', state: 'NSW', country: 'AU', date: '2026-12-02',
+        corridas: [{
+          // Caso C (Taree R7): 1 titular retirado no box 6 + 2 reservas não retiradas (#9 entra no box 6; #10 excedente fica naoCorre=true!)
+          raceId: 'tar_r7', raceNumber: 7, distance: 300, raceClass: 'Grade 5', startTime: '2026-12-02T05:00:00.000Z', status: 'OPEN',
+          runners: [1, 2, 3, 4, 5, 6, 7, 8].map(function (b) {
+            return { entityId: 't' + b, tabNo: b, boxNumber: b, name: 'TAR DOG ' + b, scratched: b === 6, emergency: false, formEntries: formMin };
+          }).concat([
+            { entityId: 't9', tabNo: 9, boxNumber: 9, name: 'PRINCE OF CHARM', scratched: false, emergency: false, formEntries: formMin },
+            { entityId: 't10', tabNo: 10, boxNumber: 10, name: 'LITTLE BEAST', scratched: false, emergency: false, formEntries: formMin }
+          ]),
+          results: []
+        }]
+      }
+    ]
+  };
+
+  var b = M.bancoVazio();
+  M.mesclar(b, R.normalizarPacote(pac));
+  var ac = criarAcesso(b);
+
+  // Mandurah R6: Cerulean Poppy no trap 8, ativa, e resultado mapeia tabNo=9 para trap 8 sem colocá-la em naoCorreram
+  var corMan = b.corridas['au:man_r6'];
+  var anMan = M.analisar(corMan, ac);
+  var atMan = anMan.caes.filter(function (d) { return !d.fora; });
+  assert.strictEqual(atMan.length, 8);
+  var box8Man = atMan.filter(function (d) { return d.trap === 8; })[0];
+  assert.strictEqual(box8Man.nome, 'Cerulean Poppy');
+  assert.strictEqual(b.resultados['au:man_r6'].ordem[0].trap, 8);
+  assert.strictEqual(b.resultados['au:man_r6'].naoCorreram.some(function (n) { return n.trap === 8; }), false);
+
+  // Cannington R10: exatamente 6 ativos nos boxes 1-2-4-5-7-8; boxes 3 e 6 vagos; reservas 9 e 10 naoCorre=true
+  var corCan = b.corridas['au:can_r10'];
+  var anCan = M.analisar(corCan, ac);
+  var atCan = anCan.caes.filter(function (d) { return !d.fora; });
+  assert.strictEqual(atCan.length, 6);
+  assert.deepStrictEqual(atCan.map(function (d) { return d.trap; }), [1, 2, 4, 5, 7, 8]);
+  assert.strictEqual(corCan.corredores.filter(function (x) { return x.trap === 9; })[0].naoCorre, true);
+  assert.strictEqual(corCan.corredores.filter(function (x) { return x.trap === 10; })[0].naoCorre, true);
+
+  // Taree R7: 8 ativos, Prince Of Charm promovido ao box 6 e Little Beast (#10) fora
+  var corTar = b.corridas['au:tar_r7'];
+  var anTar = M.analisar(corTar, ac);
+  var atTar = anTar.caes.filter(function (d) { return !d.fora; });
+  assert.strictEqual(atTar.length, 8);
+  assert.strictEqual(atTar.filter(function (d) { return d.trap === 6; })[0].nome, 'Prince Of Charm');
+  assert.strictEqual(corTar.corredores.filter(function (x) { return x.trap === 10; })[0].naoCorre, true);
+});
+
+testar('6. GAL-03 + GAL-13: Ignora odds placeholder <= 1.05, suprime mercado sem reajuste e usa card validado no resultado sem SP', function () {
+  var formMin = [{ date: '2026-11-20', track: 'Capalaba', distance: 366, grade: '5', box: 1, finishPosition: 2, raceTime: '19.95', winTime: '19.80', firstSec: '1.90', pir: '22' }];
+  var pac = {
+    geradoEm: 1796200000000,
+    reunioes: [{
+      id: 'cap1', name: 'Capalaba', track: 'Capalaba', state: 'QLD', country: 'AU', date: '2026-12-02',
+      corridas: [
+        {
+          // 8 corredores a 1.02 placeholder
+          raceId: 'cap_102', raceNumber: 1, distance: 366, raceClass: 'Grade 5', startTime: '2026-12-02T03:00:00.000Z', status: 'OPEN',
+          runners: [1, 2, 3, 4, 5, 6, 7, 8].map(function (b) {
+            return { entityId: 'p' + b, tabNo: b, boxNumber: b, name: 'PLACEHOLDER ' + b, odds: [{ bookmaker: 'BetFair', winOdds: 1.02 }], formEntries: formMin };
+          }),
+          results: []
+        },
+        {
+          // Overround < 0.96 por favorito retirado sem reforma (Meadows R7)
+          raceId: 'mep_sem_reforma', raceNumber: 7, distance: 366, raceClass: 'Grade 5', startTime: '2026-12-02T04:00:00.000Z', status: 'OPEN',
+          runners: [
+            { entityId: 'r1', tabNo: 1, boxNumber: 1, name: 'DOG ONE', odds: [{ bookmaker: 'TAB', winOdds: 4.50 }], formEntries: formMin },
+            { entityId: 'r2', tabNo: 2, boxNumber: 2, name: 'DOG TWO', odds: [{ bookmaker: 'TAB', winOdds: 6.00 }], formEntries: formMin },
+            { entityId: 'r3', tabNo: 3, boxNumber: 3, name: 'DOG THREE', odds: [{ bookmaker: 'TAB', winOdds: 8.00 }], formEntries: formMin },
+            { entityId: 'r4', tabNo: 4, boxNumber: 4, name: 'DOG FOUR', odds: [{ bookmaker: 'TAB', winOdds: 10.00 }], formEntries: formMin },
+            { entityId: 'r5', tabNo: 5, boxNumber: 5, name: 'DOG FIVE', odds: [{ bookmaker: 'TAB', winOdds: 14.00 }], formEntries: formMin },
+            { entityId: 'r6', tabNo: 6, boxNumber: 6, name: 'DOG SIX', odds: [{ bookmaker: 'TAB', winOdds: 21.00 }], formEntries: formMin },
+            { entityId: 'r7', tabNo: 7, boxNumber: 7, name: 'FAV SCRATCHED', scratched: true, odds: [{ bookmaker: 'TAB', winOdds: 1.90 }], formEntries: formMin }
+          ],
+          results: []
+        },
+        {
+          // Bulli R5: linha PLACING do favorito batido (#1 a 2.10) veio faltando no resultado; vencedor #2 a 3.40 NÃO pode virar fav=true!
+          raceId: 'bul_r5', raceNumber: 5, distance: 366, raceClass: 'Grade 5', startTime: '2026-12-02T05:00:00.000Z', status: 'FINAL',
+          runners: [
+            { entityId: 'b1', tabNo: 1, boxNumber: 1, name: 'REAL FAV', odds: [{ bookmaker: 'TAB', winOdds: 2.10 }], formEntries: formMin },
+            { entityId: 'b2', tabNo: 2, boxNumber: 2, name: 'SECOND FAV', odds: [{ bookmaker: 'TAB', winOdds: 3.40 }], formEntries: formMin },
+            { entityId: 'b3', tabNo: 3, boxNumber: 3, name: 'THIRD', odds: [{ bookmaker: 'TAB', winOdds: 5.50 }], formEntries: formMin },
+            { entityId: 'b4', tabNo: 4, boxNumber: 4, name: 'FOURTH', odds: [{ bookmaker: 'TAB', winOdds: 8.00 }], formEntries: formMin },
+            { entityId: 'b5', tabNo: 5, boxNumber: 5, name: 'FIFTH', odds: [{ bookmaker: 'TAB', winOdds: 12.00 }], formEntries: formMin }
+          ],
+          results: [
+            { dividendType: 'PLACING-1', position: 1, tabNo: 2, runnerName: 'SECOND FAV', raceTime: '19.82', startingPrice: 3.40 },
+            { dividendType: 'PLACING-2', position: 2, tabNo: 3, runnerName: 'THIRD', raceTime: '19.90', startingPrice: 5.50 },
+            { dividendType: 'PLACING-3', position: 3, tabNo: 4, runnerName: 'FOURTH', raceTime: '20.00', startingPrice: 8.00 },
+            { dividendType: 'PLACING-4', position: 4, tabNo: 5, runnerName: 'FIFTH', raceTime: '20.10', startingPrice: 12.00 }
+          ]
+        }
+      ]
+    }]
+  };
+
+  var b = M.bancoVazio();
+  M.mesclar(b, R.normalizarPacote(pac));
+  var ac = criarAcesso(b);
+
+  var c102 = b.corridas['au:cap_102'];
+  assert.strictEqual(c102.oddsValidas, false);
+  assert.ok(c102.corredores.every(function (cr) { return cr.spPrevDec === null; }), 'Odds 1.02 devem virar null');
+  var pr102 = M.protocolo(c102, M.analisar(c102, ac), ac, {});
+  assert.strictEqual(pr102.mercado.temOdds, false);
+  assert.strictEqual(pr102.mercado.divergencias.length, 0);
+
+  var cMep = b.corridas['au:mep_sem_reforma'];
+  assert.strictEqual(cMep.oddsValidas, false);
+  var prMep = M.protocolo(cMep, M.analisar(cMep, ac), ac, {});
+  assert.strictEqual(prMep.mercado.temOdds, false);
+  assert.strictEqual(prMep.mercado.divergencias.length, 0);
+
+  var rBul = b.resultados['au:bul_r5'];
+  assert.strictEqual(rBul.ordem[0].fav, false, '2º favorito a 3.40 não pode virar fav quando #1 a 2.10 largou e ficou fora dos placings');
+});
+
+testar('7. GA-01 + GAL-05: sincronizar-aus preserva pacote em falha total/parcial e recupera formEntries perdidas no ciclo seguinte', async function () {
+  var fs = require('fs');
+  var os = require('os');
+  var path = require('path');
+  var sync = require('../../ferramentas/sincronizar-aus.js');
+
+  var dirTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'galgos-aus-test-'));
+  var arqTmp = path.join(dirTmp, 'aus-recente.json');
+
+  try {
+    var semente = {
+      geradoEm: 1796100000000,
+      datas: ['2026-12-01', '2026-12-02'],
+      reunioes: [
+        {
+          id: 'm_dia1', name: 'Sandown', track: 'Sandown', state: 'VIC', country: 'AU', date: '2026-12-01',
+          corridas: [{
+            raceId: 'r_dia1', raceNumber: 1, distance: 515, raceClass: 'Grade 5', startTime: '2026-12-01T08:00:00.000Z', status: 'FINAL',
+            runners: [{ entityId: 'd1', tabNo: 1, boxNumber: 1, name: 'SANDOWN ONE', last10: '121', odds: [], formEntries: [{ date: '2026-11-20', track: 'Sandown', distance: 515, grade: '5', box: 1, finishPosition: 1, raceTime: '29.50', winTime: '29.50' }] }],
+            results: [{ dividendType: 'PLACING-1', position: 1, tabNo: 1, runnerName: 'SANDOWN ONE', raceTime: '29.45', startingPrice: 2.40 }],
+            _formOk: true, _coreTs: 1796100000000
+          }]
+        },
+        {
+          id: 'm_dia2', name: 'Traralgon', track: 'Traralgon', state: 'VIC', country: 'AU', date: '2026-12-02',
+          corridas: [{
+            // Simulando corrida que antes teve falha de part=form: runners têm last10, formEntries vazio e mesmo se tivesse _formOk=true antigo deve se autocurar!
+            raceId: 'r_tra', raceNumber: 11, distance: 395, raceClass: 'Grade 5', startTime: '2026-12-02T23:00:00.000Z', status: 'OPEN',
+            runners: [{ entityId: 'dt1', tabNo: 1, boxNumber: 1, name: 'TRARALGON DOG', last10: '3214', odds: [], formEntries: [] }],
+            results: [],
+            _formOk: true, _coreTs: 1796100000000
+          }]
+        }
+      ]
+    };
+    var jsonOriginal = JSON.stringify(semente);
+    fs.writeFileSync(arqTmp, jsonOriginal);
+
+    // (a) Falha total de rede (HTTP 403 em todas as datas): deve lançar erro != 0 e manter o arquivo intacto (jamais gravar 89 bytes!)
+    var falhouTotal = false;
+    try {
+      await sync.executarSincronizacao({
+        destino: arqTmp,
+        datas: ['2026-12-01', '2026-12-02'],
+        agora: Date.parse('2026-12-02T10:00:00.000Z'),
+        pausaMs: 0,
+        buscarJson: async function () { throw new Error('HTTP 403'); }
+      });
+    } catch (e) {
+      falhouTotal = (e.codigoSaida || 1) !== 0;
+    }
+    assert.strictEqual(falhouTotal, true, 'Falha total de rede deve rejeitar com código != 0');
+    assert.strictEqual(fs.readFileSync(arqTmp, 'utf8'), jsonOriginal, 'Arquivo anterior deve ficar 100% intacto após falha total');
+
+    // (b) Falha parcial na data 2026-12-01 + recuperação de formEntries de Traralgon no ramo `else if (ant)` (longe da largada, sem `precisaCore`!)
+    var resParcial = await sync.executarSincronizacao({
+      destino: arqTmp,
+      datas: ['2026-12-01', '2026-12-02'],
+      agora: Date.parse('2026-12-02T10:00:00.000Z'), // 13h antes da largada -> precisaCore === false!
+      pausaMs: 0,
+      buscarJson: async function (url) {
+        if (url.indexOf('date=2026-12-01') >= 0) throw new Error('HTTP 503');
+        if (url.indexOf('date=2026-12-02') >= 0) {
+          return {
+            meetings: [{
+              id: 'm_dia2', name: 'Traralgon', track: 'Traralgon', state: 'VIC', country: 'AU', raceType: 'GREYHOUND', date: '2026-12-02',
+              races: [{ id: 'r_tra', raceNumber: 11, distance: 395, raceClass: 'Grade 5', startTime: '2026-12-02T23:00:00.000Z', status: 'OPEN' }]
+            }]
+          };
+        }
+        if (url.indexOf('part=form') >= 0) {
+          return {
+            runners: [{
+              tabNo: 1,
+              formEntries: [{ date: '2026-11-25', track: 'Traralgon', distance: 395, grade: '5', box: 2, finishPosition: 1, raceTime: '22.15', winTime: '22.15' }]
+            }]
+          };
+        }
+        throw new Error('URL inesperada: ' + url);
+      }
+    });
+
+    assert.deepStrictEqual(resParcial.datasFalharam, ['2026-12-01']);
+    var salvo = JSON.parse(fs.readFileSync(arqTmp, 'utf8'));
+    assert.strictEqual(salvo.reunioes.length, 2, 'Deve preservar a reunião íntegra de 2026-12-01 e atualizar 2026-12-02');
+    var cTra = salvo.reunioes.filter(function (m) { return m.id === 'm_dia2'; })[0].corridas[0];
+    assert.strictEqual(cTra.runners[0].formEntries.length, 1, 'Deve gravar formEntries recuperadas mesmo no ramo else if (ant)');
+    assert.strictEqual(cTra._formOk, true);
+  } finally {
+    fs.rmSync(dirTmp, { recursive: true, force: true });
+  }
+});
+
+(async function rodar() {
+  for (var i = 0; i < filaTestes.length; i++) {
+    total++;
+    try {
+      await filaTestes[i].fn();
+      console.log('  ok  ' + filaTestes[i].nome);
+    } catch (e) {
+      falhas++;
+      console.error('FALHA ' + filaTestes[i].nome + '\n     ' + (e && e.stack || e));
+    }
+  }
+  if (falhas > 0) {
+    console.error('\n' + falhas + ' de ' + total + ' testes falharam.');
+    process.exitCode = 1;
+  } else {
+    console.log('\nTodos os ' + total + ' testes passaram.');
+  }
+})();

@@ -154,12 +154,48 @@ G.banco.iniciar().then(() => {
   // 6) cada pista
   if (G.paginas.pistas) Object.keys(G.banco.dados.pistas).forEach((id, i) => { if (i < 2) clicarTudo('#/pistas/' + id, 'pista', 30); else abrir('#/pistas/' + id, 'pista'); });
 
+  // 7) GAL-01 + GAL-10 + GAL-11: idade real do pacote AUS separada de ultimoOk, corte temporal em parDaCategoria e aviso de demo simulado
+  if (G.aus && typeof G.aus.infoIdade === 'function') {
+    const agoraSim = Date.now();
+    G.aus.estado.ultimoOk = agoraSim - 2 * 60000;          // consulta HTTP há 2 min
+    G.aus.estado.ultimoGeradoEm = agoraSim - 240 * 60000;  // pacote estático congelado há 4 h (> 180 min -> critico!)
+    const idInfo = G.aus.infoIdade(agoraSim);
+    if (idInfo.nivel !== 'critico') falhas.push('GAL-01: pacote de 4h atrás deveria ter nivel=critico, veio ' + idInfo.nivel);
+    const pDados = abrir('#/dados', 'dados com pacote AUS defasado');
+    if (pDados && !/defasado/i.test(texto(pDados))) falhas.push('GAL-01: tela #/dados não exibiu alerta de pacote AUS defasado');
+    const pRes = abrir('#/resultados', 'resultados com pacote AUS defasado');
+    if (pRes && !/defasado/i.test(texto(pRes))) falhas.push('GAL-01: tela #/resultados não exibiu alerta de pacote AUS defasado');
+    G.aus.estado.ultimoOk = 0;
+    G.aus.estado.ultimoGeradoEm = 0;
+  }
+
+  // GAL-10: parDaCategoria distingue corridas AUS do mesmo dia/pista às 12:00 e corta corridas posteriores a `antesDe`
+  const pidTestePar = 'au:pista-teste-par';
+  for (let idx = 1; idx <= 10; idx++) {
+    const ehFutura = idx > 5;
+    const dt = ehFutura ? '2026-12-10' : '2026-11-10';
+    const ini = Date.parse(dt + 'T12:00:00Z');
+    const tv = ehFutura ? (29.00 + idx * 0.01) : (30.50 + idx * 0.01);
+    G.banco.dados.runs['au:dog-par-' + idx] = {
+      ['k' + idx]: {
+        chave: 'k' + idx, data: dt, hora: '12:00', inicio: ini, pistaId: pidTestePar, pista: 'Teste Par',
+        dist: 500, grade: 'G5', tempoVenc: tv, going: 0, trial: false, estado: 'correu', calc: tv, fonte: 'form'
+      }
+    };
+  }
+  G.estado.versaoDados++;
+  const parGlobal = G.banco.parDaCategoria(pidTestePar, 500, 'G5');
+  const parCortado = G.banco.parDaCategoria(pidTestePar, 500, 'G5', Date.parse('2026-12-01T00:00:00Z'), '2026-12-01');
+  if (!parGlobal || parGlobal.n !== 10) falhas.push('GAL-10: parDaCategoria colapsou corridas AUS do mesmo dia (esperava n=10, veio ' + (parGlobal && parGlobal.n) + ')');
+  if (!parCortado || parCortado.n !== 5 || parCortado.mediana < 30.50) falhas.push('GAL-10: parDaCategoria vazou corridas futuras no corte temporal');
+
   console.log('telas desenhadas:', desenhos, '| cliques simulados:', cliques, '| falhas:', falhas.length);
   if (falhas.length) {
     const unicas = Array.from(new Set(falhas));
     unicas.slice(0, 40).forEach((f) => console.error('FALHA: ' + f));
     if (unicas.length > 40) console.error('… e mais ' + (unicas.length - 40) + ' falhas');
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
   console.log('ok: todas as telas desenharam sem erro');
-}).catch((e) => { console.error('exceção no teste:', e && e.stack || e); process.exit(1); });
+}).catch((e) => { console.error('exceção no teste:', e && e.stack || e); process.exitCode = 1; });

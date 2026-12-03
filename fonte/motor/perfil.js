@@ -467,11 +467,15 @@
   }
 
   /** Classifica o perfil estatístico de uma pista (confirmação de favoritos, variância/trânsito e trap de destaque)
-      usando apenas resultados e corridas reais guardados no banco. Exige >= 8 corridas para rotular o perfil. */
-  function perfilPista(pistaId, banco) {
+      usando apenas resultados e corridas reais guardados no banco (cortados em `< antesDe` quando informado em replays).
+      Exige >= 8 corridas para rotular o perfil. */
+  function perfilPista(pistaId, banco, antesDe) {
     if (pistaId === null || pistaId === undefined || pistaId === '' || !banco || typeof banco !== 'object') return null;
     var pid = String(pistaId);
     if (pid === '__proto__' || (pid in Object.prototype)) return null;
+
+    var temCorte = typeof antesDe === 'number' && isFinite(antesDe) && antesDe > 0;
+    var dataCorteIso = temCorte ? new Date(antesDe).toISOString().slice(0, 10) : null;
 
     var objPista = banco.pistas && TEM.call(banco.pistas, pid) ? banco.pistas[pid] : null;
     var mapaCorridas = banco.corridas && typeof banco.corridas === 'object' ? banco.corridas : {};
@@ -486,6 +490,7 @@
     Object.keys(mapaRes).forEach(function (rid) {
       var r = mapaRes[rid];
       if (!r || String(r.pistaId) !== pid || !Array.isArray(r.ordem) || r.ordem.length < 3) return;
+      if (temCorte && !(typeof r.inicio === 'number' && r.inicio < antesDe)) return;
       var comSp = r.ordem.filter(function (o) { return o && !o.naoCorreu && typeof o.spDec === 'number' && o.spDec > 1; });
       var favTrap = null, favPos = null;
       if (comSp.length >= 4) {
@@ -520,6 +525,10 @@
       Object.keys(m).forEach(function (k) {
         var r = m[k];
         if (!r || r.trial || r.estado === 'nr' || String(r.pistaId) !== pid) return;
+        if (temCorte) {
+          if (!(typeof r.inicio === 'number' && r.inicio < antesDe)) return;
+          if ((r.hora === '00:00' || (r.fonte === 'form' && r.hora === '12:00' && ehAus)) && dataCorteIso && typeof r.data === 'string' && r.data >= dataCorteIso) return;
+        }
         if (r.obs && String(r.obs).trim() && G.motor.remarks) {
           nObs++;
           if (!G.motor.remarks.ler(r.obs).limpa) nComTransito++;
@@ -545,6 +554,7 @@
     Object.keys(mapaRes).forEach(function (rid) {
       var r = mapaRes[rid];
       if (!r || String(r.pistaId) !== pid || !Array.isArray(r.ordem)) return;
+      if (temCorte && !(typeof r.inicio === 'number' && r.inicio < antesDe)) return;
       r.ordem.forEach(function (o) {
         if (!o || o.naoCorreu || !(o.trap >= 1 && o.trap <= nBoxes)) return;
         accTrap[o.trap].larg++;

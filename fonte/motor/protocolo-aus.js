@@ -442,12 +442,19 @@
 
     var statsPorCao = (corrida.stats && corrida.stats.porCao) || {};
 
+    function ehRunAnteriorAus(r) {
+      if (!r) return false;
+      if (corrida.inicio && !((r.inicio || 0) < corrida.inicio)) return false;
+      if (r.fonte === 'form' && r.hora === '12:00' && corrida.data && typeof r.data === 'string' && r.data >= corrida.data) return false;
+      return true;
+    }
+
     // Referência pré-corrida dos tempos de vencedor Nível 1 nesta pista/distância
     var vencsN1Campo = [];
     analise.caes.forEach(function (d) {
       if (d.fora || !d.dogId || typeof acesso.runsDe !== 'function') return;
       acesso.runsDe(d.dogId).forEach(function (r) {
-        if (r && !r.trial && (!corrida.inicio || (r.inicio || 0) < corrida.inicio) &&
+        if (r && !r.trial && ehRunAnteriorAus(r) &&
             String(r.pistaId) === String(corrida.pistaId) && Math.abs((r.dist || 0) - dist) <= 10 && r.tempoVenc > 0) {
           vencsN1Campo.push(r.tempoVenc);
         }
@@ -461,7 +468,7 @@
       var cr = corredorPorTrap[d.trap] || {};
       var caoBanco = d.dogId && typeof acesso.cao === 'function' ? acesso.cao(d.dogId) : null;
       var runsAnt = d.dogId && typeof acesso.runsDe === 'function'
-        ? acesso.runsDe(d.dogId).filter(function (r) { return !corrida.inicio || (r.inicio || 0) < corrida.inicio; })
+        ? acesso.runsDe(d.dogId).filter(ehRunAnteriorAus)
         : [];
 
       var aus = d.fora ? null : inspecionarCaoAus(corrida, cr, d, runsAnt, statsPorCao[d.trap], refVencHoje);
@@ -649,11 +656,14 @@
     ordemAtivos.forEach(function (p, idx) { p.posPrevista = idx + 1; });
 
     // 5. Leitura independente das Odds / Mercado (Seção 11 — jamais altera a escolha técnica!)
+    var ODD_MIN_MERCADO = 1.05;
     var fontesOdd = { informada: 0, card: 0 };
     ativos.forEach(function (p) {
       var oddInf = u.num(oddsInformadas[p.trap]);
-      var oddCard = typeof p.caoAnalise.rp.spPrevDec === 'number' && p.caoAnalise.rp.spPrevDec > 1 ? p.caoAnalise.rp.spPrevDec : null;
-      if (oddInf !== null && oddInf > 1) {
+      var oddCard = corrida.oddsValidas !== false && typeof p.caoAnalise.rp.spPrevDec === 'number' && p.caoAnalise.rp.spPrevDec > ODD_MIN_MERCADO
+        ? p.caoAnalise.rp.spPrevDec
+        : null;
+      if (oddInf !== null && oddInf > ODD_MIN_MERCADO) {
         p.oddMercado = oddInf; p.fonteOdd = 'informada'; fontesOdd.informada++;
       } else if (oddCard !== null) {
         p.oddMercado = oddCard; p.fonteOdd = 'card'; fontesOdd.card++;
@@ -663,6 +673,14 @@
     });
 
     var comOdds = ativos.filter(function (p) { return p.oddMercado !== null; }).sort(function (a, b) { return a.oddMercado - b.oddMercado; });
+    if (fontesOdd.informada === 0 && comOdds.length > 0) {
+      var somaInvAus = 0;
+      comOdds.forEach(function (p) { somaInvAus += 1 / p.oddMercado; });
+      if (corrida.oddsValidas === false || comOdds.length < Math.min(ativos.length, Math.max(2, ativos.length - 1)) || somaInvAus < 0.96 || somaInvAus > 1.65) {
+        ativos.forEach(function (p) { p.oddMercado = null; p.fonteOdd = null; });
+        comOdds = [];
+      }
+    }
     var favMercado = comOdds.length ? comOdds[0] : null;
     var favTecnico = ordemAtivos.length ? ordemAtivos[0] : null;
     var divergenciasMercado = [];

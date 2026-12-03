@@ -273,8 +273,10 @@
           var spLida = sp ? u.odds(sp) : null;
           var spDec = spLida ? Math.round(spLida.dec * 100) / 100 : null;
           var fav = spLida ? spLida.fav : (t.resultMarketPos === 1);
-          var calc = u.num(t.resultAdjustedTime);
-          if (!(calc > 0)) calc = u.num(t.resultRunTime);
+          var calcAjustado = u.num(t.resultAdjustedTime);
+          var tempoBruto = u.num(t.resultRunTime);
+          var usouBruto = !(calcAjustado > 0) && (tempoBruto > 0);
+          var calc = calcAjustado > 0 ? calcAjustado : (tempoBruto > 0 ? tempoBruto : null);
           var split = u.num(t.resultSectionalTime);
           var peso = u.num(t.resultDogWeight);
           var obs = t.resultComment ? String(t.resultComment).trim() : null;
@@ -295,13 +297,14 @@
             spDec: spDec,
             fav: !!fav,
             calc: calc > 0 ? calc : null,
+            calcBruto: usouBruto,
             corposTxt: btnTxt,
             obs: obs,
             obsAbrev: obs,
             treinador: t.trainerName || null
           });
 
-          // Também alimenta o histórico de runs do galgo para corridas dos dias seguintes
+          // Também alimenta o histórico de runs do galgo para corridas dos dias seguintes (marcando calcBruto se faltar tempo ajustado pelo going)
           lote.runs.push({
             dogId: dogId,
             run: {
@@ -331,6 +334,7 @@
               fav: !!fav,
               grade: grade,
               calc: calc > 0 ? calc : null,
+              calcBruto: usouBruto,
               obs: obs,
               trial: false,
               tipo: tipo,

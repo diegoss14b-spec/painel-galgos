@@ -174,8 +174,43 @@ testar('4. Não-corredor, empate na chegada, p === 0.5 exato e calibração espe
   assert.strictEqual(pl.faixas[5].esperado, 0.82);
 });
 
+testar('5. Fallback de favorito pelas odds validadas do card quando o resultado vem sem SP (caso Mandurah)', function () {
+  var analise = criarAnalise([1, 2, 3, 4, 5, 6], { 1: 0.30, 2: 0.22, 3: 0.16, 4: 0.12, 5: 0.08, 6: 0.02 });
+  var corrida = {
+    id: 'R400',
+    oddsValidas: true,
+    corredores: [
+      { trap: 1, dogId: 'd1', vago: false, naoCorre: false, spPrevDec: 4.50 },
+      { trap: 2, dogId: 'd2', vago: false, naoCorre: false, spPrevDec: 2.20 },
+      { trap: 3, dogId: 'd3', vago: false, naoCorre: false, spPrevDec: 6.00 },
+      { trap: 4, dogId: 'd4', vago: false, naoCorre: false, spPrevDec: 8.50 },
+      { trap: 5, dogId: 'd5', vago: false, naoCorre: false, spPrevDec: 12.00 },
+      { trap: 6, dogId: 'd6', vago: false, naoCorre: false, spPrevDec: 15.00 }
+    ]
+  };
+  var resultado = {
+    id: 'R400',
+    completo: true,
+    naoCorreram: [],
+    ordem: [
+      { trap: 2, pos: 1, sp: null, spDec: null, fav: false },
+      { trap: 1, pos: 2, sp: null, spDec: null, fav: false },
+      { trap: 3, pos: 3, sp: null, spDec: null, fav: false },
+      { trap: 4, pos: 4, sp: null, spDec: null, fav: false }
+    ]
+  };
+  var pl = G.motor.placar([{ corrida: corrida, analise: analise, resultado: resultado }]);
+  assert.deepStrictEqual(pl.favorito, { acertos: 1, de: 1 }, 'Deve identificar vitória do favorito #2 pelo card validado');
+
+  // Com odds placeholder (1.02) ou oddsValidas=false, NÃO conta favorito falso
+  var corridaInvalida = Object.assign({}, corrida, { oddsValidas: false });
+  var plInv = G.motor.placar([{ corrida: corridaInvalida, analise: analise, resultado: resultado }]);
+  assert.deepStrictEqual(plInv.favorito, { acertos: 0, de: 0 });
+});
+
 if (falhas > 0) {
   console.error('\n' + falhas + ' de ' + total + ' testes falharam.');
-  process.exit(1);
+  process.exitCode = 1;
+} else {
+  console.log('\nTodos os ' + total + ' testes passaram.');
 }
-console.log('\nTodos os ' + total + ' testes passaram.');

@@ -39,7 +39,7 @@
     var ondeHora = corrida.pais === 'AUS' ? ' na Austrália' : corrida.pais === 'IRE' ? ' na Irlanda' : ' no Reino Unido';
     var moeda = corrida.pais === 'AUS' ? 'A$' : corrida.pais === 'IRE' ? '€' : '£';
     var rotPick = corrida.pais === 'AUS' ? 'Seleção RaceHub' : 'Post Pick';
-    var pfPista = G.banco && G.banco.perfilPista ? G.banco.perfilPista(corrida.pistaId) : null;
+    var pfPista = G.banco && G.banco.perfilPista ? G.banco.perfilPista(corrida.pistaId, corrida.inicio) : null;
     return h('div', { class: 'linha' },
       c.largada(corrida.inicio),
       h('span', { class: 'num forte' }, f.hora(corrida.inicio)), h('span', { class: 'fraco' }, '(' + (corrida.hora || '–') + ondeHora + ')'),
@@ -464,7 +464,7 @@
               G.atualizar();
             }, { tipo: 'fantasma', pequeno: true, id: 'forma-retirar-' + d.trap }) : null),
           corredor.brt ? h('span', { class: 'mudo pequeno num' }, 'Melhor tempo recente: ' + f.tempo(corredor.brt) + (corredor.brtGrade ? ' ' + corredor.brtGrade : '') + (corredor.brtData ? ' (' + f.data(corredor.brtData) + ')' : '')) : null)),
-      corredor.comentario ? h('p', { class: 'mudo', style: { 'font-style': 'italic' } }, '“' + corredor.comentario + '” ', h('span', { class: 'fraco', style: { 'font-style': 'normal' } }, '— ' + (corrida.pais === 'AUS' ? 'RaceHub' : 'Racing Post') + (corredor.spPrev ? ' · odd/SP ' + corredor.spPrev : '') + (corredor.previsaoRP ? ' · tempo previsto ' + f.tempo(corredor.previsaoRP) : ''))) : null,
+      corredor.comentario ? h('p', { class: 'mudo', style: { 'font-style': 'italic' } }, '“' + corredor.comentario + '” ', h('span', { class: 'fraco', style: { 'font-style': 'normal' } }, '— ' + (corrida.pais === 'AUS' ? 'RaceHub' : 'Racing Post') + (corredor.spPrev ? ' · ' + (corrida.pais === 'AUS' ? 'cotação prévia ' : 'SP previsto ') + corredor.spPrev : '') + (corredor.previsaoRP ? ' · tempo previsto ' + f.tempo(corredor.previsaoRP) : ''))) : null,
       !d.fora && d.ajustes && d.ajustes.length ? h('div', { class: 'chips' }, h('span', { class: 'fraco pequeno' }, 'Ajustes do modelo sobre o tempo base ' + f.tempo(d.base) + ':'), d.ajustes.map(function (a) { return c.chip(f.delta(a.seg) + ' s · ' + a.texto, a.seg > 0.004 ? 'alerta' : a.seg < -0.004 ? 'bom' : null); })) : null,
       rrVis && todasRuns.length ? h('div', { class: 'resumo-forma num' },
         h('span', { class: 'forte' }, (temFiltroAtivo ? 'Médias filtradas (' : 'Médias visíveis (') + visiveis.length + ' de ' + todasRuns.length + '):'),

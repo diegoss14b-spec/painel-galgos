@@ -158,10 +158,16 @@
 
     var ant = (Array.isArray(runsAnt) ? runsAnt : []).filter(function (r) {
       if (!r || typeof r !== 'object' || r.estado === 'nr') return false;
-      if (corrida.id && !r.trial && r.raceId && String(r.raceId) === String(corrida.id)) return false;
-      if (ehNum(corrida.inicio) && ehNum(r.inicio)) return r.inicio < corrida.inicio;
-      if (corrida.data && r.data) return r.data < corrida.data;
-      return true;
+      if (corrida.id && !r.trial && r.raceId !== null && r.raceId !== undefined && String(r.raceId) === String(corrida.id)) return false;
+      if (ehNum(corrida.inicio)) {
+        if (!ehNum(r.inicio) || !(r.inicio < corrida.inicio)) return false;
+        if (r.hora === '00:00' && corrida.data && typeof r.data === 'string' && r.data >= corrida.data) return false;
+        return true;
+      }
+      if (corrida.data) {
+        return typeof r.data === 'string' && r.data < corrida.data;
+      }
+      return false;
     }).sort(function (a, b) { return (b.inicio || 0) - (a.inicio || 0); });
 
     var oficiais = ant.filter(function (r) {
@@ -172,7 +178,7 @@
     var compDiretas = oficiais.filter(function (r) {
       var tipoR = r.tipo === 'H' ? 'H' : 'F';
       var hp = /^HP/i.test(String(r.grade || ''));
-      return r.calc > 0 && String(r.pistaId) === pistaHoje && distHoje > 0 && Math.abs((r.dist || 0) - distHoje) <= 5 && tipoR === tipoHoje && !hp;
+      return !r.calcBruto && r.calc > 0 && String(r.pistaId) === pistaHoje && distHoje > 0 && Math.abs((r.dist || 0) - distHoje) <= 5 && tipoR === tipoHoje && !hp;
     }).map(function (r) { return enriquecerRun(r, corrida, ehSprint); });
 
     // Trials recentes na mesma pista e distância (apenas apoio secundário caso faltem oficiais)

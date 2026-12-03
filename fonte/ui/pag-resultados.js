@@ -202,6 +202,13 @@
     );
 
     var corpo = [filtros];
+    var infoAusRes = G.aus && typeof G.aus.infoIdade === 'function' ? G.aus.infoIdade() : null;
+    if (infoAusRes && (infoAusRes.nivel === 'critico' || infoAusRes.nivel === 'alerta')) {
+      corpo.push(c.aviso(infoAusRes.nivel === 'critico' ? 'serio' : 'alerta',
+        h('strong', null, infoAusRes.nivel === 'critico' ? 'Pacote da Austrália defasado: ' : 'Idade do pacote da Austrália: '),
+        'dados gerados em ' + infoAusRes.geradoTxt + ' (há ' + infoAusRes.idadeDadosTxt + ')' +
+        (infoAusRes.consultadoTxt ? ' · última consulta HTTP há ' + infoAusRes.consultadoTxt + '.' : '.')));
+    }
 
     // Seção: Placar do modelo
     if (pl.corridas > 0) {
@@ -313,9 +320,13 @@
     });
 
     corpo.push(c.secao('Corridas com resultado', m.linhas.length + (m.linhas.length === 1 ? ' corrida' : ' corridas'), tabRes));
-    if ((G.gbgb && G.gbgb.estado.ultimoOk) || (G.aus && G.aus.estado.ultimoOk)) {
+    if ((G.gbgb && G.gbgb.estado.ultimoOk) || (G.aus && (G.aus.estado.ultimoOk || G.aus.estado.ultimoGeradoEm))) {
+      var txtAusRodape = infoAusRes && infoAusRes.geradoTxt
+        ? 'Pacote AUS gerado em ' + infoAusRes.geradoTxt + ' (há ' + infoAusRes.idadeDadosTxt +
+          (infoAusRes.consultadoTxt ? ', consulta HTTP há ' + infoAusRes.consultadoTxt : '') + '). '
+        : '';
       corpo.push(h('p', { class: 'fraco pequeno' },
-        'Reino Unido (GBGB) e Austrália (RaceHub) sincronizados automaticamente a cada 20 min. Pistas da Irlanda vêm pela captura passiva no site.'));
+        txtAusRodape + 'Reino Unido (GBGB) consultado a cada 20 min; pistas da Irlanda vêm pela captura passiva no site.'));
     }
 
     return {

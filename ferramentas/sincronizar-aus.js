@@ -2,6 +2,8 @@
 /* Sincronizador incremental da Austrália (RaceHub -> dados/aus-recente.json).
    - Baixa `part=form` apenas UMA vez por corrida (sem chamadas repetitivas para histórico pré-live).
    - Atualiza `part=core` apenas quando uma corrida encerra (`FINAL`), é nova ou está a <= 90 min da largada (retirados/odds).
+   - Preserva reuniões íntegras do pacote anterior em falhas parciais de rede, grava atomicamente via `.tmp` e
+     jamais sobrescreve um pacote válido por pacote vazio/encolhido (saindo com código != 0 em falha severa).
    - Se nada mudou desde a última execução, mantém o arquivo idêntico (zero commits vazios no GitHub Actions). */
 'use strict';
 
@@ -13,6 +15,7 @@ const DESTINO = path.join(RAIZ, 'dados', 'aus-recente.json');
 const BASE = 'https://racehub.com.au';
 const CONCORRENCIA = 2;
 const PAUSA_MS = 220;
+const ODD_MIN_VALIDA = 1.05;
 
 function dormir(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
@@ -56,6 +59,7 @@ async function buscarJson(url, tentativas = 4) {
 
 function enxugarFormEntry(fe) {
   if (!fe || typeof fe !== 'object') return null;
+  if (Array.isArray(fe.formEntries)) return null;
   return {
     date: fe.date || null,
     track: fe.track || null,
@@ -87,8 +91,9 @@ function enxugarStats(st) {
 function enxugarRunner(ru, formEntries) {
   let odds = [];
   if (Array.isArray(ru.odds) && ru.odds.length) {
-    const sp = ru.odds.find((o) => o && o.bookmaker === 'SP' && o.winOdds > 1) || ru.odds.find((o) => o && o.winOdds > 1);
-    if (sp) odds = [{ bookmaker: sp.bookmaker || 'SP', winOdds: sp.winOdds }];
+    const sp = ru.odds.find((o) => o && o.bookmaker === 'SP' && Number(o.winOdds) > ODD_MIN_VALIDA) ||
+      ru.odds.find((o) => o && Number(o.winOdds) > ODD_MIN_VALIDA);
+    if (sp) odds = [{ bookmaker: sp.bookmaker || 'SP', winOdds: Number(sp.winOdds) }];
   }
   return {
     entityId: ru.entityId || ru.id || null,
@@ -112,6 +117,15 @@ function enxugarRunner(ru, formEntries) {
   };
 }
 
+function temFormValido(runners, formConfirmada) {
+  if (!Array.isArray(runners) || runners.length === 0) return false;
+  if (runners.some((r) => r && Array.isArray(r.formEntries) && r.formEntries.length > 0)) return true;
+  if (!formConfirmada) return false;
+  const base = runners.filter((r) => r && !r.scratched);
+  const lista = base.length ? base : runners;
+  return lista.every((r) => !r || !r.last10 || !/[1-8]/.test(String(r.last10)));
+}
+
 function enxugarResultados(results) {
   if (!Array.isArray(results) || !results.length) return [];
   const placings = results.filter((r) => r && /^PLACING-\d+$/.test(String(r.dividendType || '')));
@@ -128,18 +142,19 @@ function enxugarResultados(results) {
   }
   return results.filter((r) => r && !r.dividendType && r.position >= 1 && r.position <= 8).map((r) => ({
     position: r.position,
-    tabNo: r.tabNo,
+    tabNo: pTab(r),
     runnerName: r.runnerName || null
   }));
 }
+function pTab(r) { return r.tabNo; }
 
-async function executarEmLotes(tarefas, concorrencia) {
+async function executarEmLotes(tarefas, concorrencia, pausaMs) {
   let idx = 0;
   async function trabalhador() {
     while (idx < tarefas.length) {
       const atual = idx++;
       await tarefas[atual]();
-      if (PAUSA_MS > 0) await dormir(PAUSA_MS);
+      if (pausaMs > 0) await dormir(pausaMs);
     }
   }
   const workers = [];
@@ -147,15 +162,26 @@ async function executarEmLotes(tarefas, concorrencia) {
   await Promise.all(workers);
 }
 
-async function main() {
-  const agora = Date.now();
+async function executarSincronizacao(opc) {
+  opc = opc || {};
+  const buscar = opc.buscarJson || buscarJson;
+  const destino = opc.destino || DESTINO;
+  const agora = typeof opc.agora === 'number' ? opc.agora : Date.now();
+  const pausaMs = typeof opc.pausaMs === 'number' ? opc.pausaMs : PAUSA_MS;
+
   let anterior = null;
   const cacheCorridas = Object.create(null);
+  const reunioesAntPorData = Object.create(null);
 
-  if (fs.existsSync(DESTINO)) {
+  if (fs.existsSync(destino)) {
     try {
-      anterior = JSON.parse(fs.readFileSync(DESTINO, 'utf8'));
+      anterior = JSON.parse(fs.readFileSync(destino, 'utf8'));
       (anterior.reunioes || []).forEach((m) => {
+        if (!m || typeof m !== 'object') return;
+        if (m.date) {
+          if (!reunioesAntPorData[m.date]) reunioesAntPorData[m.date] = [];
+          reunioesAntPorData[m.date].push(m);
+        }
         (m.corridas || []).forEach((c) => {
           if (c && c.raceId) cacheCorridas[c.raceId] = c;
         });
@@ -167,26 +193,48 @@ async function main() {
 
   const hojeSyd = dataIsoSydney(agora);
   const ontemSyd = dataIsoSydney(agora - 86400000);
-  const datas = [ontemSyd.data];
-  if (!datas.includes(hojeSyd.data)) datas.push(hojeSyd.data);
-  if (hojeSyd.hora >= 16) {
+  const datas = opc.datas ? opc.datas.slice() : [ontemSyd.data];
+  if (!opc.datas && !datas.includes(hojeSyd.data)) datas.push(hojeSyd.data);
+  if (!opc.datas && hojeSyd.hora >= 16) {
     const amanhaSyd = dataIsoSydney(agora + 86400000);
     if (!datas.includes(amanhaSyd.data)) datas.push(amanhaSyd.data);
   }
 
   let chamadasCore = 0, chamadasForm = 0, reaproveitadas = 0;
+  let tentativasSub = 0, falhasSub = 0;
+  const datasFalharam = new Set();
   const reunioesSaida = [];
+  const reunioesPreservadas = [];
 
   for (const dt of datas) {
-    let jsonDia;
+    let jsonDia = null;
     try {
-      jsonDia = await buscarJson(`${BASE}/api/meetings?date=${encodeURIComponent(dt)}`);
+      jsonDia = await buscar(`${BASE}/api/meetings?date=${encodeURIComponent(dt)}`);
     } catch (e) {
       console.warn(`Aviso: falha ao listar reuniões de ${dt}: ${e.message}`);
+      datasFalharam.add(dt);
+    }
+
+    const meetings = jsonDia && Array.isArray(jsonDia.meetings)
+      ? jsonDia.meetings.filter((m) => m && m.raceType === 'GREYHOUND' && m.country === 'AU')
+      : null;
+
+    if (!meetings || (meetings.length === 0 && reunioesAntPorData[dt] && reunioesAntPorData[dt].length > 0)) {
+      if (!datasFalharam.has(dt)) {
+        console.warn(`Aviso: resposta vazia/inválida para ${dt} (anterior tinha ${(reunioesAntPorData[dt] || []).length} reuniões); preservando dados anteriores.`);
+        datasFalharam.add(dt);
+      }
+    }
+
+    if (datasFalharam.has(dt)) {
+      (reunioesAntPorData[dt] || []).forEach((mAnt) => {
+        if (mAnt && Array.isArray(mAnt.corridas) && mAnt.corridas.length > 0) {
+          reunioesPreservadas.push(JSON.parse(JSON.stringify(mAnt)));
+        }
+      });
       continue;
     }
 
-    const meetings = (jsonDia.meetings || []).filter((m) => m && m.raceType === 'GREYHOUND' && m.country === 'AU');
     for (const m of meetings) {
       const reuniaoObj = {
         id: m.id,
@@ -200,6 +248,12 @@ async function main() {
       };
       reunioesSaida.push({ meta: m, saida: reuniaoObj });
     }
+  }
+
+  if (datasFalharam.size === datas.length) {
+    const err = new Error(`Falha na listagem de todas as datas (${datas.join(', ')}); mantendo pacote anterior intacto.`);
+    err.codigoSaida = 2;
+    throw err;
   }
 
   const tarefas = [];
@@ -217,9 +271,12 @@ async function main() {
         const iniMs = rResumo.startTime ? Date.parse(rResumo.startTime) : 0;
 
         const semRunners = !ant || !Array.isArray(ant.runners) || ant.runners.length === 0;
-        const jaTemForm = !!(ant && ant._formOk && !semRunners);
+        const jaTemForm = !semRunners && temFormValido(ant.runners, !!ant._formOk);
         const eraFinalCompleta = !!(ant && ant.status === 'FINAL' && Array.isArray(ant.results) && ant.results.some((x) => x.dividendType === 'PLACING-1'));
-        const virouFinal = (rResumo.status === 'FINAL' || rResumo.status === 'INTERIM' || rResumo.status === 'PAYING') && !eraFinalCompleta;
+        const ehStatusEncerrado = rResumo.status === 'FINAL' || rResumo.status === 'INTERIM' || rResumo.status === 'PAYING';
+        const statusMudouEncerrado = ehStatusEncerrado && (!ant || ant.status !== rResumo.status);
+        const faltaPlacingEncerrado = ehStatusEncerrado && !eraFinalCompleta && (!ant || !ant._coreTs || (agora - ant._coreTs) >= 10 * 60000);
+        const virouFinal = statusMudouEncerrado || faltaPlacingEncerrado;
         const pertoDaLargada = rResumo.status === 'OPEN' && iniMs > 0 && (iniMs - agora) <= 90 * 60000 && (iniMs - agora) >= -30 * 60000;
         const coreVelho = !ant || !ant._coreTs || (agora - ant._coreTs) >= 18 * 60000;
 
@@ -227,33 +284,44 @@ async function main() {
         const precisaForm = !jaTemForm;
 
         let coreRace = null;
-        let formMap = Object.create(null);
+        let formBuscadaAgora = false;
+        const formMap = Object.create(null);
 
         if (ant && Array.isArray(ant.runners)) {
           ant.runners.forEach((ru) => {
-            if (ru && ru.tabNo && Array.isArray(ru.formEntries)) formMap[ru.tabNo] = ru.formEntries;
+            if (ru && ru.tabNo && Array.isArray(ru.formEntries) && ru.formEntries.length > 0) {
+              formMap[ru.tabNo] = ru.formEntries;
+            }
           });
         }
 
         if (precisaCore) {
+          tentativasSub++;
           try {
-            const jCore = await buscarJson(`${BASE}/api/race?meetingId=${encodeURIComponent(m.id)}&raceNumber=${rNum}&part=core`);
+            const jCore = await buscar(`${BASE}/api/race?meetingId=${encodeURIComponent(m.id)}&raceNumber=${rNum}&part=core`);
             if (jCore && jCore.race) { coreRace = jCore.race; chamadasCore++; }
+            else { falhasSub++; }
           } catch (e) {
+            falhasSub++;
             console.warn(`Aviso core ${m.name} R${rNum}: ${e.message}`);
           }
         }
 
         if (precisaForm) {
+          tentativasSub++;
           try {
-            const jForm = await buscarJson(`${BASE}/api/race?meetingId=${encodeURIComponent(m.id)}&raceNumber=${rNum}&part=form`);
+            const jForm = await buscar(`${BASE}/api/race?meetingId=${encodeURIComponent(m.id)}&raceNumber=${rNum}&part=form`);
             if (jForm && Array.isArray(jForm.runners)) {
               jForm.runners.forEach((rf) => {
                 if (rf && rf.tabNo) formMap[rf.tabNo] = rf.formEntries || [];
               });
+              formBuscadaAgora = jForm.runners.length > 0;
               chamadasForm++;
+            } else {
+              falhasSub++;
             }
           } catch (e) {
+            falhasSub++;
             console.warn(`Aviso form ${m.name} R${rNum}: ${e.message}`);
           }
         }
@@ -277,19 +345,29 @@ async function main() {
             tip3: coreRace.tip3 || null,
             runners: runnersLimpos,
             results: enxugarResultados(resFonte),
-            _formOk: Object.keys(formMap).length > 0 || runnersLimpos.length > 0,
+            _formOk: temFormValido(runnersLimpos, formBuscadaAgora || jaTemForm),
             _coreTs: agora
           };
         } else if (ant) {
-          // Mantém o que já estava em cache, apenas atualizando status/resumo se necessário
+          // Mantém o cache existente, injetando `formEntries` se `part=form` acabou de responder
           const copia = Object.assign({}, ant);
           copia.status = rResumo.status || ant.status;
+          if ((formBuscadaAgora || Object.keys(formMap).length > 0) && Array.isArray(ant.runners)) {
+            copia.runners = ant.runners.map((ru) => {
+              const novas = ru && ru.tabNo && Array.isArray(formMap[ru.tabNo])
+                ? formMap[ru.tabNo].slice(0, 8).map(enxugarFormEntry).filter(Boolean)
+                : null;
+              const finais = (novas && novas.length > 0) ? novas : (ru.formEntries || []);
+              return Object.assign({}, ru, { formEntries: finais });
+            });
+          }
+          copia._formOk = temFormValido(copia.runners, formBuscadaAgora || jaTemForm);
           if ((!copia.results || !copia.results.length) && Array.isArray(rResumo.results) && rResumo.results.length) {
             copia.results = enxugarResultados(rResumo.results);
           }
           saidaM.corridas[posIdx] = copia;
         } else {
-          // Fallback mínimo se a chamada core falhou
+          // Fallback mínimo se a chamada core falhou numa corrida inédita
           saidaM.corridas[posIdx] = {
             raceId: rid,
             raceNumber: rNum,
@@ -309,12 +387,41 @@ async function main() {
     });
   }
 
-  await executarEmLotes(tarefas, CONCORRENCIA);
+  await executarEmLotes(tarefas, CONCORRENCIA, pausaMs);
 
-  const reunioesProntas = reunioesSaida.map((p) => {
+  const reunioesNovas = reunioesSaida.map((p) => {
     p.saida.corridas = p.saida.corridas.filter(Boolean);
     return p.saida;
   }).filter((m) => m.corridas.length > 0);
+
+  const reunioesProntas = reunioesPreservadas.concat(reunioesNovas).sort((a, b) => {
+    return String(a.date || '').localeCompare(String(b.date || ''));
+  });
+
+  const totCorridas = reunioesProntas.reduce((s, m) => s + m.corridas.length, 0);
+  const totComRunners = reunioesProntas.reduce((s, m) => s + m.corridas.filter((c) => Array.isArray(c.runners) && c.runners.length > 0).length, 0);
+  const datasSet = new Set(datas);
+  const corridasAntMesmasDatas = (anterior && Array.isArray(anterior.reunioes) ? anterior.reunioes : [])
+    .filter((m) => m && datasSet.has(m.date))
+    .reduce((s, m) => s + ((m.corridas || []).length), 0);
+
+  if (reunioesProntas.length === 0 || totCorridas === 0 || totComRunners === 0) {
+    const err = new Error(`Pacote AUS inválido/vazio (${reunioesProntas.length} reuniões, ${totCorridas} corridas, ${totComRunners} com inscritos); gravação abortada.`);
+    err.codigoSaida = 2;
+    throw err;
+  }
+
+  if (corridasAntMesmasDatas >= 10 && totCorridas < Math.ceil(corridasAntMesmasDatas * 0.5)) {
+    const err = new Error(`Pacote AUS encolheu anormalmente (${totCorridas} corridas vs ${corridasAntMesmasDatas} no anterior para as mesmas datas); gravação abortada.`);
+    err.codigoSaida = 2;
+    throw err;
+  }
+
+  if (tentativasSub >= 10 && (falhasSub / tentativasSub) > 0.35) {
+    const err = new Error(`Taxa severa de falhas em chamadas de corrida (${falhasSub}/${tentativasSub}); gravação abortada para preservar integridade.`);
+    err.codigoSaida = 1;
+    throw err;
+  }
 
   // Compara sem os carimbos voláteis (_coreTs / geradoEm) para evitar commits sem mudança real
   function assinatura(reunioes) {
@@ -328,18 +435,30 @@ async function main() {
     reunioes: reunioesProntas
   };
 
-  fs.mkdirSync(path.dirname(DESTINO), { recursive: true });
-  if (mudou || !fs.existsSync(DESTINO)) {
-    fs.writeFileSync(DESTINO, JSON.stringify(pacoteFinal));
+  fs.mkdirSync(path.dirname(destino), { recursive: true });
+  if (mudou || !fs.existsSync(destino)) {
+    const tmp = `${destino}.tmp.${process.pid}`;
+    fs.writeFileSync(tmp, JSON.stringify(pacoteFinal));
+    fs.renameSync(tmp, destino);
   }
 
-  const totCorridas = reunioesProntas.reduce((s, m) => s + m.corridas.length, 0);
   const totFinal = reunioesProntas.reduce((s, m) => s + m.corridas.filter((c) => c.status === 'FINAL').length, 0);
-  const kb = (fs.statSync(DESTINO).size / 1024).toFixed(0);
-  console.log(`Sincronização AUS concluída: ${reunioesProntas.length} reuniões, ${totCorridas} corridas (${totFinal} encerradas) | core=${chamadasCore}, form=${chamadasForm}, cache=${reaproveitadas} | mudou=${mudou} | ${kb} KB`);
+  const kb = (fs.statSync(destino).size / 1024).toFixed(0);
+  console.log(`Sincronização AUS concluída: ${reunioesProntas.length} reuniões, ${totCorridas} corridas (${totFinal} encerradas) | core=${chamadasCore}, form=${chamadasForm}, cache=${reaproveitadas}, falhas=${falhasSub}/${tentativasSub} | mudou=${mudou} | ${kb} KB`);
+  return { pacote: pacoteFinal, mudou, totCorridas, totFinal, falhasSub, tentativasSub, datasFalharam: Array.from(datasFalharam) };
 }
 
-main().catch((e) => {
-  console.error('Erro fatal em sincronizar-aus:', e);
-  process.exit(1);
-});
+if (require.main === module) {
+  executarSincronizacao().catch((e) => {
+    console.error('Erro em sincronizar-aus:', e && e.message ? e.message : e);
+    process.exit(e && e.codigoSaida ? e.codigoSaida : 1);
+  });
+}
+
+module.exports = {
+  executarSincronizacao,
+  enxugarRunner,
+  enxugarResultados,
+  temFormValido,
+  dataIsoSydney
+};

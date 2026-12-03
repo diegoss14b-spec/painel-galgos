@@ -1,0 +1,10 @@
+{
+  "name": "painel-galgos",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Painel de análise técnica de corridas de galgos (Reino Unido, Irlanda e Austrália)",
+  "scripts": {
+    "test": "node ferramentas/rodar-testes.js",
+    "build": "node fonte/montar.js --exemplo amostras/capturas --atualizar-demo"
+  }
+}

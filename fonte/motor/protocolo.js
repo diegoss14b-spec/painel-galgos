@@ -471,11 +471,14 @@
     ordemAtivos.forEach(function (p, idx) { p.posPrevista = idx + 1; });
 
     // 4. Leitura de Mercado / Odds (Seção 6 — separada da leitura técnica!)
+    var ODD_MIN_MERCADO = 1.05;
     var fontesOdd = { informada: 0, card: 0 };
     ativos.forEach(function (p) {
       var oddInf = u.num(oddsInformadas[p.trap]);
-      var oddCard = typeof p.caoAnalise.rp.spPrevDec === 'number' && p.caoAnalise.rp.spPrevDec > 1 ? p.caoAnalise.rp.spPrevDec : null;
-      if (oddInf !== null && oddInf > 1) {
+      var oddCard = corrida.oddsValidas !== false && typeof p.caoAnalise.rp.spPrevDec === 'number' && p.caoAnalise.rp.spPrevDec > ODD_MIN_MERCADO
+        ? p.caoAnalise.rp.spPrevDec
+        : null;
+      if (oddInf !== null && oddInf > ODD_MIN_MERCADO) {
         p.oddMercado = oddInf;
         p.fonteOdd = 'informada';
         fontesOdd.informada++;
@@ -491,6 +494,14 @@
 
     var comOdds = ativos.filter(function (p) { return p.oddMercado !== null; })
       .slice().sort(function (a, b) { return a.oddMercado - b.oddMercado || a.posPrevista - b.posPrevista; });
+    if (fontesOdd.informada === 0 && comOdds.length > 0) {
+      var somaInvUk = 0;
+      comOdds.forEach(function (p) { somaInvUk += 1 / p.oddMercado; });
+      if (corrida.oddsValidas === false || comOdds.length < Math.min(ativos.length, Math.max(2, ativos.length - 1)) || somaInvUk < 0.96 || somaInvUk > 1.65) {
+        ativos.forEach(function (p) { p.oddMercado = null; p.fonteOdd = null; });
+        comOdds = [];
+      }
+    }
     comOdds.forEach(function (p, idx) { p.rankMercado = idx + 1; });
 
     // 5. Monta a ficha técnica detalhada de cada participante (Seção 2: fatos, inferências e incertezas)

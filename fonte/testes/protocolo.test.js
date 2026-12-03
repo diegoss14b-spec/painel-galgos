@@ -449,8 +449,52 @@ testar('6. Todos os 180 pares das 15 corridas UK reais: simetria exata ao invert
   assert.strictEqual(nPares, 180);
 });
 
+testar('7. Protocolo UK (compararTemposUk): exclui trials 00:00 do mesmo dia e recusa histórico quando faltam data e início', function () {
+  var bT = M.bancoVazio();
+  bT.pistas['4'] = { id: '4', nome: 'Monmore', abrev: 'Monmr', pais: 'GB' };
+  var iniAlvo = Date.UTC(2026, 10, 28, 19, 30, 0);
+  bT.caes.tA = { id: 'tA', nome: 'Galgo Trial Hoje', sexo: 'D', nascimento: '2024-02-01', completo: true };
+  bT.caes.tB = { id: 'tB', nome: 'Galgo Limpo', sexo: 'D', nascimento: '2024-02-01', completo: true };
+  // Sem corrida oficial em tA: antes da correção, o trial 00:00 do mesmo dia (27.99 s) entrava em trialsPD como apoio!
+  bT.runs.tA = {
+    '2026-11-28 00:00|4': {
+      chave: '2026-11-28 00:00|4', data: '2026-11-28', hora: '00:00', inicio: Date.UTC(2026, 10, 28, 0, 0, 0),
+      pistaId: '4', pista: 'Monmore', dist: 480, estado: 'correu', trap: 1, calc: 27.99, trial: true, tipo: 'F', going: 0, tempoVenc: 27.99
+    }
+  };
+  bT.runs.tB = {
+    '2026-11-21 15:00|4': {
+      chave: '2026-11-21 15:00|4', data: '2026-11-21', hora: '15:00', inicio: Date.UTC(2026, 10, 21, 15, 0, 0),
+      pistaId: '4', pista: 'Monmore', dist: 480, estado: 'correu', trap: 2, calc: 28.95, pos: 2, trial: false, tipo: 'F', going: 0, tempoVenc: 28.85
+    }
+  };
+  var corT = {
+    id: 'UKTRIAL', pistaId: '4', pista: 'Monmore', pais: 'GB', data: '2026-11-28', hora: '19:30', inicio: iniAlvo,
+    distancia: 480, grade: 'A5', tipo: 'F', fontes: { form: 1 },
+    corredores: [
+      { trap: 1, dogId: 'tA', nome: 'Galgo Trial Hoje', vago: false },
+      { trap: 2, dogId: 'tB', nome: 'Galgo Limpo', vago: false }
+    ]
+  };
+  var acT = criarAcesso(bT);
+  var anT = M.analisar(corT, acT);
+  var compT = M.compararTemposUk(corT, anT, acT, 1, 2);
+  assert.strictEqual(compT.ok, true);
+  assert.strictEqual(compT.a.nComp, 0);
+  assert.strictEqual(compT.a.tempoHabitual, null, 'Trial 00:00 do mesmo dia (27.99 s) não pode vazar para compararTemposUk');
+  assert.ok(compT.textoFormatado.indexOf('27.99') < 0, 'Tempo do trial do mesmo dia não pode aparecer no parecer');
+
+  // Sem inicio e sem data: nenhuma run pode ser assumida como anterior
+  var corSemTempo = Object.assign({}, corT, { inicio: null, data: null });
+  var compSem = M.compararTemposUk(corSemTempo, anT, acT, 1, 2);
+  assert.strictEqual(compSem.a.nComp, 0);
+  assert.strictEqual(compSem.b.nComp, 0);
+  assert.strictEqual(compSem.b.melhor, null);
+});
+
 if (falhas > 0) {
   console.error('\n' + falhas + ' de ' + total + ' testes falharam.');
-  process.exit(1);
+  process.exitCode = 1;
+} else {
+  console.log('\nTodos os ' + total + ' testes passaram.');
 }
-console.log('\nTodos os ' + total + ' testes passaram.');

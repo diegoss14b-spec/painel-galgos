@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: sync-australia
@@ -15,7 +16,7 @@ concurrency:
 jobs:
   sincronizar:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - name: Baixar repositorio
         uses: actions/checkout@v4
@@ -29,14 +30,17 @@ jobs:
         run: node ferramentas/sincronizar-aus.js
 
       - name: Publicar se houve novidades
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if [ -n "$(git status --porcelain dados/aus-recente.json)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add dados/aus-recente.json
-            git commit -m "chore(aus): atualizar corridas e resultados da Australia [skip ci]"
-            git pull --rebase origin main
+            git commit -m "chore(aus): atualizar corridas e resultados da Australia"
+            git pull --rebase -X theirs origin main
             git push origin main
+            gh workflow run pages.yml --ref main || echo "::warning::Falha ao disparar workflow pages.yml via gh CLI"
           else
             echo "Nenhuma novidade desde a ultima sincronizacao."
           fi

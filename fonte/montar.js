@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Monta o painel.html (um arquivo só, 100% offline) a partir dos fontes desta pasta.
-   Uso:  node fonte/montar.js [--exemplo <pasta com capturas .json>] [--rotulo "texto"]
-   Saídas (na pasta acima de fonte/): painel.html e captura-galgos.user.js */
+   Uso:  node fonte/montar.js [--exemplo <pasta com capturas .json>] [--rotulo "texto"] [--atualizar-demo]
+   Saídas (na pasta acima de fonte/): painel.html, index.html, captura-galgos.user.js (e demo.html / painel-demo.html com --atualizar-demo) */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -17,6 +17,10 @@ const UI = [
   'ui/pag-resultados.js', 'ui/pag-pistas.js', 'ui/pag-dados.js', 'ui/pag-ajuda.js',
   'ui/inicio.js',
 ];
+
+function temFlag(nome) {
+  return process.argv.indexOf(nome) >= 0;
+}
 
 function arg(nome) {
   const i = process.argv.indexOf(nome);
@@ -95,6 +99,25 @@ function montar() {
   }
   fs.writeFileSync(path.join(RAIZ, 'painel.html'), html);
   fs.writeFileSync(path.join(RAIZ, 'index.html'), html);
+
+  if (temFlag('--atualizar-demo')) {
+    const camDemo = path.join(RAIZ, 'demo.html');
+    if (fs.existsSync(camDemo)) {
+      const demoAnt = fs.readFileSync(camDemo, 'utf8');
+      const mEx = /^window\.G\.EXEMPLO = .*$/m.exec(demoAnt);
+      if (mEx) {
+        const idxCap = partes.findIndex((p) => p.startsWith('window.G.CAPTURA_FONTE'));
+        const partesDemo = partes.filter((p) => !p.startsWith('window.G.EXEMPLO = ') && !p.startsWith('window.G.NOME_BANCO = '));
+        const posIns = partesDemo.findIndex((p) => p.startsWith('window.G.CAPTURA_FONTE')) + 1;
+        partesDemo.splice(posIns > 0 ? posIns : idxCap + 1, 0,
+          'window.G.NOME_BANCO = "painel-galgos-demo";\n' + mEx[0]);
+        const jsDemo = paraScript(partesDemo.join('\n\n'));
+        const htmlDemo = ler('ui/painel.modelo.html').replace('/*__CSS__*/', () => css).replace('/*__JS__*/', () => jsDemo);
+        fs.writeFileSync(camDemo, htmlDemo);
+        fs.writeFileSync(path.join(RAIZ, 'painel-demo.html'), htmlDemo);
+      }
+    }
+  }
 
   const userscript = [
     '// ==UserScript==',

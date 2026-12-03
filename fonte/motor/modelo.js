@@ -142,6 +142,7 @@
       if (iniAlvo !== null) {
         if (typeof r.inicio !== 'number' || !isFinite(r.inicio) || !(r.inicio < iniAlvo)) continue;
         if (r.hora === '00:00' && dataAlvo && typeof r.data === 'string' && r.data >= dataAlvo) continue;
+        if (r.fonte === 'form' && r.hora === '12:00' && /^au:/i.test(String(r.pistaId || '')) && dataAlvo && typeof r.data === 'string' && r.data >= dataAlvo) continue;
       } else if (dataAlvo) {
         if (typeof r.data !== 'string' || !(r.data < dataAlvo)) continue;
       } else {
@@ -262,7 +263,7 @@
       for (i = 0; i < participacoes.length; i++) {
         r = participacoes[i];
         var okEstado = r.estado === 'correu' || (r.trial && r.estado === 'solo');
-        if (!okEstado) continue;
+        if (!okEstado || r.calcBruto) continue;
         if (typeof r.calc !== 'number' || !isFinite(r.calc) || !(r.calc > 0)) continue;
         if (String(r.pistaId) !== pistaAlvo) continue;
         if (typeof r.dist !== 'number' || Math.abs(r.dist - distNum) > tolDistComp) continue;
@@ -354,7 +355,7 @@
     var prevRP = positivo(ctx.previsaoRP);
     var parCat = null;
     if (typeof ctx.parDaCategoria === 'function' && pistaAlvo && distNum && ctx.grade) {
-      try { parCat = ctx.parDaCategoria(pistaAlvo, distNum, ctx.grade); } catch (e) { parCat = null; }
+      try { parCat = ctx.parDaCategoria(pistaAlvo, distNum, ctx.grade, ctx.inicio, ctx.data); } catch (e) { parCat = null; }
     }
     var refPar = parCat && typeof parCat.mediana === 'number' && isFinite(parCat.mediana) && parCat.n >= 5 ? parCat.mediana + 0.33 : null;
     var refs = [], nomesRef = [];
@@ -751,10 +752,11 @@
       var dogId = cor.dogId ? String(cor.dogId) : null;
       var ficha = dogId && typeof acesso.cao === 'function' ? acesso.cao(dogId) : null;
       var vago = !!cor.vago || !dogId;
-      var naoCorre = !vago && !!cor.naoCorre;
+      var reservaFora = !vago && paisCorrida === 'AUS' && trap > 8;
+      var naoCorre = !vago && (!!cor.naoCorre || reservaFora);
       var retirado = !vago && !naoCorre && !!foraSet[trap];
       var fora = vago || naoCorre || retirado;
-      var motivoFora = vago ? 'vago' : naoCorre ? 'não corre' : retirado ? 'retirado por você' : null;
+      var motivoFora = vago ? 'vago' : reservaFora ? 'reserva em espera' : naoCorre ? 'não corre' : retirado ? 'retirado por você' : null;
       var sexo = ficha && ficha.sexo ? ficha.sexo : null;
       var idadeMeses = ficha && ficha.nascimento && corrida.data ? u.idadeMeses(ficha.nascimento, corrida.data) : null;
       if (idadeMeses !== null) idadeMeses = arred2(idadeMeses);
@@ -1547,7 +1549,7 @@
       { nome: 'Simulação da corrida', valor: '20.000 carreiras', explicacao: 'Monte Carlo com semente fixa da corrida e 1,2% de chance de imprevisto grave por galgo.' }
     ],
     limites: [
-      'A amostra de calibração é pequena (1.187 corridas de 93 galgos) e concentrada em Monmore (85%): em outras pistas e em distâncias longas a incerteza real pode ser maior.',
+      'A amostra de calibração de base é do Reino Unido (1.187 corridas de 93 galgos, 89% dos alvos em Monmore): em outras pistas britânicas, em distâncias longas e nas corridas australianas (8 boxes) a incerteza real costuma ser maior.',
       'Não há evidência de que o modelo bata as casas de aposta: na bancada de confrontos passados, o modelo acertou 61.4% dos 118 pares do núcleo contra 67.8% do favorito do mercado (menor SP), e 60.3% contra 65.8% nos 190 pares totais (na calibração inicial de 83 pares foram 64% contra 71%). O valor do painel é organizar a leitura em segundos e mostrar onde a base é firme ou fraca.',
       'O tempo seccional recente não previu quem lidera na 1ª curva (acerto de 50% a 55% na calibração): por isso o painel mostra o retrospecto de largada, sem prometer quem vai pontear.',
       'Toques na largada, quedas, estado real do galgo no dia e pista mudando entre corridas são imprevisíveis; trate todas as probabilidades e odds justas como estimativas.'

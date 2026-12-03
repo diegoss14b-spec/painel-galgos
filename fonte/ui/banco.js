@@ -3,7 +3,7 @@
    só a persistência, a ingestão e as consultas usadas pelas telas. Nada sai do computador. */
 (function (G) {
   'use strict';
-  var NOME = 'painel-galgos', VERSAO = 1;
+  var NOME = (G && G.NOME_BANCO) ? String(G.NOME_BANCO) : 'painel-galgos', VERSAO = 1;
   var LOJAS = ['corridas', 'caes', 'runs', 'resultados', 'pistas', 'meta'];
   var TEM = Object.prototype.hasOwnProperty;
   var db = null;
@@ -58,6 +58,12 @@
   /** Abre o banco e carrega tudo para a memória. Sempre resolve (cai para "só memória" se o navegador negar). */
   function iniciar() {
     B.dados = vazio();
+    try {
+      if (typeof navigator !== 'undefined' && navigator.storage && typeof navigator.storage.persist === 'function') {
+        var pPersist = navigator.storage.persist();
+        if (pPersist && typeof pPersist.catch === 'function') pPersist.catch(function () {});
+      }
+    } catch (e) {}
     return abrir().then(function (d) {
       db = d;
       B.persistente = !!d;
@@ -238,29 +244,57 @@
     return dataIso && m[dataIso] ? m[dataIso].slice() : [];
   }
 
-  var cachePar = { versao: -1, mapa: null };
+  var cachePar = { versao: -1, mapa: null, listas: null };
   /** Tempo típico do vencedor (mediana, já ajustada pelo going) nas corridas guardadas daquela pista + distância + categoria.
-      Devolve { mediana, n } quando há pelo menos 5 corridas distintas; senão null. Calculado uma vez por versão dos dados. */
-  function parDaCategoria(pistaId, dist, grade) {
+      Quando `antesDe` (ms) é informado, usa estritamente corridas anteriores ao instante da previsão (zero vazamento em replays).
+      Devolve { mediana, n } quando há pelo menos 5 corridas distintas; senão null. */
+  function parDaCategoria(pistaId, dist, grade, antesDe, dataAlvo) {
     if (cachePar.versao !== G.estado.versaoDados) {
-      var grupos = Object.create(null), vistos = Object.create(null);
+      var grupos = Object.create(null), listas = Object.create(null), vistos = Object.create(null);
       Object.keys(B.dados.runs).forEach(function (dogId) {
         var mapa = B.dados.runs[dogId];
         Object.keys(mapa).forEach(function (k) {
           var r = mapa[k];
           if (!r || r.trial || !r.grade || !(r.tempoVenc > 0) || !r.dist || r.going === null || r.going === undefined) return;
-          var corridaK = r.pistaId + '|' + r.data + ' ' + r.hora;      // a mesma corrida aparece no histórico de vários cães
+          // Na Austrália todas as runs de form vêm às 12:00 sem raceId: inclui dist, grade e tempoVenc para não colapsar a reunião
+          var corridaK = r.raceId
+            ? ('id:' + r.raceId)
+            : [r.pistaId, r.data, r.hora || '', r.dist, r.grade, r.tempoVenc].join('|');
           if (vistos[corridaK]) return;
           vistos[corridaK] = 1;
           var g = r.pistaId + '|' + r.dist + '|' + r.grade;
-          (grupos[g] = grupos[g] || []).push(r.tempoVenc + r.going / 100);
+          var tAj = r.tempoVenc + r.going / 100;
+          (grupos[g] = grupos[g] || []).push(tAj);
+          (listas[g] = listas[g] || []).push({
+            inicio: typeof r.inicio === 'number' && isFinite(r.inicio) ? r.inicio : 0,
+            data: typeof r.data === 'string' ? r.data : '',
+            hora: r.hora || '',
+            fonte: r.fonte || '',
+            ehAus: /^au:/i.test(String(r.pistaId || '')),
+            t: tAj
+          });
         });
       });
       var pronto = Object.create(null);
       Object.keys(grupos).forEach(function (g) { if (grupos[g].length >= 5) pronto[g] = { mediana: G.util.mediana(grupos[g]), n: grupos[g].length }; });
-      cachePar = { versao: G.estado.versaoDados, mapa: pronto };
+      cachePar = { versao: G.estado.versaoDados, mapa: pronto, listas: listas };
     }
-    return cachePar.mapa[pistaId + '|' + dist + '|' + grade] || null;
+    var chaveGrupo = pistaId + '|' + dist + '|' + grade;
+    if (typeof antesDe === 'number' && isFinite(antesDe) && antesDe > 0) {
+      var arr = cachePar.listas[chaveGrupo];
+      if (!arr || arr.length < 5) return null;
+      var dataRef = typeof dataAlvo === 'string' && dataAlvo ? dataAlvo : new Date(antesDe).toISOString().slice(0, 10);
+      var temposAnt = [];
+      for (var i = 0; i < arr.length; i++) {
+        var x = arr[i];
+        if (!(x.inicio > 0 && x.inicio < antesDe)) continue;
+        if (x.hora === '00:00' && dataRef && x.data >= dataRef) continue;
+        if (x.ehAus && x.fonte === 'form' && x.hora === '12:00' && dataRef && x.data >= dataRef) continue;
+        temposAnt.push(x.t);
+      }
+      return temposAnt.length >= 5 ? { mediana: G.util.mediana(temposAnt), n: temposAnt.length } : null;
+    }
+    return cachePar.mapa[chaveGrupo] || null;
   }
 
   /** Análise do motor para uma corrida (com cache). opc: { fora: [traps retirados à mão] } */
@@ -321,17 +355,19 @@
   }
 
   var cachePerfilPista = { versao: -1, mapa: null };
-  function perfilPista(pistaId) {
+  function perfilPista(pistaId, antesDe) {
     if (!pistaId || !G.motor.perfilPista) return null;
     if (cachePerfilPista.versao !== G.estado.versaoDados || !cachePerfilPista.mapa) {
       cachePerfilPista = { versao: G.estado.versaoDados, mapa: Object.create(null) };
     }
     var k = String(pistaId);
     if (!chaveSegura(k)) return null;
-    if (!TEM.call(cachePerfilPista.mapa, k)) {
-      cachePerfilPista.mapa[k] = G.motor.perfilPista(k, B.dados);
+    var temCorte = typeof antesDe === 'number' && isFinite(antesDe) && antesDe > 0;
+    var ch = temCorte ? (k + '@' + antesDe) : k;
+    if (!TEM.call(cachePerfilPista.mapa, ch)) {
+      cachePerfilPista.mapa[ch] = G.motor.perfilPista(k, B.dados, temCorte ? antesDe : undefined);
     }
-    return cachePerfilPista.mapa[k];
+    return cachePerfilPista.mapa[ch];
   }
 
   /** Protocolo técnico completo da corrida (Top 3, ordem prevista, dinâmica de vizinhos, mercado e AVBs consistentes). */

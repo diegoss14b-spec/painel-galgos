@@ -277,8 +277,39 @@ testar('5. G.motor.perfilPista classifica pistas reais sem NaN e distingue boa p
   assert.strictEqual(G.motor.perfilPista('99', montarBancoSintetico(1, 10)).codigo, 'variancia');
 });
 
+testar('6. G.motor.perfilPista aplica corte temporal estrito (< antesDe) em replays sem vazar resultados futuros', function () {
+  var b = { pistas: { '99': { id: '99', nome: 'Replay Oval', pais: 'GB' } }, corridas: {}, resultados: {}, runs: {} };
+  // 8 corridas passadas (10:00..11:10) em que o favorito venceu (8/8 = 100% -> "favoritos")
+  // + 12 corridas futuras (18:00..19:50) em que o favorito perdeu todas (8/20 = 40% se vazasse, ou 0/12 se invertido)
+  for (var i = 1; i <= 20; i++) {
+    var ehPassada = i <= 8;
+    var favVence = !ehPassada ? false : (i === 1); // nas 8 passadas: só 1 vitória em 8 (12.5% -> "variancia"); nas 12 futuras: 12 vitórias!
+    if (!ehPassada) favVence = true;
+    var iniMs = ehPassada ? (1000000 + i * 60000) : (9000000 + i * 60000);
+    b.resultados['r' + i] = {
+      id: 'r' + i, pistaId: '99', data: '2026-11-28', inicio: iniMs, completo: true,
+      ordem: [
+        { trap: 1, pos: favVence ? 1 : 4, spDec: 2.00 },
+        { trap: 2, pos: favVence ? 2 : 1, spDec: 4.50 },
+        { trap: 3, pos: 3, spDec: 5.50 },
+        { trap: 4, pos: favVence ? 4 : 2, spDec: 7.00 }
+      ]
+    };
+  }
+  // Sem corte: 13/20 = 65% -> 'favoritos'
+  var semCorte = G.motor.perfilPista('99', b);
+  assert.strictEqual(semCorte.codigo, 'favoritos');
+  assert.strictEqual(semCorte.nFav, 20);
+
+  // Com corte no instante 2000000 (antes das 12 futuras): apenas 1/8 = 12.5% -> 'variancia'!
+  var comCorte = G.motor.perfilPista('99', b, 2000000);
+  assert.strictEqual(comCorte.nFav, 8);
+  assert.strictEqual(comCorte.codigo, 'variancia');
+});
+
 if (falhas > 0) {
   console.error('\n' + falhas + ' de ' + total + ' testes falharam.');
-  process.exit(1);
+  process.exitCode = 1;
+} else {
+  console.log('\nTodos os ' + total + ' testes passaram.');
 }
-console.log('\nTodos os ' + total + ' testes passaram.');

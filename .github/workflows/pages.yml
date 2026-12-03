@@ -23,6 +23,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Executar testes e validar montagem
+        run: |
+          npm test
+          node fonte/montar.js --exemplo amostras/capturas --atualizar-demo
+          git diff --exit-code index.html painel.html demo.html captura-galgos.user.js
       - name: Configurar Pages
         uses: actions/configure-pages@v5
       - name: Empacotar site estático

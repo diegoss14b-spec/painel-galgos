@@ -33,6 +33,9 @@
   };
 
   var formatadoresHora = Object.create(null);
+  var formatadoresData = Object.create(null);
+  var ODD_MIN_VALIDA = 1.05;
+
   function obterFmtHora(tz) {
     if (!formatadoresHora[tz]) {
       try {
@@ -44,6 +47,35 @@
       }
     }
     return formatadoresHora[tz];
+  }
+
+  function obterFmtData(tz) {
+    if (!formatadoresData[tz]) {
+      try {
+        formatadoresData[tz] = new Intl.DateTimeFormat('en-GB', {
+          timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit'
+        });
+      } catch (e) {
+        formatadoresData[tz] = null;
+      }
+    }
+    return formatadoresData[tz];
+  }
+
+  function dataLocalAus(inicioMs, estado) {
+    if (!inicioMs || !isFinite(inicioMs)) return null;
+    var tz = FUSO_ESTADO[String(estado || '').toUpperCase()] || 'Australia/Sydney';
+    var fmt = obterFmtData(tz);
+    if (fmt) {
+      try {
+        var partes = {};
+        fmt.formatToParts(new Date(inicioMs)).forEach(function (p) { partes[p.type] = p.value; });
+        if (partes.year && partes.month && partes.day) {
+          return partes.year + '-' + partes.month + '-' + partes.day;
+        }
+      } catch (e) {}
+    }
+    return new Date(inicioMs).toISOString().slice(0, 10);
   }
 
   function horaLocalAus(inicioMs, estado) {
@@ -148,7 +180,7 @@
     for (var i = 0; i < oddsArr.length; i++) {
       var o = oddsArr[i];
       var w = o && u.num(o.winOdds);
-      if (w !== null && w > 1) {
+      if (w !== null && w > ODD_MIN_VALIDA) {
         if (o.bookmaker === 'SP') return w;
         if (melhor === null || w > melhor) melhor = w;
       }
@@ -204,7 +236,7 @@
 
         var inicioMs = rc.startTime ? Date.parse(rc.startTime) : null;
         if (!inicioMs || !isFinite(inicioMs)) return;
-        var dataCorrida = dataReuniao || new Date(inicioMs).toISOString().slice(0, 10);
+        var dataCorrida = dataReuniao || dataLocalAus(inicioMs, reuniao.state);
         var horaLocal = horaLocalAus(inicioMs, reuniao.state);
         var grade = normalizarGradeAus(rc.raceClass, null);
         var premio = lerPremio(rc.prizeMoney);
@@ -214,39 +246,110 @@
         var temRunners = runners.length > 0;
         var temForm = false;
 
-        // Mapeia boxes 1..8 e reservas 9..10
-        var boxOcupadoAtivo = Object.create(null);
-        runners.forEach(function (ru) {
-          if (!ru || ru.emergency || ru.scratched) return;
-          var b = u.num(ru.boxNumber || ru.barrierDraw || ru.tabNo);
-          if (b >= 1 && b <= 8) boxOcupadoAtivo[b] = true;
+        var resRaw = Array.isArray(rc.results) ? rc.results : [];
+        var ehEncerrada = rc.status === 'FINAL' || rc.status === 'INTERIM' || rc.status === 'PAYING';
+        var placingsPre = ehEncerrada ? resRaw.filter(function (r) { return r && /^PLACING-\d+$/.test(String(r.dividendType || '')); }) : [];
+        var listaResPre = placingsPre.length > 0 ? placingsPre : (ehEncerrada ? resRaw.filter(function (r) { return r && !r.dividendType && r.position >= 1 && r.position <= 8; }) : []);
+        var tabsNoResultado = Object.create(null);
+        var nTabsNoResultado = 0;
+        listaResPre.forEach(function (pl) {
+          var tb = u.num(pl && pl.tabNo);
+          if (tb && !tabsNoResultado[tb]) { tabsNoResultado[tb] = true; nTabsNoResultado++; }
         });
+        var temResultadoConfiavel = nTabsNoResultado >= 4;
 
-        var porTrap = Object.create(null);
-        var statsPorCao = Object.create(null), temStats = false;
-        var runnerPorTab = Object.create(null);
+        // Separa titulares (1..8) e reservas (9..10 ou emergency=true) para promover reservas apenas aos boxes com titular retirado
+        var titularesBrutos = [];
+        var reservasBrutas = [];
+        var boxOcupadoAtivo = Object.create(null);
+        var boxTitularRetirado = Object.create(null);
 
         runners.forEach(function (ru) {
           if (!ru || !ru.name) return;
           var tabNo = u.num(ru.tabNo);
           var boxNum = u.num(ru.boxNumber || ru.barrierDraw);
           var ehReserva = !!ru.emergency || (tabNo !== null && tabNo >= 9);
-          var retirado = !!ru.scratched;
-
-          var slotTrap = null;
           if (!ehReserva) {
-            slotTrap = (boxNum >= 1 && boxNum <= 8) ? boxNum : (tabNo >= 1 && tabNo <= 8 ? tabNo : null);
+            var boxTit = (boxNum >= 1 && boxNum <= 8) ? boxNum : (tabNo >= 1 && tabNo <= 8 ? tabNo : null);
+            if (!boxTit) return;
+            if (!ru.scratched) boxOcupadoAtivo[boxTit] = true;
+            else boxTitularRetirado[boxTit] = true;
+            titularesBrutos.push({ ru: ru, tabNo: tabNo, boxNum: boxTit, ehReserva: false });
           } else {
-            // Reserva promovida para um box 1..8 vago/retirado vs reserva em espera (slots 9 ou 10)
-            if (!retirado && boxNum >= 1 && boxNum <= 8 && !boxOcupadoAtivo[boxNum]) {
-              slotTrap = boxNum;
-              boxOcupadoAtivo[boxNum] = true;
-            } else {
-              slotTrap = (tabNo >= 9 && tabNo <= 10) ? tabNo : (!porTrap[9] ? 9 : 10);
-              // Reserva que segue na espera sem vaga aberta não larga entre os 8 titulares
-              var todos8Cheios = [1, 2, 3, 4, 5, 6, 7, 8].every(function (k) { return !!boxOcupadoAtivo[k]; });
-              if (todos8Cheios) retirado = true;
+            reservasBrutas.push({ ru: ru, tabNo: tabNo, boxNum: boxNum, ehReserva: true });
+          }
+        });
+
+        reservasBrutas.sort(function (a, b) { return (a.tabNo || 99) - (b.tabNo || 99); });
+
+        // Lista ordenada de boxes 1..8 cujo titular foi retirado (scratched=true); boxes sem titular (ex.: 3 e 6 na WA) NÃO entram!
+        var vagasPorRetirada = [];
+        for (var bv = 1; bv <= 8; bv++) {
+          if (boxTitularRetirado[bv] && !boxOcupadoAtivo[bv]) vagasPorRetirada.push(bv);
+        }
+
+        var porTrap = Object.create(null);
+        var statsPorCao = Object.create(null), temStats = false;
+        var runnerPorTab = Object.create(null);
+
+        var filaProcessar = [];
+        titularesBrutos.forEach(function (it) {
+          filaProcessar.push({
+            ru: it.ru,
+            tabNo: it.tabNo,
+            ehReserva: false,
+            slotTrap: it.boxNum,
+            retirado: !!it.ru.scratched,
+            reservaDe: null
+          });
+        });
+
+        reservasBrutas.forEach(function (it) {
+          var ru = it.ru;
+          var tabNo = it.tabNo;
+          var boxNum = it.boxNum;
+          var retirado = !!ru.scratched;
+          var podePromover = !retirado && (!temResultadoConfiavel || (tabNo !== null && !!tabsNoResultado[tabNo]));
+          var boxDestino = null;
+
+          if (podePromover) {
+            if (boxNum >= 1 && boxNum <= 8 && !boxOcupadoAtivo[boxNum]) {
+              boxDestino = boxNum;
+              var idxVaga = vagasPorRetirada.indexOf(boxNum);
+              if (idxVaga >= 0) vagasPorRetirada.splice(idxVaga, 1);
+            } else if (vagasPorRetirada.length > 0) {
+              boxDestino = vagasPorRetirada.shift();
             }
+          }
+
+          var slotTrap;
+          if (boxDestino !== null) {
+            boxOcupadoAtivo[boxDestino] = true;
+            slotTrap = boxDestino;
+            retirado = false;
+          } else {
+            slotTrap = (tabNo >= 9 && tabNo <= 10 && !porTrap[tabNo]) ? tabNo : null;
+            retirado = true; // Reserva não promovida para 1..8 jamais corre como "trap 9/10" ativa
+          }
+
+          filaProcessar.push({
+            ru: ru,
+            tabNo: tabNo,
+            ehReserva: true,
+            slotTrap: slotTrap,
+            retirado: retirado,
+            reservaDe: boxDestino !== null ? tabNo : null
+          });
+        });
+
+        filaProcessar.forEach(function (item) {
+          var ru = item.ru;
+          var tabNo = item.tabNo;
+          var ehReserva = item.ehReserva;
+          var retirado = item.retirado;
+          var slotTrap = item.slotTrap;
+          if (!slotTrap && ehReserva) {
+            slotTrap = !porTrap[9] ? 9 : (!porTrap[10] ? 10 : null);
           }
           if (!slotTrap || slotTrap < 1 || slotTrap > 10) return;
 
@@ -257,7 +360,7 @@
           var dob = typeof ru.dob === 'string' && /^\d{4}-\d{2}-\d{2}/.test(ru.dob) ? ru.dob.slice(0, 10) : null;
           var treinador = ru.trainer ? capitalizarPalavras(ru.trainer) : null;
 
-          if (tabNo !== null) runnerPorTab[tabNo] = { trap: slotTrap, dogId: dogId, nome: nomeCao, treinador: treinador };
+          if (tabNo !== null) runnerPorTab[tabNo] = { trap: slotTrap, dogId: dogId, nome: nomeCao, treinador: treinador, retirado: retirado };
 
           if (!caesVistos[dogId]) {
             caesVistos[dogId] = true;
@@ -286,9 +389,10 @@
             nome: nomeCao,
             vago: false,
             reserva: ehReserva,
+            reservaDe: item.reservaDe,
             naoCorre: retirado,
-            spPrev: oddDec !== null && oddDec > 1 ? oddDec.toFixed(2) : null,
-            spPrevDec: oddDec !== null && oddDec > 1 ? oddDec : null,
+            spPrev: oddDec !== null && oddDec > ODD_MIN_VALIDA ? oddDec.toFixed(2) : null,
+            spPrevDec: oddDec !== null && oddDec > ODD_MIN_VALIDA ? oddDec : null,
             comentario: comentario,
             formaCurta: ru.last10 || null,
             treinador: treinador,
@@ -364,9 +468,9 @@
                 tempoVenc: tVenc !== null && tVenc > 0 ? tVenc : null,
                 going: 0,
                 peso: peso !== null && peso > 0 ? peso : null,
-                sp: spDec !== null && spDec > 1 ? spDec.toFixed(2) : '',
-                spDec: spDec !== null && spDec > 1 ? spDec : null,
-                fav: spDec !== null && spDec > 1 && spDec <= 2.4,
+                sp: spDec !== null && spDec > ODD_MIN_VALIDA ? spDec.toFixed(2) : '',
+                spDec: spDec !== null && spDec > ODD_MIN_VALIDA ? spDec : null,
+                fav: spDec !== null && spDec > ODD_MIN_VALIDA && spDec <= 2.4,
                 grade: grRun,
                 calc: calc !== null && calc > 0 ? calc : null,
                 obs: '',
@@ -387,10 +491,31 @@
           if (porTrap[10]) corredores.push(porTrap[10]);
         }
 
+        // Valida as cotações do card sobre quem realmente vai largar (1..8 ativos)
+        var ativosCard = corredores.filter(function (cr) { return cr && !cr.vago && !cr.naoCorre && cr.trap >= 1 && cr.trap <= 8; });
+        var comOddCard = ativosCard.filter(function (cr) { return typeof cr.spPrevDec === 'number' && cr.spPrevDec > ODD_MIN_VALIDA; });
+        var freqOddsBaixas = Object.create(null), maxRepBaixa = 0;
+        comOddCard.forEach(function (cr) {
+          if (cr.spPrevDec <= 1.10) {
+            var kOdd = cr.spPrevDec.toFixed(2);
+            freqOddsBaixas[kOdd] = (freqOddsBaixas[kOdd] || 0) + 1;
+            if (freqOddsBaixas[kOdd] > maxRepBaixa) maxRepBaixa = freqOddsBaixas[kOdd];
+          }
+        });
+        if (ativosCard.length >= 2 && maxRepBaixa >= Math.ceil(ativosCard.length * 0.5)) {
+          corredores.forEach(function (cr) { if (cr) { cr.spPrev = null; cr.spPrevDec = null; } });
+          comOddCard = [];
+        }
+        var somaInvCard = 0;
+        comOddCard.forEach(function (cr) { somaInvCard += 1 / cr.spPrevDec; });
+        var oddsValidas = ativosCard.length >= 2 &&
+          comOddCard.length >= Math.min(ativosCard.length, Math.max(2, ativosCard.length - 1)) &&
+          somaInvCard >= 0.96 && somaInvCard <= 1.65;
+
         // Seleções do analista da pista (equivalente ao Post Pick)
         var picks = [u.num(rc.tip1), u.num(rc.tip2), u.num(rc.tip3)].map(function (tb) {
           return tb && runnerPorTab[tb] ? runnerPorTab[tb].trap : tb;
-        }).filter(function (x) { return typeof x === 'number' && x >= 1 && x <= 10; });
+        }).filter(function (x) { return typeof x === 'number' && x >= 1 && x <= 8; });
 
         lote.corridas.push({
           id: corridaId,
@@ -408,6 +533,7 @@
           handicap: false,
           premio: premio,
           postPick: picks,
+          oddsValidas: oddsValidas,
           statusTxt: rc.status || null,
           urlFonte: urlFonte,
           corredores: corredores,
@@ -421,17 +547,39 @@
         });
 
         // Resultados (completos em PLACING-1..8 ou parciais do resumo da reunião)
-        var resRaw = Array.isArray(rc.results) ? rc.results : [];
-        if (resRaw.length > 0 && (rc.status === 'FINAL' || rc.status === 'INTERIM' || rc.status === 'PAYING')) {
-          var placings = resRaw.filter(function (r) { return r && /^PLACING-\d+$/.test(String(r.dividendType || '')); });
-          var usarLista = placings.length > 0 ? placings : resRaw.filter(function (r) { return r && !r.dividendType && r.position >= 1 && r.position <= 8; });
+        if (resRaw.length > 0 && ehEncerrada) {
+          var usarLista = listaResPre;
 
           if (usarLista.length > 0) {
-            var menorSp = Infinity;
+            var naoCorreram = [];
+            var nrTrapMap = Object.create(null);
+            corredores.forEach(function (cr) {
+              if (cr && !cr.vago && cr.naoCorre && cr.dogId) {
+                naoCorreram.push({ trap: cr.trap, dogId: cr.dogId, nome: cr.nome });
+                nrTrapMap[cr.trap] = true;
+              }
+            });
+
+            var menorSpRes = Infinity;
             usarLista.forEach(function (pl) {
               var s = u.num(pl.startingPrice);
-              if (s !== null && s > 1 && s < menorSp) menorSp = s;
+              if (s !== null && s > ODD_MIN_VALIDA && s < menorSpRes) menorSpRes = s;
             });
+
+            var menorSpCard = Infinity;
+            if (oddsValidas) {
+              ativosCard.forEach(function (cr) {
+                if (!nrTrapMap[cr.trap] && typeof cr.spPrevDec === 'number' && cr.spPrevDec > ODD_MIN_VALIDA && cr.spPrevDec < menorSpCard) {
+                  menorSpCard = cr.spPrevDec;
+                }
+              });
+            }
+
+            var usarFallbackCardSp = menorSpRes === Infinity && oddsValidas && menorSpCard < Infinity;
+            var menorSp = usarFallbackCardSp ? menorSpCard : menorSpRes;
+            if (!usarFallbackCardSp && oddsValidas && menorSpCard < menorSp - 1e-6 && usarLista.length < ativosCard.length) {
+              menorSp = menorSpCard;
+            }
 
             var ordem = [];
             var tempoVenc = null;
@@ -440,11 +588,14 @@
               var tb = u.num(pl.tabNo);
               if (!pos || pos < 1 || pos > 8) return;
               var ref = tb && runnerPorTab[tb] ? runnerPorTab[tb] : null;
-              var trapRes = ref ? ref.trap : (tb >= 1 && tb <= 10 ? tb : null);
+              var trapRes = ref ? ref.trap : (tb >= 1 && tb <= 8 ? tb : null);
               if (!trapRes) return;
               var calcRes = u.num(pl.raceTime);
               if (pos === 1 && calcRes !== null && calcRes > 0) tempoVenc = calcRes;
               var spRes = u.num(pl.startingPrice);
+              if (!(spRes !== null && spRes > ODD_MIN_VALIDA) && usarFallbackCardSp && porTrap[trapRes] && porTrap[trapRes].spPrevDec > ODD_MIN_VALIDA) {
+                spRes = porTrap[trapRes].spPrevDec;
+              }
               var mg = u.num(pl.margin);
               var nomeRes = (ref && ref.nome) || (pl.runnerName ? capitalizarPalavras(pl.runnerName) : null);
 
@@ -453,22 +604,15 @@
                 trap: trapRes,
                 dogId: ref ? ref.dogId : null,
                 nome: nomeRes,
-                sp: spRes !== null && spRes > 1 ? spRes.toFixed(2) : null,
-                spDec: spRes !== null && spRes > 1 ? spRes : null,
-                fav: spRes !== null && spRes > 1 && Math.abs(spRes - menorSp) < 1e-6,
+                sp: spRes !== null && spRes > ODD_MIN_VALIDA ? spRes.toFixed(2) : null,
+                spDec: spRes !== null && spRes > ODD_MIN_VALIDA ? spRes : null,
+                fav: spRes !== null && spRes > ODD_MIN_VALIDA && menorSp < Infinity && Math.abs(spRes - menorSp) < 1e-6,
                 calc: calcRes !== null && calcRes > 0 ? calcRes : null,
                 corposTxt: pos > 1 && mg !== null && mg >= 0 ? mg + 'L' : null,
                 obs: null,
                 obsAbrev: null,
                 treinador: ref ? ref.treinador : null
               });
-            });
-
-            var naoCorreram = [];
-            corredores.forEach(function (cr) {
-              if (cr && !cr.vago && cr.naoCorre && cr.dogId) {
-                naoCorreram.push({ trap: cr.trap, dogId: cr.dogId, nome: cr.nome });
-              }
             });
 
             if (ordem.length > 0) {
@@ -487,7 +631,7 @@
                 going: 0,
                 premio: premio,
                 tempoVenc: tempoVenc,
-                completo: placings.length >= 4,
+                completo: placingsPre.length >= 4,
                 urlFonte: urlFonte,
                 ordem: ordem,
                 naoCorreram: naoCorreram

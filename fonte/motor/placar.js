@@ -94,11 +94,28 @@
         }
       }
 
-      var temSpVencedor = vencedores.some(function (v) { return (v.sp && String(v.sp).trim() !== '') || (typeof v.spDec === 'number' && v.spDec > 1); });
+      var temSpVencedor = vencedores.some(function (v) { return (v.sp && String(v.sp).trim() !== '') || (typeof v.spDec === 'number' && v.spDec > 1.05); });
       if (temSpVencedor) {
         saida.favorito.de++;
         if (vencedores.some(function (v) { return v.fav === true; })) {
           saida.favorito.acertos++;
+        }
+      } else if (corrida.oddsValidas !== false && Array.isArray(corrida.corredores) && corrida.corredores.length > 0) {
+        var cardAtivos = corrida.corredores.filter(function (cr) {
+          return cr && !cr.vago && !cr.naoCorre && !nrTrap[cr.trap] && !(cr.dogId && nrDog[String(cr.dogId)]) &&
+            typeof cr.spPrevDec === 'number' && cr.spPrevDec > 1.05;
+        });
+        var somaInv = 0;
+        cardAtivos.forEach(function (cr) { somaInv += 1 / cr.spPrevDec; });
+        if (cardAtivos.length >= 4 && somaInv >= 0.96 && somaInv <= 1.65) {
+          var minSpCard = Infinity;
+          cardAtivos.forEach(function (cr) { if (cr.spPrevDec < minSpCard) minSpCard = cr.spPrevDec; });
+          var trapsFavCard = {};
+          cardAtivos.forEach(function (cr) { if (Math.abs(cr.spPrevDec - minSpCard) < 1e-6) trapsFavCard[cr.trap] = true; });
+          saida.favorito.de++;
+          if (vencedores.some(function (v) { return !!trapsFavCard[v.trap]; })) {
+            saida.favorito.acertos++;
+          }
         }
       }
 
