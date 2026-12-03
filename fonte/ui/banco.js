@@ -345,11 +345,24 @@
     }, opc || {});
   }
 
+  /** Protocolo de Comparação Técnica de Tempos — Galgo A × Galgo B (exclusivo UK). */
+  function compararTemposUk(raceId, trapA, trapB, opc) {
+    var c = corrida(raceId);
+    if (!c || !G.motor.compararTemposUk || (G.motor.ehCorridaUk && !G.motor.ehCorridaUk(c))) return null;
+    var an = analise(raceId, opc);
+    if (!an || !an.ok) return null;
+    var res = G.motor.compararTemposUk(c, an, {
+      cao: cao, runsDe: runsDe, pista: pista, resultado: resultado
+    }, trapA, trapB);
+    return res && res.ok ? res : null;
+  }
+
   B.iniciar = iniciar;
   B.ingerir = ingerir;
   B.mesclarLote = mesclarLote;
   B.perfilPista = perfilPista;
   B.protocolo = protocolo;
+  B.compararTemposUk = compararTemposUk;
   B.exportar = exportar;
   B.importarCopia = importarCopia;
   B.carregarBanco = carregarBanco;

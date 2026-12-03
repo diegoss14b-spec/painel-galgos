@@ -437,6 +437,17 @@
       liderClaro.deltaDinamica -= ehSprint ? 0.03 : 0.02;
     }
 
+    // Cruzamento UK de Tempos × Colocações (exclusivo UK; Austrália usa protocoloAus)
+    var campoCronoUk = G.motor.ehCorridaUk && G.motor.ehCorridaUk(corrida) && typeof G.motor.inspecionarCampoUk === 'function'
+      ? G.motor.inspecionarCampoUk(corrida, analise, acesso)
+      : null;
+    var trapsPotencialUk = Object.create(null);
+    var trapsPicoIsoUk = Object.create(null);
+    if (campoCronoUk) {
+      campoCronoUk.destaquesPotencial.forEach(function (dp) { trapsPotencialUk[dp.trap] = dp; });
+      campoCronoUk.alertasPicoIsolado.forEach(function (pi) { trapsPicoIsoUk[pi.trap] = pi; });
+    }
+
     // Ajustes táticos leves de sustentação × distância (Seção 3.2: em sprint split pesa, mas precisa sustentar; em padrão/longa perder força no fim custa caro)
     ativos.forEach(function (p) {
       var perc = p.hist.percurso;
@@ -446,6 +457,8 @@
         // Quando há briga intensa na frente, o recuperador que avança curva a curva ganha cenário favorável
         p.deltaDinamica -= 0.025;
       }
+      if (trapsPotencialUk[p.trap]) p.deltaDinamica -= 0.015;
+      if (trapsPicoIsoUk[p.trap]) p.deltaDinamica += 0.015;
       p.deltaDinamica = Math.max(-0.06, Math.min(0.06, arred3(p.deltaDinamica)));
       p.muTecnico = typeof p.caoAnalise.mu === 'number' ? arred3(p.caoAnalise.mu + p.deltaDinamica) : 999;
       p.sigma = typeof p.caoAnalise.sigma === 'number' && p.caoAnalise.sigma > 0 ? p.caoAnalise.sigma : 0.35;
@@ -945,6 +958,7 @@
 
     // Par específico consultado na calculadora da tela (com odds opcionais do par)
     var parEspecifico = null;
+    var comparacaoTemposPar = null;
     if (opcoes.parSelecionado && mapaPart[opcoes.parSelecionado.a] && mapaPart[opcoes.parSelecionado.b] &&
         !mapaPart[opcoes.parSelecionado.a].fora && !mapaPart[opcoes.parSelecionado.b].fora &&
         opcoes.parSelecionado.a !== opcoes.parSelecionado.b) {
@@ -952,6 +966,9 @@
       if (opcoes.parSelecionado.oddA) mapOddsPar[opcoes.parSelecionado.a] = opcoes.parSelecionado.oddA;
       if (opcoes.parSelecionado.oddB) mapOddsPar[opcoes.parSelecionado.b] = opcoes.parSelecionado.oddB;
       parEspecifico = montarAvb(mapaPart[opcoes.parSelecionado.a], mapaPart[opcoes.parSelecionado.b], mapOddsPar);
+      if (campoCronoUk && typeof G.motor.compararTemposUk === 'function') {
+        comparacaoTemposPar = G.motor.compararTemposUk(corrida, analise, acesso, opcoes.parSelecionado.a, opcoes.parSelecionado.b);
+      }
     }
 
     // 10. Checagem obrigatória de consistência (Seções 1.7, 5 e 7.6)
@@ -1115,6 +1132,13 @@
       avbs: avbsPrincipais,
       todosAvbs: todosPares,
       parSelecionado: parEspecifico,
+      temposColocacoes: campoCronoUk ? {
+        medianaCampo: campoCronoUk.medianaCampo,
+        destaquesPotencial: campoCronoUk.destaquesPotencial,
+        alertasPodioLento: campoCronoUk.alertasPodioLento,
+        alertasPicoIsolado: campoCronoUk.alertasPicoIsolado
+      } : null,
+      comparacaoTemposPar: comparacaoTemposPar && comparacaoTemposPar.ok ? comparacaoTemposPar : null,
       consistencia: {
         ok: consistOk,
         itens: itensConsist,
@@ -1139,6 +1163,11 @@
     if (rel.dinamica.notaSprint) L.push('- ' + rel.dinamica.notaSprint);
     if (rel.resumoCorrida.incertezas.length) {
       L.push('- Dados ausentes/limites: ' + rel.resumoCorrida.incertezas.join(' '));
+    }
+    if (rel.temposColocacoes) {
+      rel.temposColocacoes.destaquesPotencial.forEach(function (dp) { L.push('- Tempos × colocações: ' + dp.texto); });
+      rel.temposColocacoes.alertasPodioLento.forEach(function (ap) { L.push('- Alerta de pódio lento: ' + ap.texto); });
+      rel.temposColocacoes.alertasPicoIsolado.forEach(function (pi) { L.push('- Pico isolado: ' + pi.texto); });
     }
     L.push('- Mercado × Ficha: ' + rel.mercado.resumo);
 

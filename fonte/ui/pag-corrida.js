@@ -225,6 +225,63 @@
     return h('div', { class: 'grade-2', id: 'bloco-avb-lado-a-lado' }, cardLado(x.a, 'a'), cardLado(x.b, 'b'));
   }
 
+  function blocoProtocoloTemposUk(corrida, compUk, st) {
+    if (!compUk || !compUk.ok) return null;
+    var conc = compUk.conclusao;
+    var corVeredito = conc.preferido === 'A' ? 'bom' : conc.preferido === 'B' ? 'info' : 'contorno';
+    var corConf = conc.confianca === 'alta' ? 'bom' : conc.confianca === 'moderada' ? 'info' : 'alerta';
+    var rotConf = conc.confianca === 'alta' ? 'Confiança alta' : conc.confianca === 'moderada' ? 'Confiança moderada' : 'Confiança baixa';
+
+    return h('div', { class: 'painel pilha pilha--p', id: 'prot-tempos-ab', style: { background: 'var(--sup-2)' } },
+      h('div', { class: 'linha linha--entre' },
+        h('div', { class: 'linha', style: { gap: '8px' } },
+          h('div', { class: 'rotulo' }, 'Protocolo Técnico de Tempos — Galgo A × Galgo B (UK)'),
+          c.chip(conc.veredito, corVeredito),
+          c.chip(rotConf, corConf, conc.motivoConfianca)),
+        c.botao('Copiar parecer A × B', function () { copiarTexto(compUk.textoFormatado); },
+          { tipo: 'fantasma', pequeno: true, id: 'copiar-parecer-ab', titulo: 'Copia o parecer completo do Protocolo de Comparação Técnica de Tempos (Galgo A × Galgo B)' })),
+      compUk.temposColocacoes.inversoes.length ? h('div', { class: 'aviso', style: { 'margin-top': '2px' } },
+        h('span', { class: 'aviso__icone', 'aria-hidden': 'true' }, '★'),
+        h('div', { class: 'cresce pilha pilha--p pequeno' },
+          compUk.temposColocacoes.inversoes.map(function (inv) {
+            return h('div', null, h('strong', null, 'Regra Principal (Tempo × Colocação): '), inv.texto);
+          }))) : null,
+      c.def([
+        ['Melhores tempos', compUk.respostas.melhoresTempos.resumo],
+        ['Tempo × colocação', compUk.respostas.relacaoTempoColocacao.resumo],
+        ['Maior consistência', compUk.respostas.maiorConsistencia.resumo],
+        ['Potencial competitivo', compUk.respostas.maiorPotencial.resumo],
+        ['Conclusão direta', h('span', null, h('strong', null, conc.veredito + ' (' + rotConf.toLowerCase() + ') — '), conc.motivoConfianca)]
+      ]),
+      conc.notaDivergenciaSim ? h('p', { class: 'pequeno mudo' }, conc.notaDivergenciaSim) : null,
+      h('details', { class: 'mais', id: 'det-prot-tempos-ab', open: !!st.verProtTemposAb, ontoggle: function (e) { st.verProtTemposAb = e.target.open; } },
+        h('summary', null, 'Ver detalhamento completo (Tempos × Colocações · Comparabilidade · Histórico · Desempenho Real)'),
+        h('div', { class: 'pilha pilha--p', style: { 'margin-top': '10px' } },
+          h('div', { class: 'grade-2' },
+            h('div', { class: 'painel pilha pilha--p' },
+              h('div', { class: 'rotulo' }, 'Galgo A · #' + compUk.a.trap + ' ' + compUk.a.nome),
+              c.def([
+                ['Habitual / Melhor', (compUk.a.tempoHabitual ? f.tempo(compUk.a.tempoHabitual) + '\u00a0s' : '–') + ' · melhor ' + (compUk.a.melhor ? f.tempo(compUk.a.melhor) + '\u00a0s' + (compUk.a.picoIsolado ? ' (pico isolado)' : '') : '–')],
+                ['Melhor em pódio', compUk.a.melhorPodioFmt],
+                ['Melhor em 3º–6º', compUk.a.melhorAtrasFmt],
+                ['Freq. competitiva', compUk.a.freqCompetitiva.de ? compUk.a.freqCompetitiva.n + ' de ' + compUk.a.freqCompetitiva.de + ' corridas' : 'sem base direta']
+              ])),
+            h('div', { class: 'painel pilha pilha--p' },
+              h('div', { class: 'rotulo' }, 'Galgo B · #' + compUk.b.trap + ' ' + compUk.b.nome),
+              c.def([
+                ['Habitual / Melhor', (compUk.b.tempoHabitual ? f.tempo(compUk.b.tempoHabitual) + '\u00a0s' : '–') + ' · melhor ' + (compUk.b.melhor ? f.tempo(compUk.b.melhor) + '\u00a0s' + (compUk.b.picoIsolado ? ' (pico isolado)' : '') : '–')],
+                ['Melhor em pódio', compUk.b.melhorPodioFmt],
+                ['Melhor em 3º–6º', compUk.b.melhorAtrasFmt],
+                ['Freq. competitiva', compUk.b.freqCompetitiva.de ? compUk.b.freqCompetitiva.n + ' de ' + compUk.b.freqCompetitiva.de + ' corridas' : 'sem base direta']
+              ]))),
+          h('div', { class: 'rotulo' }, 'Comparabilidade obrigatória'),
+          h('ul', { class: 'motivos pequeno' }, compUk.comparabilidade.itens.map(function (it) { return h('li', null, it); })),
+          compUk.historico.notas.length ? h('div', { class: 'rotulo' }, 'Sequência histórica e regularidade') : null,
+          compUk.historico.notas.length ? h('ul', { class: 'motivos pequeno' }, compUk.historico.notas.map(function (n) { return h('li', null, n); })) : null,
+          compUk.desempenhoReal.notas.length ? h('div', { class: 'rotulo' }, 'Desempenho real (split, curvas, remarks e reta)') : null,
+          compUk.desempenhoReal.notas.length ? h('ul', { class: 'motivos pequeno' }, compUk.desempenhoReal.notas.map(function (n) { return h('li', null, n); })) : null)));
+  }
+
   function confronto(corrida, analise, st) {
     var ativos = analise.caes.filter(function (d) { return !d.fora; });
     if (ativos.length < 2) return null;
@@ -289,6 +346,8 @@
       h('span', { style: { 'margin-left': 'auto' } },
         c.alternador('avb-lado-a-lado', 'Fichas lado a lado', !!st.ladoALado, function (v) { st.ladoALado = v; G.atualizar(); }, 'Exibe as últimas corridas e médias de A e B lado a lado')));
 
+    var compUk = (G.banco && G.banco.compararTemposUk) ? G.banco.compararTemposUk(corrida.id, st.a, st.b, { fora: st.fora }) : null;
+
     return h('div', { class: 'painel pilha', id: 'confronto' },
       barraAbas,
       h('div', { class: 'linha' },
@@ -302,6 +361,7 @@
         h('div', { class: 'vs__lado vs__lado--b' }, c.cao(x.b.trap, x.b.nome, x.b.dogId, { tam: 'g' }), h('div', { class: 'vs__prob marcador-b' }, f.pct(x.pB)), h('div', { class: 'mudo num' }, 'odd justa ' + f.odd(x.oddJustaB)))),
       h('div', { class: 'barra-vs', role: 'img', 'aria-label': x.a.nome + ' ' + f.pct(x.pA) + ', ' + x.b.nome + ' ' + f.pct(x.pB) }, h('i', { class: 'a', style: { width: (x.pA * 100).toFixed(1) + '%' } }), h('i', { class: 'b', style: { width: (x.pB * 100).toFixed(1) + '%' } })),
       st.ladoALado ? cartoesLadoALado(corrida, x) : null,
+      blocoProtocoloTemposUk(corrida, compUk, st),
       h('div', { class: 'grade-2' },
         h('div', { class: 'pilha pilha--p' }, h('div', { class: 'rotulo' }, 'Por que'),
           x.motivos && x.motivos.length ? h('ul', { class: 'motivos' }, x.motivos.map(function (m) { return h('li', null, m); })) : h('p', { class: 'mudo' }, 'Sem diferenças claras entre os dois.'),
@@ -839,9 +899,22 @@
         }))
     );
 
+    var tcUk = prot.temposColocacoes;
+    var blocoTemposUk = tcUk && (tcUk.destaquesPotencial.length || tcUk.alertasPodioLento.length || tcUk.alertasPicoIsolado.length)
+      ? h('div', { class: 'painel pilha pilha--p', id: 'prot-uk-tempos-coloc' },
+          h('div', { class: 'linha linha--entre' },
+            h('div', { class: 'rotulo' }, 'Destaques de Tempos × Colocações (UK)'),
+            h('span', { class: 'fraco pequeno' }, 'tempo avaliado em relação à colocação, sem olhar posição isolada')),
+          h('ul', { class: 'motivos pequeno' },
+            tcUk.destaquesPotencial.map(function (d) { return h('li', null, h('strong', null, '★ Potencial cronométrico: '), d.texto); }),
+            tcUk.alertasPodioLento.map(function (a) { return h('li', null, h('strong', null, '⚠ Pódio em tempo mais lento: '), a.texto); }),
+            tcUk.alertasPicoIsolado.map(function (p) { return h('li', null, h('strong', null, 'i Pico isolado vs habitual: '), p.texto); })))
+      : null;
+
     return c.secao('Protocolo técnico — Top 3, dinâmica e AVBs',
       'análise da corrida como um conjunto (fatos da ficha × inferências × incertezas)',
       blocoDinamica,
+      blocoTemposUk,
       h('div', { class: 'grade-2' }, blocoTop3, blocoOrdem),
       blocoAvbs,
       blocoRiscosConsist,
@@ -894,7 +967,7 @@
     var st = G.ui('corrida:' + corrida.id, {
       fora: [], a: null, b: null, oddA: '', oddB: '', abasAvb: [], abaAvbIdx: 0, ladoALado: false,
       fPista: false, fDist: false, fCat: false, fTrap: false, fLim: '6',
-      oddsVencedor: {}, verOddsMercado: false, verFichasTecnicas: false, verFatores: false
+      oddsVencedor: {}, verOddsMercado: false, verFichasTecnicas: false, verFatores: false, verProtTemposAb: false
     });
     var chaveParUrl = (ctx.consulta.a && ctx.consulta.b) ? (ctx.consulta.a + '-' + ctx.consulta.b) : '';
     if (chaveParUrl && st.lidoDaUrl !== chaveParUrl) {
