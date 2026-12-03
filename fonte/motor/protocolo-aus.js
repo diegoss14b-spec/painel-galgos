@@ -649,9 +649,9 @@
       p.sigma = typeof p.caoAnalise.sigma === 'number' && p.caoAnalise.sigma > 0 ? p.caoAnalise.sigma : 0.35;
     });
 
-    // 4. Ordem Completa Prevista (1º ao 8º, 100% transitiva) e Top 3 (Seção 12)
+    // 4. Ordem Completa Prevista (1º ao 8º, 100% transitiva e invariante ao sigma) e Top 3 (Seção 12)
     var ordemAtivos = ativos.slice().sort(function (a, b) {
-      return a.muTecnico - b.muTecnico || (a.caoAnalise.posMedia || 9) - (b.caoAnalise.posMedia || 9) || a.trap - b.trap;
+      return a.muTecnico - b.muTecnico || (a.caoAnalise.mu || 999) - (b.caoAnalise.mu || 999) || (a.sigma || 9) - (b.sigma || 9) || a.trap - b.trap;
     });
     ordemAtivos.forEach(function (p, idx) { p.posPrevista = idx + 1; });
 
@@ -872,9 +872,12 @@
     });
 
     // 8. AVBs / Head-to-Head respondendo às 6 perguntas da Seção 10 (100% consistentes com Top 3 e Ordem!)
+    var fatorSigmaAus = typeof G.motor.FATOR_SIGMA_SIM_AUS === 'number' && isFinite(G.motor.FATOR_SIGMA_SIM_AUS) && G.motor.FATOR_SIGMA_SIM_AUS > 0
+      ? G.motor.FATOR_SIGMA_SIM_AUS
+      : 1;
     function montarAvbAus(pri, seg, oddsPar) {
       var psA = partPorTrap[pri.trap], psB = partPorTrap[seg.trap];
-      var sigmaPar = Math.sqrt(pri.sigma * pri.sigma + seg.sigma * seg.sigma);
+      var sigmaPar = fatorSigmaAus * Math.sqrt(pri.sigma * pri.sigma + seg.sigma * seg.sigma);
       var pTecA = arred3(phi((seg.muTecnico - pri.muTecnico) / sigmaPar));
       var pTecB = arred3(1 - pTecA);
       var difSeg = arred2(seg.muTecnico - pri.muTecnico);

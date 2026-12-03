@@ -573,6 +573,133 @@ testar('7. GA-01 + GAL-05: sincronizar-aus preserva pacote em falha total/parcia
   }
 });
 
+testar('8. GAL-02 (6a): Calibração FATOR_SIGMA_SIM_AUS melhora Brier, LogLoss e calibração fora da amostra preservando mu e ordem 1º..8º', function () {
+  var fs = require('fs');
+  var path = require('path');
+
+  // 1) Fixture determinística de 12 corridas AUS (imune à rotação diária de aus-recente.json às 00:00 AEST)
+  var mkForm = function (base, n) {
+    var out = [];
+    for (var k = 0; k < n; k++) {
+      out.push({ date: '2026-11-' + String(25 - k * 4).padStart(2, '0'), track: 'Sandown', distance: 515, grade: '5', box: (k % 8) + 1, finishPosition: k < 2 ? 2 : 4, raceTime: (base + k * 0.04).toFixed(2), winTime: '29.50', firstSec: '5.15', pir: '333' });
+    }
+    return out;
+  };
+  // Nos resultados reais de 8 boxes AUS, o acerto nos pares A×B gira em torno de ~61-65% (tráfego na 1ª curva)
+  var vencedoresReais = [1, 3, 2, 5, 1, 6, 2, 4, 7, 1, 3, 4];
+  var ordensChegada = [
+    [1, 4, 2, 7, 3, 8, 5, 6], [3, 1, 6, 2, 8, 4, 7, 5], [2, 5, 1, 7, 3, 8, 4, 6], [5, 2, 1, 8, 4, 3, 6, 7],
+    [1, 6, 3, 2, 7, 5, 8, 4], [6, 1, 4, 2, 8, 3, 5, 7], [2, 7, 1, 5, 3, 4, 8, 6], [4, 2, 6, 1, 8, 3, 7, 5],
+    [7, 1, 3, 2, 6, 4, 5, 8], [1, 5, 2, 8, 4, 3, 7, 6], [3, 2, 7, 1, 5, 8, 4, 6], [4, 1, 5, 3, 7, 2, 8, 6]
+  ];
+  var pacSint = {
+    geradoEm: 1796200000000,
+    reunioes: [{
+      id: 'sap_cal', name: 'Sandown', track: 'Sandown', state: 'VIC', country: 'AU', date: '2026-12-02',
+      corridas: vencedoresReais.map(function (_, idx) {
+        var ord = ordensChegada[idx];
+        return {
+          raceId: 'cal_r' + (idx + 1), raceNumber: idx + 1, distance: 515, raceClass: 'Grade 5',
+          startTime: '2026-12-02T0' + Math.floor(idx / 2 + 1) + ':' + (idx % 2 ? '30' : '00') + ':00.000Z', status: 'FINAL',
+          runners: [1, 2, 3, 4, 5, 6, 7, 8].map(function (b) {
+            return { entityId: 'cd_' + idx + '_' + b, tabNo: b, boxNumber: b, name: 'CAL DOG ' + b, formEntries: mkForm(29.55 + (b - 1) * 0.11, 4) };
+          }),
+          results: ord.map(function (tab, pIdx) {
+            return { dividendType: 'PLACING-' + (pIdx + 1), position: pIdx + 1, tabNo: tab, runnerName: 'CAL DOG ' + tab, raceTime: (29.55 + pIdx * 0.12).toFixed(2), startingPrice: 3.0 + tab };
+          })
+        };
+      })
+    }]
+  };
+
+  function medirBanco(b, idsCorridas, idsResultados) {
+    var ac = criarAcesso(b);
+    function rodarCom(fator) {
+      var orig = M.FATOR_SIGMA_SIM_AUS;
+      M.FATOR_SIGMA_SIM_AUS = fator;
+      try {
+        var musPorId = {}, ordProtPorId = {}, listaPlacar = [];
+        var brier = 0, logLoss = 0, nPares = 0;
+        idsCorridas.forEach(function (id) {
+          var c = b.corridas[id];
+          var an = M.analisar(c, ac);
+          if (!an || !an.ok) return;
+          var pr = M.protocolo(c, an, ac, {});
+          musPorId[id] = an.caes.map(function (d) { return d.mu; });
+          ordProtPorId[id] = pr.ordemPrevista.map(function (o) { return o.trap; });
+        });
+        idsResultados.forEach(function (id) {
+          var c = b.corridas[id], r = b.resultados[id];
+          if (!c || !r || !(c.fontes && c.fontes.form)) return;
+          var an = M.analisar(c, ac);
+          if (!an || !an.ok) return;
+          listaPlacar.push({ corrida: c, analise: an, resultado: r });
+          var nr = {};
+          (r.naoCorreram || []).forEach(function (n) { if (n && n.trap) nr[n.trap] = 1; });
+          var pos = {};
+          (r.ordem || []).forEach(function (o) { if (o && o.trap && o.pos >= 1 && o.pos <= 8) pos[o.trap] = o.pos; });
+          var at = an.caes.filter(function (d) { return !d.fora && !nr[d.trap]; });
+          for (var i = 0; i < at.length; i++) {
+            for (var j = i + 1; j < at.length; j++) {
+              var pa = pos[at[i].trap], pb = pos[at[j].trap];
+              var frente = null;
+              if (pa && pb && pa !== pb) frente = pa < pb ? 'A' : 'B';
+              else if ((r.completo || pa <= 3) && pa && !pb) frente = 'A';
+              else if ((r.completo || pb <= 3) && pb && !pa) frente = 'B';
+              if (!frente) continue;
+              var pAB = an.matriz[at[i].trap][at[j].trap];
+              if (pAB === 0.5) continue;
+              var pFav = Math.min(1 - 1e-6, Math.max(1e-6, pAB > 0.5 ? pAB : 1 - pAB));
+              var y = (pAB > 0.5 ? 'A' : 'B') === frente ? 1 : 0;
+              nPares++;
+              brier += (pFav - y) * (pFav - y);
+              logLoss += -(y * Math.log(pFav) + (1 - y) * Math.log(1 - pFav));
+            }
+          }
+        });
+        var pl = M.placar(listaPlacar);
+        var ece = 0;
+        pl.faixas.forEach(function (fx) {
+          if (fx.pares > 0) ece += (fx.pares / pl.pares.de) * Math.abs(fx.esperado / fx.pares - fx.acertos / fx.pares);
+        });
+        return { musPorId: musPorId, ordProtPorId: ordProtPorId, nPares: nPares, brier: nPares ? brier / nPares : 0, logLoss: nPares ? logLoss / nPares : 0, ece: ece };
+      } finally {
+        M.FATOR_SIGMA_SIM_AUS = orig;
+      }
+    }
+    return { sem: rodarCom(1.0), cal: rodarCom(M.FATOR_SIGMA_SIM_AUS) };
+  }
+
+  var bSint = M.bancoVazio();
+  M.mesclar(bSint, R.normalizarPacote(pacSint));
+  var mSint = medirBanco(bSint, Object.keys(bSint.corridas).sort(), Object.keys(bSint.resultados).sort());
+  assert.deepStrictEqual(mSint.cal.musPorId, mSint.sem.musPorId, 'mu previsto AUS deve permanecer 100% invariante');
+  assert.deepStrictEqual(mSint.cal.ordProtPorId, mSint.sem.ordProtPorId, 'Ordem prevista 1º..8º do protocolo AUS deve permanecer 100% invariante');
+  assert.ok(mSint.cal.brier < mSint.sem.brier - 0.01, 'Brier deve melhorar na fixture AUS');
+  assert.ok(mSint.cal.logLoss < mSint.sem.logLoss - 0.03, 'LogLoss deve melhorar na fixture AUS');
+  assert.ok(mSint.cal.ece < mSint.sem.ece * 0.5, 'ECE deve cair substancialmente na fixture AUS');
+
+  // 2) Pacote real atual em dados/aus-recente.json (qualquer janela rolante de datas)
+  var arq = path.resolve(__dirname, '../../dados/aus-recente.json');
+  if (fs.existsSync(arq)) {
+    var bReal = M.bancoVazio();
+    M.mesclar(bReal, R.normalizarPacote(JSON.parse(fs.readFileSync(arq, 'utf8'))));
+    var idsC = Object.keys(bReal.corridas).sort();
+    var idsR = Object.keys(bReal.resultados).filter(function (id) {
+      var c = bReal.corridas[id];
+      return c && c.fontes && c.fontes.form;
+    }).sort();
+    var mReal = medirBanco(bReal, idsC, idsR);
+    assert.deepStrictEqual(mReal.cal.musPorId, mReal.sem.musPorId, 'mu previsto AUS real deve permanecer 100% invariante');
+    assert.deepStrictEqual(mReal.cal.ordProtPorId, mReal.sem.ordProtPorId, 'Ordem prevista 1º..8º real deve permanecer 100% invariante');
+    if (idsR.length >= 50) {
+      assert.ok(mReal.cal.brier < mReal.sem.brier - 0.004, 'Brier fora da amostra deve melhorar no pacote AUS real: ' + mReal.sem.brier + ' -> ' + mReal.cal.brier);
+      assert.ok(mReal.cal.logLoss < mReal.sem.logLoss - 0.015, 'LogLoss fora da amostra deve melhorar no pacote AUS real: ' + mReal.sem.logLoss + ' -> ' + mReal.cal.logLoss);
+      assert.ok(mReal.cal.ece < mReal.sem.ece * 0.5, 'ECE fora da amostra deve cair pela metade ou mais: ' + mReal.sem.ece + ' -> ' + mReal.cal.ece);
+    }
+  }
+});
+
 (async function rodar() {
   for (var i = 0; i < filaTestes.length; i++) {
     total++;

@@ -10,23 +10,23 @@
   var PRESETS = {
     padrao: {
       rotulo: 'Claros (≥65%)',
-      dica: 'Confrontos com pelo menos 65% de chance no modelo e Galgo A entre os 3 primeiros previstos',
-      cfg: { pMin: '0.65', vantTempo: '0', vantSplit: '0', soTop3: true, contraFumante: false, antiTrombada: false, semContraEstilo: false, semVago: false }
+      dica: 'Confrontos com pelo menos 65% de chance no modelo, Galgo A entre os 3 primeiros previstos e ambos com ≥ 2 corridas comparáveis',
+      cfg: { pMin: '0.65', vantTempo: '0', vantSplit: '0', minComp: 2, soTop3: true, contraFumante: false, antiTrombada: false, semContraEstilo: false, semVago: false }
     },
     seguro: {
       rotulo: 'Alta confiança',
-      dica: 'Chance ≥ 72%, vantagem mínima de 0.12 s, sem traps vizinhas (anti-trombada), sem trap contra o estilo em A e corrida completa',
-      cfg: { pMin: '0.72', vantTempo: '0.12', vantSplit: '0', soTop3: true, contraFumante: false, antiTrombada: true, semContraEstilo: true, semVago: true }
+      dica: 'Chance ≥ 72%, vantagem mínima de 0.12 s, ambos com ≥ 2 corridas comparáveis, sem traps vizinhas (anti-trombada), sem trap contra o estilo em A e corrida completa',
+      cfg: { pMin: '0.72', vantTempo: '0.12', vantSplit: '0', minComp: 2, soTop3: true, contraFumante: false, antiTrombada: true, semContraEstilo: true, semVago: true }
     },
     fumante: {
       rotulo: 'Contra Fumante',
-      dica: 'Filtra duelos em que o adversário (Galgo B) costuma entregar posições na reta final',
-      cfg: { pMin: '0.60', vantTempo: '0', vantSplit: '0', soTop3: true, contraFumante: true, antiTrombada: false, semContraEstilo: false, semVago: false }
+      dica: 'Filtra duelos em que o adversário (Galgo B) costuma entregar posições na reta final e ambos têm ≥ 2 corridas comparáveis',
+      cfg: { pMin: '0.60', vantTempo: '0', vantSplit: '0', minComp: 2, soTop3: true, contraFumante: true, antiTrombada: false, semContraEstilo: false, semVago: false }
     },
     largada: {
       rotulo: 'Largada + Tempo',
-      dica: 'Galgo A larga pelo menos 0.05 s mais rápido no seccional, tem ≥ 0.10 s de vantagem no tempo esperado e não divide trap vizinha com B',
-      cfg: { pMin: '0.65', vantTempo: '0.10', vantSplit: '0.05', soTop3: true, contraFumante: false, antiTrombada: true, semContraEstilo: false, semVago: false }
+      dica: 'Galgo A larga pelo menos 0.05 s mais rápido no seccional, tem ≥ 0.10 s de vantagem no tempo esperado, ambos com ≥ 2 corridas comparáveis e sem dividir trap vizinha com B',
+      cfg: { pMin: '0.65', vantTempo: '0.10', vantSplit: '0.05', minComp: 2, soTop3: true, contraFumante: false, antiTrombada: true, semContraEstilo: false, semVago: false }
     }
   };
 
@@ -55,6 +55,7 @@
     st.pMin = String(cfg.pMin || '0.65');
     st.vantTempo = String(cfg.vantTempo || '0');
     st.vantSplit = String(cfg.vantSplit || '0');
+    st.minComp = cfg.minComp !== undefined && cfg.minComp !== null ? (Number(cfg.minComp) || 0) : 2;
     st.soTop3 = !!cfg.soTop3;
     st.contraFumante = !!cfg.contraFumante;
     st.antiTrombada = !!cfg.antiTrombada;
@@ -67,6 +68,7 @@
       pMin: st.pMin,
       vantTempo: st.vantTempo,
       vantSplit: st.vantSplit,
+      minComp: Number(st.minComp) || 0,
       soTop3: !!st.soTop3,
       contraFumante: !!st.contraFumante,
       antiTrombada: !!st.antiTrombada,
@@ -156,7 +158,7 @@
     var st = G.ui('scanner', {
       data: null, dataManual: false, pais: '', pista: '', soFuturas: false,
       preset: 'padrao', presetSalvo: '', nomeSalvar: '',
-      pMin: '0.65', vantTempo: '0', vantSplit: '0',
+      pMin: '0.65', vantTempo: '0', vantSplit: '0', minComp: 2,
       soTop3: true, contraFumante: false, antiTrombada: false, semContraEstilo: false, semVago: false
     });
 
@@ -193,6 +195,7 @@
     var pMinNum = Number(st.pMin) || 0.55;
     var vtMinNum = Number(st.vantTempo) || 0;
     var vsMinNum = Number(st.vantSplit) || 0;
+    var minCompNum = st.minComp !== undefined && st.minComp !== null ? (Number(st.minComp) || 0) : 2;
 
     var candidatos = paresDoDia(st.data);
     var filtrados = candidatos.filter(function (item) {
@@ -201,6 +204,7 @@
       if (st.pista && String(cor.pistaId) !== String(st.pista)) return false;
       if (st.soFuturas && cor.inicio && cor.inicio < agora - 120000) return false;
       if (st.semVago && !item.completa) return false;
+      if (minCompNum > 0 && ((item.a.nComp || 0) < minCompNum || (item.b.nComp || 0) < minCompNum)) return false;
       if (item.p < pMinNum - 1e-9) return false;
       if (vtMinNum > 0 && (item.vantTempo === null || item.vantTempo < vtMinNum - 1e-9)) return false;
       if (vsMinNum > 0 && (item.vantSplit === null || item.vantSplit < vsMinNum - 1e-9)) return false;
@@ -306,6 +310,7 @@
         ], st.vantSplit, function (v) { st.vantSplit = v; mexeuManual(); }))),
       h('div', { class: 'linha', style: { gap: '10px 16px', 'padding-top': '2px' } },
         c.marcavel('sc-futuras', 'Só as que ainda vão largar', st.soFuturas, function (v) { st.soFuturas = v; G.atualizar(); }),
+        c.marcavel('sc-mincomp', 'Ambos com ≥ 2 corridas comparáveis', minCompNum >= 2, function (v) { st.minComp = v ? 2 : 0; mexeuManual(); }),
         c.marcavel('sc-top3', 'Galgo A no Top 3 do modelo', st.soTop3, function (v) { st.soTop3 = v; mexeuManual(); }),
         c.marcavel('sc-fumante', 'Exigir Galgo B "Fumante" (cede na reta)', st.contraFumante, function (v) { st.contraFumante = v; mexeuManual(); }),
         c.marcavel('sc-antitrombada', 'Anti-trombada (evitar traps vizinhas)', st.antiTrombada, function (v) { st.antiTrombada = v; mexeuManual(); }),

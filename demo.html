@@ -4486,6 +4486,11 @@ details.mais[open] > summary::before { content: "▾ "; }
   // Fator global de calibração medido na bancada: sem ele, os multiplicadores cumulativos de 10.4 inflam σ médio
   // para 0.308 s e levam a cobertura de ±1σ a 78.0% (acima do teto de 76%). Com ×0.88, ±1σ fica em ~70% nos dois grupos.
   var ESCALA_SIGMA = 0.88;
+  // Calibração walk-forward específica da simulação AUS (8 boxes, sem going allowance; mu e ordem determinística intactos, UK inalterado):
+  // treino 2026-12-01 (129 corridas, 2.606 pares) -> validação cega 2026-12-02 (105 corridas, 2.104 pares):
+  // com ×1.90, fora da amostra Brier cai de 0.2336 -> 0.2258 (nComp>=2: 0.2292 -> 0.2198), LogLoss de 0.6681 -> 0.6411
+  // (nComp>=2: 0.6605 -> 0.6275), ECE de 7.33 pp -> 2.27 pp e Scanner AvB (nComp>=2) de 81.90% vs 70.53% para 74.92% vs 74.63%.
+  var FATOR_SIGMA_SIM_AUS = 1.90;
   var TEM = Object.prototype.hasOwnProperty;
 
   function arred2(x) { return Math.round(x * 100) / 100; }
@@ -4979,7 +4984,7 @@ details.mais[open] > summary::before { content: "▾ "; }
   function positivo(v) { var n = u.num(v); return n !== null && n > 0 ? n : null; }
 
   /** Simulação de Monte Carlo coerente para vitória, top 2, top 3, posição média e matriz de pares (10.6). */
-  function simularCorrida(ativos, sementeTxt, pNaoCompleta) {
+  function simularCorrida(ativos, sementeTxt, pNaoCompleta, fatorSigma) {
     var K = ativos.length, i, j, it;
     var res = { pVencer: [], pTop2: [], pTop3: [], posMedia: [], matriz: {} };
     for (i = 0; i < K; i++) res.matriz[ativos[i].trap] = {};
@@ -4990,6 +4995,7 @@ details.mais[open] > summary::before { content: "▾ "; }
     }
 
     var pDnf = typeof pNaoCompleta === 'number' ? pNaoCompleta : P_NAO_COMPLETA;
+    var multSigma = typeof fatorSigma === 'number' && isFinite(fatorSigma) && fatorSigma > 0 ? fatorSigma : 1;
     var rnd = u.aleatorio(u.semente(sementeTxt));
     var norm = u.normal(rnd);
     var mus = new Array(K), sigs = new Array(K), tempos = new Array(K);
@@ -4997,7 +5003,7 @@ details.mais[open] > summary::before { content: "▾ "; }
     var frente = new Array(K * K);
     for (i = 0; i < K; i++) {
       mus[i] = ativos[i].mu;
-      sigs[i] = ativos[i].sigma;
+      sigs[i] = multSigma === 1 ? ativos[i].sigma : ativos[i].sigma * multSigma;
       vit[i] = 0; t2[i] = 0; t3[i] = 0; somaPos[i] = 0;
     }
     for (i = 0; i < K * K; i++) frente[i] = 0;
@@ -5186,6 +5192,8 @@ details.mais[open] > summary::before { content: "▾ "; }
     var raceId = String(corrida.id || '');
     var distNum = u.num(corrida.distancia);
     var paisCorrida = corrida.pais || (acesso.pista && corrida.pistaId && acesso.pista(corrida.pistaId) ? acesso.pista(corrida.pistaId).pais : null);
+    if (!paisCorrida && (/^au:/i.test(String(corrida.pistaId || '')) || /^au:/i.test(raceId))) paisCorrida = 'AUS';
+    else if (typeof paisCorrida === 'string' && /^au(s|stralia)?$/i.test(paisCorrida.trim())) paisCorrida = 'AUS';
     var infoDist = G.motor.distancia(distNum, paisCorrida);
     var classeDist = infoDist.classe;
     var maxTrap = paisCorrida === 'AUS' ? 10 : 6;
@@ -5461,10 +5469,14 @@ details.mais[open] > summary::before { content: "▾ "; }
       }
     });
 
-    // Simulação de Monte Carlo (semente derivada de raceId + traps fora ordenados)
+    // Simulação de Monte Carlo (semente derivada de raceId + traps fora ordenados; AUS aplica FATOR_SIGMA_SIM_AUS sem alterar mu)
     var trapsFora = caes.filter(function (d) { return d.fora; }).map(function (d) { return d.trap; }).sort(function (a, b) { return a - b; });
     var sementeTxt = raceId + '|' + trapsFora.join(',') + '|' + ativos.map(function (d) { return d.trap; }).join(',');
-    var sim = simularCorrida(ativos, sementeTxt, corrida._pNaoCompleta);
+    var fatorAusCfg = typeof G.motor.FATOR_SIGMA_SIM_AUS === 'number' && isFinite(G.motor.FATOR_SIGMA_SIM_AUS) && G.motor.FATOR_SIGMA_SIM_AUS > 0
+      ? G.motor.FATOR_SIGMA_SIM_AUS
+      : FATOR_SIGMA_SIM_AUS;
+    var fatorSigmaSim = paisCorrida === 'AUS' ? fatorAusCfg : 1;
+    var sim = simularCorrida(ativos, sementeTxt, corrida._pNaoCompleta, fatorSigmaSim);
 
     ativos.forEach(function (d, idx) {
       d.pVencer = sim.pVencer[idx];
@@ -6029,6 +6041,7 @@ details.mais[open] > summary::before { content: "▾ "; }
     ]
   };
 
+  G.motor.FATOR_SIGMA_SIM_AUS = FATOR_SIGMA_SIM_AUS;
   G.motor._prever = _prever;
   G.motor.ritmoRun = ritmoRun;
   G.motor.resumoRuns = resumoRuns;
@@ -6689,9 +6702,9 @@ details.mais[open] > summary::before { content: "▾ "; }
       p.sigma = typeof p.caoAnalise.sigma === 'number' && p.caoAnalise.sigma > 0 ? p.caoAnalise.sigma : 0.35;
     });
 
-    // 4. Ordem Completa Prevista (1º ao 8º, 100% transitiva) e Top 3 (Seção 12)
+    // 4. Ordem Completa Prevista (1º ao 8º, 100% transitiva e invariante ao sigma) e Top 3 (Seção 12)
     var ordemAtivos = ativos.slice().sort(function (a, b) {
-      return a.muTecnico - b.muTecnico || (a.caoAnalise.posMedia || 9) - (b.caoAnalise.posMedia || 9) || a.trap - b.trap;
+      return a.muTecnico - b.muTecnico || (a.caoAnalise.mu || 999) - (b.caoAnalise.mu || 999) || (a.sigma || 9) - (b.sigma || 9) || a.trap - b.trap;
     });
     ordemAtivos.forEach(function (p, idx) { p.posPrevista = idx + 1; });
 
@@ -6912,9 +6925,12 @@ details.mais[open] > summary::before { content: "▾ "; }
     });
 
     // 8. AVBs / Head-to-Head respondendo às 6 perguntas da Seção 10 (100% consistentes com Top 3 e Ordem!)
+    var fatorSigmaAus = typeof G.motor.FATOR_SIGMA_SIM_AUS === 'number' && isFinite(G.motor.FATOR_SIGMA_SIM_AUS) && G.motor.FATOR_SIGMA_SIM_AUS > 0
+      ? G.motor.FATOR_SIGMA_SIM_AUS
+      : 1;
     function montarAvbAus(pri, seg, oddsPar) {
       var psA = partPorTrap[pri.trap], psB = partPorTrap[seg.trap];
-      var sigmaPar = Math.sqrt(pri.sigma * pri.sigma + seg.sigma * seg.sigma);
+      var sigmaPar = fatorSigmaAus * Math.sqrt(pri.sigma * pri.sigma + seg.sigma * seg.sigma);
       var pTecA = arred3(phi((seg.muTecnico - pri.muTecnico) / sigmaPar));
       var pTecB = arred3(1 - pTecA);
       var difSeg = arred2(seg.muTecnico - pri.muTecnico);
@@ -11889,23 +11905,23 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
   var PRESETS = {
     padrao: {
       rotulo: 'Claros (≥65%)',
-      dica: 'Confrontos com pelo menos 65% de chance no modelo e Galgo A entre os 3 primeiros previstos',
-      cfg: { pMin: '0.65', vantTempo: '0', vantSplit: '0', soTop3: true, contraFumante: false, antiTrombada: false, semContraEstilo: false, semVago: false }
+      dica: 'Confrontos com pelo menos 65% de chance no modelo, Galgo A entre os 3 primeiros previstos e ambos com ≥ 2 corridas comparáveis',
+      cfg: { pMin: '0.65', vantTempo: '0', vantSplit: '0', minComp: 2, soTop3: true, contraFumante: false, antiTrombada: false, semContraEstilo: false, semVago: false }
     },
     seguro: {
       rotulo: 'Alta confiança',
-      dica: 'Chance ≥ 72%, vantagem mínima de 0.12 s, sem traps vizinhas (anti-trombada), sem trap contra o estilo em A e corrida completa',
-      cfg: { pMin: '0.72', vantTempo: '0.12', vantSplit: '0', soTop3: true, contraFumante: false, antiTrombada: true, semContraEstilo: true, semVago: true }
+      dica: 'Chance ≥ 72%, vantagem mínima de 0.12 s, ambos com ≥ 2 corridas comparáveis, sem traps vizinhas (anti-trombada), sem trap contra o estilo em A e corrida completa',
+      cfg: { pMin: '0.72', vantTempo: '0.12', vantSplit: '0', minComp: 2, soTop3: true, contraFumante: false, antiTrombada: true, semContraEstilo: true, semVago: true }
     },
     fumante: {
       rotulo: 'Contra Fumante',
-      dica: 'Filtra duelos em que o adversário (Galgo B) costuma entregar posições na reta final',
-      cfg: { pMin: '0.60', vantTempo: '0', vantSplit: '0', soTop3: true, contraFumante: true, antiTrombada: false, semContraEstilo: false, semVago: false }
+      dica: 'Filtra duelos em que o adversário (Galgo B) costuma entregar posições na reta final e ambos têm ≥ 2 corridas comparáveis',
+      cfg: { pMin: '0.60', vantTempo: '0', vantSplit: '0', minComp: 2, soTop3: true, contraFumante: true, antiTrombada: false, semContraEstilo: false, semVago: false }
     },
     largada: {
       rotulo: 'Largada + Tempo',
-      dica: 'Galgo A larga pelo menos 0.05 s mais rápido no seccional, tem ≥ 0.10 s de vantagem no tempo esperado e não divide trap vizinha com B',
-      cfg: { pMin: '0.65', vantTempo: '0.10', vantSplit: '0.05', soTop3: true, contraFumante: false, antiTrombada: true, semContraEstilo: false, semVago: false }
+      dica: 'Galgo A larga pelo menos 0.05 s mais rápido no seccional, tem ≥ 0.10 s de vantagem no tempo esperado, ambos com ≥ 2 corridas comparáveis e sem dividir trap vizinha com B',
+      cfg: { pMin: '0.65', vantTempo: '0.10', vantSplit: '0.05', minComp: 2, soTop3: true, contraFumante: false, antiTrombada: true, semContraEstilo: false, semVago: false }
     }
   };
 
@@ -11934,6 +11950,7 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
     st.pMin = String(cfg.pMin || '0.65');
     st.vantTempo = String(cfg.vantTempo || '0');
     st.vantSplit = String(cfg.vantSplit || '0');
+    st.minComp = cfg.minComp !== undefined && cfg.minComp !== null ? (Number(cfg.minComp) || 0) : 2;
     st.soTop3 = !!cfg.soTop3;
     st.contraFumante = !!cfg.contraFumante;
     st.antiTrombada = !!cfg.antiTrombada;
@@ -11946,6 +11963,7 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
       pMin: st.pMin,
       vantTempo: st.vantTempo,
       vantSplit: st.vantSplit,
+      minComp: Number(st.minComp) || 0,
       soTop3: !!st.soTop3,
       contraFumante: !!st.contraFumante,
       antiTrombada: !!st.antiTrombada,
@@ -12035,7 +12053,7 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
     var st = G.ui('scanner', {
       data: null, dataManual: false, pais: '', pista: '', soFuturas: false,
       preset: 'padrao', presetSalvo: '', nomeSalvar: '',
-      pMin: '0.65', vantTempo: '0', vantSplit: '0',
+      pMin: '0.65', vantTempo: '0', vantSplit: '0', minComp: 2,
       soTop3: true, contraFumante: false, antiTrombada: false, semContraEstilo: false, semVago: false
     });
 
@@ -12072,6 +12090,7 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
     var pMinNum = Number(st.pMin) || 0.55;
     var vtMinNum = Number(st.vantTempo) || 0;
     var vsMinNum = Number(st.vantSplit) || 0;
+    var minCompNum = st.minComp !== undefined && st.minComp !== null ? (Number(st.minComp) || 0) : 2;
 
     var candidatos = paresDoDia(st.data);
     var filtrados = candidatos.filter(function (item) {
@@ -12080,6 +12099,7 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
       if (st.pista && String(cor.pistaId) !== String(st.pista)) return false;
       if (st.soFuturas && cor.inicio && cor.inicio < agora - 120000) return false;
       if (st.semVago && !item.completa) return false;
+      if (minCompNum > 0 && ((item.a.nComp || 0) < minCompNum || (item.b.nComp || 0) < minCompNum)) return false;
       if (item.p < pMinNum - 1e-9) return false;
       if (vtMinNum > 0 && (item.vantTempo === null || item.vantTempo < vtMinNum - 1e-9)) return false;
       if (vsMinNum > 0 && (item.vantSplit === null || item.vantSplit < vsMinNum - 1e-9)) return false;
@@ -12185,6 +12205,7 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
         ], st.vantSplit, function (v) { st.vantSplit = v; mexeuManual(); }))),
       h('div', { class: 'linha', style: { gap: '10px 16px', 'padding-top': '2px' } },
         c.marcavel('sc-futuras', 'Só as que ainda vão largar', st.soFuturas, function (v) { st.soFuturas = v; G.atualizar(); }),
+        c.marcavel('sc-mincomp', 'Ambos com ≥ 2 corridas comparáveis', minCompNum >= 2, function (v) { st.minComp = v ? 2 : 0; mexeuManual(); }),
         c.marcavel('sc-top3', 'Galgo A no Top 3 do modelo', st.soTop3, function (v) { st.soTop3 = v; mexeuManual(); }),
         c.marcavel('sc-fumante', 'Exigir Galgo B "Fumante" (cede na reta)', st.contraFumante, function (v) { st.contraFumante = v; mexeuManual(); }),
         c.marcavel('sc-antitrombada', 'Anti-trombada (evitar traps vizinhas)', st.antiTrombada, function (v) { st.antiTrombada = v; mexeuManual(); }),

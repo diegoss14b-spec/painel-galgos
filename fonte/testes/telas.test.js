@@ -189,6 +189,84 @@ G.banco.iniciar().then(() => {
   if (!parGlobal || parGlobal.n !== 10) falhas.push('GAL-10: parDaCategoria colapsou corridas AUS do mesmo dia (esperava n=10, veio ' + (parGlobal && parGlobal.n) + ')');
   if (!parCortado || parCortado.n !== 5 || parCortado.mediana < 30.50) falhas.push('GAL-10: parDaCategoria vazou corridas futuras no corte temporal');
 
+  // 8) GAL-08 (6b): Scanner AvB inicia com "Ambos com ≥ 2 corridas comparáveis" (minComp >= 2) ativo por padrão e continua interativo
+  const dataScTeste = '2026-11-20';
+  const iniScTeste = Date.parse('2026-11-20T15:00:00Z');
+  const pidSc = 'au:pista-scanner-6b';
+  G.banco.dados.pistas[pidSc] = { id: pidSc, nome: 'Scanner Track', pais: 'AUS' };
+  const mkRunsSc = (dogId, n, baseCalc) => {
+    G.banco.dados.caes[dogId] = { id: dogId, nome: dogId, pais: 'AUS' };
+    G.banco.dados.runs[dogId] = {};
+    for (let k = 0; k < n; k++) {
+      const ch = 'sc_' + dogId + '_' + k;
+      G.banco.dados.runs[dogId][ch] = {
+        chave: ch, data: '2026-11-0' + (k + 1), hora: '12:00', inicio: iniScTeste - (k + 5) * 86400000,
+        pistaId: pidSc, pista: 'Scanner Track', dist: 500, grade: 'G5', estado: 'correu', trial: false, tipo: 'F',
+        trap: 1, pos: 2, calc: baseCalc + k * 0.02, tempoVenc: 29.70, fonte: 'form'
+      };
+    }
+  };
+  mkRunsSc('au:sc-d1', 3, 29.75); // nComp = 3
+  mkRunsSc('au:sc-d2', 3, 30.25); // nComp = 3
+  mkRunsSc('au:sc-d3', 1, 30.85); // nComp = 1 (< 2: filtrado por padrão!)
+  G.banco.dados.corridas['au:corr-sc-6b'] = {
+    id: 'au:corr-sc-6b', pistaId: pidSc, pista: 'Scanner Track', pais: 'AUS', data: dataScTeste, hora: '19:00',
+    inicio: iniScTeste, numero: 1, grade: 'G5', distancia: 500, tipo: 'F', fontes: { form: 1 },
+    corredores: [
+      { trap: 1, dogId: 'au:sc-d1', nome: 'Comp Forte', vago: false, naoCorre: false },
+      { trap: 2, dogId: 'au:sc-d2', nome: 'Comp Medio', vago: false, naoCorre: false },
+      { trap: 3, dogId: 'au:sc-d3', nome: 'Amostra Curta', vago: false, naoCorre: false }
+    ]
+  };
+  G.estado.versaoDados++;
+
+  delete G.estado.ui.scanner;
+  abrir('#/scanner?data=' + dataScTeste, 'scanner padrão com minComp>=2');
+  const stSc = G.ui('scanner');
+  const chkMinComp = document.getElementById('sc-mincomp');
+  if (!chkMinComp || chkMinComp.checked !== true || stSc.minComp !== 2) {
+    falhas.push('GAL-08: Scanner AvB deveria iniciar com #sc-mincomp marcado e minComp=2, veio checked=' + (chkMinComp && chkMinComp.checked) + ', minComp=' + stSc.minComp);
+  }
+  const extrairContagemScanner = () => {
+    const t0 = document.querySelector('#palco .tile .tile__valor');
+    return t0 ? Number(texto(t0)) : NaN;
+  };
+  const nComFiltroComp = extrairContagemScanner();
+  if (nComFiltroComp !== 1) {
+    falhas.push('GAL-08: com minComp>=2 deveria listar apenas o par (1x2), veio ' + nComFiltroComp);
+  }
+  document.querySelectorAll('#tab-scanner-avb tbody tr a[href*="?a="]').forEach((lk) => {
+    const href = lk.getAttribute('href') || '';
+    const mPar = /#\/corrida\/([^?]+)\?a=(\d+)&b=(\d+)/.exec(href);
+    if (!mPar) return;
+    const anPar = G.banco.analise(decodeURIComponent(mPar[1]));
+    if (!anPar || !anPar.ok) return;
+    const cA = anPar.caes.find((d) => d.trap === Number(mPar[2]));
+    const cB = anPar.caes.find((d) => d.trap === Number(mPar[3]));
+    if (!cA || !cB || (cA.nComp || 0) < 2 || (cB.nComp || 0) < 2) {
+      falhas.push('GAL-08: confronto com nComp < 2 apareceu com filtro padrão ligado: ' + href);
+    }
+  });
+  // Desmarca interativamente #sc-mincomp: deve ir para modo personalizado (minComp=0) e incluir os pares contra trap 3 (nComp=1)
+  if (chkMinComp) {
+    chkMinComp.checked = false;
+    chkMinComp.disparar('change', { target: chkMinComp });
+    const chkDepois = document.getElementById('sc-mincomp');
+    const nSemFiltroComp = extrairContagemScanner();
+    if (stSc.minComp !== 0 || stSc.preset !== 'personalizado' || (chkDepois && chkDepois.checked !== false)) {
+      falhas.push('GAL-08: desmarcar #sc-mincomp não relaxou minComp=0 / preset=personalizado');
+    }
+    if (nSemFiltroComp !== 3) {
+      falhas.push('GAL-08: relaxar #sc-mincomp deveria listar os 3 pares (1x2, 1x3, 2x3), veio ' + nSemFiltroComp);
+    }
+    // Clicar no preset padrão religa minComp=2
+    const btnPresetPadrao = document.getElementById('scanner-preset-padrao');
+    if (btnPresetPadrao) btnPresetPadrao.click();
+    if (stSc.minComp !== 2 || !document.getElementById('sc-mincomp').checked || extrairContagemScanner() !== 1) {
+      falhas.push('GAL-08: clicar no preset padrão não religou minComp=2');
+    }
+  }
+
   console.log('telas desenhadas:', desenhos, '| cliques simulados:', cliques, '| falhas:', falhas.length);
   if (falhas.length) {
     const unicas = Array.from(new Set(falhas));

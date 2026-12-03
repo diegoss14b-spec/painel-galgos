@@ -470,6 +470,53 @@ teste('8. corridas noturnas de WA excluem formEntries da própria data (12:00 UT
   assert.strictEqual(prBruto.melhor, 29.10);
 });
 
+// 9. Calibração de sigma na simulação AUS (6a / GAL-02): UK 100% invariante, AUS preserva mu/ordem determinística e reduz sobreconfiança
+teste('9. FATOR_SIGMA_SIM_AUS calibra simulação AUS sem alterar mu nem ordem determinística e mantém UK 100% inalterado', () => {
+  assert.strictEqual(M.FATOR_SIGMA_SIM_AUS, 1.90);
+  const fatorOrig = M.FATOR_SIGMA_SIM_AUS;
+  try {
+    // (a) UK/IRE: 0.00 delta byte a byte nas 17 corridas reais com forma
+    const snapUkCal = corridasComForma.map((c) => JSON.stringify(M.analisar(c, acessoPadrao)));
+    M.FATOR_SIGMA_SIM_AUS = 1.0;
+    const snapUkSem = corridasComForma.map((c) => JSON.stringify(M.analisar(c, acessoPadrao)));
+    assert.deepStrictEqual(snapUkCal, snapUkSem, 'UK/IRE teve alteração com FATOR_SIGMA_SIM_AUS');
+
+    // (b) AUS: mu, base, sigma individual e ordem determinística 1..8 permanecem 100% idênticos, mas sobreconfiança cai
+    const iniAus = Date.parse('2026-12-02T09:00:00.000Z');
+    const mkRunsAus = (baseCalc) => [0, 1, 2, 3].map((k) => ({
+      chave: 'au_' + baseCalc + '_' + k, data: '2026-11-' + String(24 - k * 5).padStart(2, '0'), hora: '12:00',
+      inicio: iniAus - (k + 1) * 5 * 86400000, pistaId: 'au:meadows', dist: 525, estado: 'correu',
+      trap: 2, calc: baseCalc + k * 0.03, tempoVenc: 29.90, pos: k < 2 ? 2 : 3, trial: false, tipo: 'F', fonte: 'form'
+    }));
+    const corAus = {
+      id: 'au:calib_8box', pistaId: 'au:meadows', pista: 'The Meadows', pais: 'AUS', data: '2026-12-02', hora: '20:00',
+      inicio: iniAus, distancia: 525, grade: 'G5', tipo: 'F', fontes: { form: 1 },
+      corredores: [1, 2, 3, 4, 5, 6, 7, 8].map((t) => ({ trap: t, dogId: 'au:c' + t, nome: 'Aus ' + t, vago: false, naoCorre: false }))
+    };
+    const acAus = {
+      cao: (id) => ({ id, nome: id, pais: 'AUS' }),
+      runsDe: (id) => mkRunsAus(29.85 + (Number(id.replace('au:c', '')) - 1) * 0.11),
+      pista: () => ({ id: 'au:meadows', nome: 'The Meadows', pais: 'AUS' })
+    };
+
+    M.FATOR_SIGMA_SIM_AUS = 1.0;
+    const anSem = M.analisar(corAus, acAus);
+    M.FATOR_SIGMA_SIM_AUS = fatorOrig;
+    const anCal = M.analisar(corAus, acAus);
+
+    assert.deepStrictEqual(anCal.caes.map((d) => d.mu), anSem.caes.map((d) => d.mu), 'mu AUS mudou');
+    assert.deepStrictEqual(anCal.caes.map((d) => d.sigma), anSem.caes.map((d) => d.sigma), 'sigma individual AUS mudou');
+    const ordMuSem = anSem.caes.slice().sort((a, b) => a.mu - b.mu || a.trap - b.trap).map((d) => d.trap);
+    const ordMuCal = anCal.caes.slice().sort((a, b) => a.mu - b.mu || a.trap - b.trap).map((d) => d.trap);
+    assert.deepStrictEqual(ordMuCal, ordMuSem, 'ordem determinística 1..8 por mu mudou');
+    assert.deepStrictEqual(anCal.ranking, [1, 2, 3, 4, 5, 6, 7, 8]);
+    assert.ok(anCal.caes[0].pVencer < anSem.caes[0].pVencer - 0.05, 'pVencer do favorito AUS deve reduzir sobreconfiança');
+    assert.ok(anCal.matriz[1][8] > 0.5 && anCal.matriz[1][8] < anSem.matriz[1][8], 'matriz AvB AUS deve suavizar extremo sem inverter favorito');
+  } finally {
+    M.FATOR_SIGMA_SIM_AUS = fatorOrig;
+  }
+});
+
 console.log('\ndesempenho: analisar() média ' + tempoMedioMs.toFixed(2) + ' ms | pior caso ' + piorMs.toFixed(2) + ' ms | pares explicados: ' + totalParesExplicados);
 console.log('RESUMO: ' + (feitos + falhas.length) + ' testes, ' + feitos + ' ok, ' + falhas.length + ' falha(s)');
 process.exitCode = falhas.length ? 1 : 0;

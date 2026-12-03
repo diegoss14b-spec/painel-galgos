@@ -13,6 +13,11 @@
   // Fator global de calibração medido na bancada: sem ele, os multiplicadores cumulativos de 10.4 inflam σ médio
   // para 0.308 s e levam a cobertura de ±1σ a 78.0% (acima do teto de 76%). Com ×0.88, ±1σ fica em ~70% nos dois grupos.
   var ESCALA_SIGMA = 0.88;
+  // Calibração walk-forward específica da simulação AUS (8 boxes, sem going allowance; mu e ordem determinística intactos, UK inalterado):
+  // treino 2026-12-01 (129 corridas, 2.606 pares) -> validação cega 2026-12-02 (105 corridas, 2.104 pares):
+  // com ×1.90, fora da amostra Brier cai de 0.2336 -> 0.2258 (nComp>=2: 0.2292 -> 0.2198), LogLoss de 0.6681 -> 0.6411
+  // (nComp>=2: 0.6605 -> 0.6275), ECE de 7.33 pp -> 2.27 pp e Scanner AvB (nComp>=2) de 81.90% vs 70.53% para 74.92% vs 74.63%.
+  var FATOR_SIGMA_SIM_AUS = 1.90;
   var TEM = Object.prototype.hasOwnProperty;
 
   function arred2(x) { return Math.round(x * 100) / 100; }
@@ -506,7 +511,7 @@
   function positivo(v) { var n = u.num(v); return n !== null && n > 0 ? n : null; }
 
   /** Simulação de Monte Carlo coerente para vitória, top 2, top 3, posição média e matriz de pares (10.6). */
-  function simularCorrida(ativos, sementeTxt, pNaoCompleta) {
+  function simularCorrida(ativos, sementeTxt, pNaoCompleta, fatorSigma) {
     var K = ativos.length, i, j, it;
     var res = { pVencer: [], pTop2: [], pTop3: [], posMedia: [], matriz: {} };
     for (i = 0; i < K; i++) res.matriz[ativos[i].trap] = {};
@@ -517,6 +522,7 @@
     }
 
     var pDnf = typeof pNaoCompleta === 'number' ? pNaoCompleta : P_NAO_COMPLETA;
+    var multSigma = typeof fatorSigma === 'number' && isFinite(fatorSigma) && fatorSigma > 0 ? fatorSigma : 1;
     var rnd = u.aleatorio(u.semente(sementeTxt));
     var norm = u.normal(rnd);
     var mus = new Array(K), sigs = new Array(K), tempos = new Array(K);
@@ -524,7 +530,7 @@
     var frente = new Array(K * K);
     for (i = 0; i < K; i++) {
       mus[i] = ativos[i].mu;
-      sigs[i] = ativos[i].sigma;
+      sigs[i] = multSigma === 1 ? ativos[i].sigma : ativos[i].sigma * multSigma;
       vit[i] = 0; t2[i] = 0; t3[i] = 0; somaPos[i] = 0;
     }
     for (i = 0; i < K * K; i++) frente[i] = 0;
@@ -713,6 +719,8 @@
     var raceId = String(corrida.id || '');
     var distNum = u.num(corrida.distancia);
     var paisCorrida = corrida.pais || (acesso.pista && corrida.pistaId && acesso.pista(corrida.pistaId) ? acesso.pista(corrida.pistaId).pais : null);
+    if (!paisCorrida && (/^au:/i.test(String(corrida.pistaId || '')) || /^au:/i.test(raceId))) paisCorrida = 'AUS';
+    else if (typeof paisCorrida === 'string' && /^au(s|stralia)?$/i.test(paisCorrida.trim())) paisCorrida = 'AUS';
     var infoDist = G.motor.distancia(distNum, paisCorrida);
     var classeDist = infoDist.classe;
     var maxTrap = paisCorrida === 'AUS' ? 10 : 6;
@@ -988,10 +996,14 @@
       }
     });
 
-    // Simulação de Monte Carlo (semente derivada de raceId + traps fora ordenados)
+    // Simulação de Monte Carlo (semente derivada de raceId + traps fora ordenados; AUS aplica FATOR_SIGMA_SIM_AUS sem alterar mu)
     var trapsFora = caes.filter(function (d) { return d.fora; }).map(function (d) { return d.trap; }).sort(function (a, b) { return a - b; });
     var sementeTxt = raceId + '|' + trapsFora.join(',') + '|' + ativos.map(function (d) { return d.trap; }).join(',');
-    var sim = simularCorrida(ativos, sementeTxt, corrida._pNaoCompleta);
+    var fatorAusCfg = typeof G.motor.FATOR_SIGMA_SIM_AUS === 'number' && isFinite(G.motor.FATOR_SIGMA_SIM_AUS) && G.motor.FATOR_SIGMA_SIM_AUS > 0
+      ? G.motor.FATOR_SIGMA_SIM_AUS
+      : FATOR_SIGMA_SIM_AUS;
+    var fatorSigmaSim = paisCorrida === 'AUS' ? fatorAusCfg : 1;
+    var sim = simularCorrida(ativos, sementeTxt, corrida._pNaoCompleta, fatorSigmaSim);
 
     ativos.forEach(function (d, idx) {
       d.pVencer = sim.pVencer[idx];
@@ -1556,6 +1568,7 @@
     ]
   };
 
+  G.motor.FATOR_SIGMA_SIM_AUS = FATOR_SIGMA_SIM_AUS;
   G.motor._prever = _prever;
   G.motor.ritmoRun = ritmoRun;
   G.motor.resumoRuns = resumoRuns;
