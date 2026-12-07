@@ -40,17 +40,6 @@
     var moeda = corrida.pais === 'AUS' ? 'A$' : corrida.pais === 'IRE' ? '€' : '£';
     var rotPick = corrida.pais === 'AUS' ? 'Seleção RaceHub' : 'Post Pick';
     var pfPista = G.banco && G.banco.perfilPista ? G.banco.perfilPista(corrida.pistaId, corrida.inicio) : null;
-    var cob = G.banco && G.banco.coberturaHistorico ? G.banco.coberturaHistorico(corrida) : null;
-    var chipIndiv = null;
-    if (corrida.pais !== 'AUS' && cob && cob.ativos > 0) {
-      var tipoInd = cob.completos === cob.ativos ? 'bom' : cob.completos > 0 ? 'alerta' : 'contorno';
-      var dicaInd = cob.completos === cob.ativos
-        ? 'Fonte principal completa: todas as ' + cob.completos + ' páginas individuais dos galgos capturadas (' + cob.totalRuns + ' corridas na carreira)'
-        : cob.completos > 0
-          ? cob.completos + ' de ' + cob.ativos + ' páginas individuais capturadas — abra os demais galgos para completar a carreira'
-          : 'Clique em cada participante para capturar sua página individual (histórico completo da carreira)';
-      chipIndiv = c.chip('Pág. indiv. ' + cob.completos + '/' + cob.ativos, tipoInd, dicaInd);
-    }
     return h('div', { class: 'linha' },
       c.largada(corrida.inicio),
       h('span', { class: 'num forte' }, f.hora(corrida.inicio)), h('span', { class: 'fraco' }, '(' + (corrida.hora || '–') + ondeHora + ')'),
@@ -63,10 +52,9 @@
       corrida.premio ? h('span', { class: 'mudo' }, 'prêmio ' + moeda + corrida.premio) : null,
       corrida.postPick && corrida.postPick.length ? h('span', { class: 'linha', style: { gap: '4px' } }, h('span', { class: 'mudo' }, rotPick), c.ordemTraps(corrida.postPick, 'Seleção dos analistas para os primeiros lugares', corrida.pais)) : null,
       h('span', { class: 'chips', style: { 'margin-left': 'auto' } },
-        chipIndiv,
-        c.chip('Card', fontes.card ? 'bom' : 'contorno', fontes.card ? 'Página principal da corrida (Card) capturada' : 'Página principal da corrida (Card) ainda não capturada'),
-        c.chip('Form (compl.)', fontes.form ? 'info' : 'contorno', fontes.form ? 'Aba Form capturada (usada como complemento rápido)' : 'Aba Form opcional/complementar — priorize a página individual de cada galgo'),
-        c.chip('Stats', fontes.stats ? 'bom' : 'contorno', fontes.stats ? 'Aba Stats capturada' : 'Aba Stats opcional')));
+        c.chip('Card', fontes.card ? 'bom' : 'contorno', fontes.card ? 'Aba Card capturada' : 'Aba Card ainda não capturada'),
+        c.chip('Form', fontes.form ? 'bom' : 'contorno', fontes.form ? 'Aba Form capturada' : 'Aba Form ainda não capturada: é ela que permite analisar'),
+        c.chip('Stats', fontes.stats ? 'bom' : 'contorno', fontes.stats ? 'Aba Stats capturada' : 'Aba Stats ainda não capturada (opcional)')));
   }
 
   // ---------- ranking ----------
@@ -220,26 +208,19 @@
 
   function cartoesLadoALado(corrida, x) {
     function cardLado(d, sufixo) {
-      var todasAnt = d.dogId ? G.banco.runsDe(d.dogId).filter(function (r) { return !corrida.inicio || (r.inicio || 0) < corrida.inicio; }) : [];
-      var cao = d.dogId ? G.banco.cao(d.dogId) : null;
-      var runs = todasAnt.slice(0, 8);
-      var rr = G.motor && G.motor.resumoRuns ? G.motor.resumoRuns(todasAnt) : null;
-      var chipFonte = corrida.pais === 'AUS' || (cao && cao.completo)
-        ? c.chip('Carreira · ' + todasAnt.length, 'bom', 'Histórico completo da página individual')
-        : c.chip('Form · ' + todasAnt.length, 'alerta', 'Resumo complementar da aba Form');
+      var runs = d.dogId ? G.banco.runsDe(d.dogId).filter(function (r) { return !corrida.inicio || (r.inicio || 0) < corrida.inicio; }).slice(0, 5) : [];
+      var rr = G.motor && G.motor.resumoRuns ? G.motor.resumoRuns(runs) : null;
       return h('div', { class: 'painel pilha pilha--p', style: { background: 'var(--sup-2)' } },
         h('div', { class: 'linha linha--entre' },
           c.cao(d.trap, d.nome, d.dogId, { pais: corrida.pais }),
-          h('span', { class: 'chips' },
-            chipFonte,
-            d.rank ? c.chip(d.rank + 'º no modelo · ' + f.pct(d.pVencer), d.rank <= 3 ? 'bom' : 'contorno') : null)),
+          d.rank ? c.chip(d.rank + 'º no modelo · ' + f.pct(d.pVencer), d.rank <= 3 ? 'bom' : 'contorno') : null),
         c.def([
           ['Tempo esperado', d.mu ? f.tempo(d.mu) + '\u00a0s (±' + f.tempo(d.sigma) + ')' : '–'],
           ['Melhor / Secc.', (d.melhor ? f.tempo(d.melhor) + '\u00a0s' : '–') + ' · secc. ' + (d.splitMed ? f.tempo(d.splitMed) + '\u00a0s' : '–')],
-          ['Carreira / Rec', (rr && rr.n ? rr.vit + '/' + rr.n + ' vit. (' + (rr.posMed !== null ? rr.posMed.toFixed(1) + 'º' : '–') + ')' : '–') + ' · rec ' + (d.recMed !== null && d.recMed !== undefined ? f.delta(d.recMed, 1) : '–')],
+          ['Chegada / Rec', (rr && rr.posMed !== null ? rr.posMed.toFixed(1) + 'º' : '–') + ' · rec ' + (d.recMed !== null && d.recMed !== undefined ? f.delta(d.recMed, 1) : '–')],
           ['Reta / Desgaste', c.desgaste(d)]
         ]),
-        c.tabelaForma({ id: 'tab-avb-lado-' + sufixo, runs: runs, limite: 8, pistaId: corrida.pistaId, dist: corrida.distancia, pais: corrida.pais, compacta: true }));
+        c.tabelaForma({ id: 'tab-avb-lado-' + sufixo, runs: runs, limite: 5, pistaId: corrida.pistaId, dist: corrida.distancia, pais: corrida.pais, compacta: true }));
     }
     return h('div', { class: 'grade-2', id: 'bloco-avb-lado-a-lado' }, cardLado(x.a, 'a'), cardLado(x.b, 'b'));
   }
@@ -280,20 +261,18 @@
             h('div', { class: 'painel pilha pilha--p' },
               h('div', { class: 'rotulo' }, 'Galgo A · #' + compUk.a.trap + ' ' + compUk.a.nome),
               c.def([
-                ['Fonte / Carreira', (compUk.a.fichaCompleta ? 'Página individual (' + (compUk.a.nOficiaisTotal || 0) + ' oficiais)' : 'Aba Form compl. (' + (compUk.a.nOficiaisTotal || 0) + ')') + ' · ' + compUk.a.nComp + ' comp.'],
-                ['Habitual / Melhor', (compUk.a.tempoHabitual ? f.tempo(compUk.a.tempoHabitual) + '\u00a0s' : '–') + (compUk.a.medianaCarreira && compUk.a.nComp > 6 ? ' (carreira ' + f.tempo(compUk.a.medianaCarreira) + '\u00a0s)' : '') + ' · melhor ' + (compUk.a.melhor ? f.tempo(compUk.a.melhor) + '\u00a0s' + (compUk.a.picoIsolado ? ' (pico isolado)' : '') : '–')],
+                ['Habitual / Melhor', (compUk.a.tempoHabitual ? f.tempo(compUk.a.tempoHabitual) + '\u00a0s' : '–') + ' · melhor ' + (compUk.a.melhor ? f.tempo(compUk.a.melhor) + '\u00a0s' + (compUk.a.picoIsolado ? ' (pico isolado)' : '') : '–')],
                 ['Melhor em pódio', compUk.a.melhorPodioFmt],
                 ['Melhor em 3º–6º', compUk.a.melhorAtrasFmt],
-                ['Freq. competitiva', compUk.a.freqCompetitiva.de ? compUk.a.freqCompetitiva.n + ' de ' + compUk.a.freqCompetitiva.de + (compUk.a.freqCompetitiva.deCarreira > compUk.a.freqCompetitiva.de ? ' (' + compUk.a.freqCompetitiva.nCarreira + '/' + compUk.a.freqCompetitiva.deCarreira + ' carreira)' : ' corridas') : 'sem base direta']
+                ['Freq. competitiva', compUk.a.freqCompetitiva.de ? compUk.a.freqCompetitiva.n + ' de ' + compUk.a.freqCompetitiva.de + ' corridas' : 'sem base direta']
               ])),
             h('div', { class: 'painel pilha pilha--p' },
               h('div', { class: 'rotulo' }, 'Galgo B · #' + compUk.b.trap + ' ' + compUk.b.nome),
               c.def([
-                ['Fonte / Carreira', (compUk.b.fichaCompleta ? 'Página individual (' + (compUk.b.nOficiaisTotal || 0) + ' oficiais)' : 'Aba Form compl. (' + (compUk.b.nOficiaisTotal || 0) + ')') + ' · ' + compUk.b.nComp + ' comp.'],
-                ['Habitual / Melhor', (compUk.b.tempoHabitual ? f.tempo(compUk.b.tempoHabitual) + '\u00a0s' : '–') + (compUk.b.medianaCarreira && compUk.b.nComp > 6 ? ' (carreira ' + f.tempo(compUk.b.medianaCarreira) + '\u00a0s)' : '') + ' · melhor ' + (compUk.b.melhor ? f.tempo(compUk.b.melhor) + '\u00a0s' + (compUk.b.picoIsolado ? ' (pico isolado)' : '') : '–')],
+                ['Habitual / Melhor', (compUk.b.tempoHabitual ? f.tempo(compUk.b.tempoHabitual) + '\u00a0s' : '–') + ' · melhor ' + (compUk.b.melhor ? f.tempo(compUk.b.melhor) + '\u00a0s' + (compUk.b.picoIsolado ? ' (pico isolado)' : '') : '–')],
                 ['Melhor em pódio', compUk.b.melhorPodioFmt],
                 ['Melhor em 3º–6º', compUk.b.melhorAtrasFmt],
-                ['Freq. competitiva', compUk.b.freqCompetitiva.de ? compUk.b.freqCompetitiva.n + ' de ' + compUk.b.freqCompetitiva.de + (compUk.b.freqCompetitiva.deCarreira > compUk.b.freqCompetitiva.de ? ' (' + compUk.b.freqCompetitiva.nCarreira + '/' + compUk.b.freqCompetitiva.deCarreira + ' carreira)' : ' corridas') : 'sem base direta']
+                ['Freq. competitiva', compUk.b.freqCompetitiva.de ? compUk.b.freqCompetitiva.n + ' de ' + compUk.b.freqCompetitiva.de + ' corridas' : 'sem base direta']
               ]))),
           h('div', { class: 'rotulo' }, 'Comparabilidade obrigatória'),
           h('ul', { class: 'motivos pequeno' }, compUk.comparabilidade.itens.map(function (it) { return h('li', null, it); })),
@@ -459,11 +438,6 @@
     var recorte = filtrarRunsCard(corrida, d, todasRuns, st);
     var visiveis = recorte.visiveis;
     var rrVis = G.motor && G.motor.resumoRuns ? G.motor.resumoRuns(visiveis) : null;
-    var statsCao = corrida.stats && corrida.stats.porCao ? corrida.stats.porCao[d.trap] : null;
-    var resCar = (!d.fora && G.motor && typeof G.motor.resumoCarreiraCorrida === 'function')
-      ? G.motor.resumoCarreiraCorrida(corrida, cao, todasRuns, d.trap, statsCao)
-      : null;
-    var ehIndiv = corrida.pais === 'AUS' || !!(cao && cao.completo) || !!(resCar && resCar.fichaCompleta);
     var temFiltroAtivo = !!(st.fPista || st.fDist || st.fCat || st.fTrap);
     var retiradoManual = st.fora && st.fora.indexOf(d.trap) >= 0;
 
@@ -474,39 +448,16 @@
       d.cio ? 'cio em ' + f.data(d.cio, true) : null
     ].filter(Boolean).join(' · ');
     var corredor = (corrida.corredores || []).filter(function (x) { return x.trap === d.trap; })[0] || {};
-    var btnPagIndiv = (!ehIndiv && corrida.pais !== 'AUS' && d.dogId && G.ponte && typeof G.ponte.linkCao === 'function')
-      ? G.ponte.linkCao(d.dogId, corrida, 'Capturar página individual ↗', 'btn btn--p', 'Abre a página individual deste galgo no site para capturar todas as corridas da carreira')
-      : null;
-
-    var faixaCarreira = null;
-    if (resCar && resCar.geral.c > 0) {
-      var partesCond = [];
-      if (resCar.condicoes.rapida.c > 0) partesCond.push('rápida ' + resCar.condicoes.rapida.v + '/' + resCar.condicoes.rapida.c);
-      if (resCar.condicoes.normal.c > 0) partesCond.push('normal ' + resCar.condicoes.normal.v + '/' + resCar.condicoes.normal.c);
-      if (resCar.condicoes.lenta.c > 0) partesCond.push('lenta ' + resCar.condicoes.lenta.v + '/' + resCar.condicoes.lenta.c);
-      faixaCarreira = h('div', { class: 'resumo-forma num pequeno' },
-        h('span', { class: 'forte' }, 'Estatísticas da carreira:'),
-        h('span', null, 'Geral ', h('strong', null, resCar.geral.v + '/' + resCar.geral.c), h('span', { class: 'fraco' }, ' (' + f.pct(resCar.geral.pVit) + ' · Top 3 ' + f.pct(resCar.geral.pTop3) + ')')),
-        h('span', null, 'Na pista ', h('strong', null, resCar.naPista.v + '/' + resCar.naPista.c)),
-        h('span', null, 'Trap ' + d.trap + ' ', h('strong', null, resCar.noTrap.vPista + '/' + resCar.noTrap.cPista)),
-        corrida.grade ? h('span', null, corrida.grade + ' ', h('strong', null, resCar.naCategoria.vPista + '/' + resCar.naCategoria.cPista)) : null,
-        partesCond.length ? h('span', null, 'Going ', h('strong', null, partesCond.join(' · '))) : null);
-    }
-
     return h('div', { class: 'painel pilha pilha--p', id: 'forma-' + d.trap, style: retiradoManual ? { opacity: '0.58' } : null },
       h('div', { class: 'linha linha--entre linha--topo' },
         h('div', { class: 'pilha', style: { gap: '2px' } },
           h('div', { class: 'linha' },
             c.cao(d.trap, d.nome || 'Trap vago', d.dogId, { tam: 'g', pais: corrida.pais }),
             d.idadeMeses ? c.idade(d.idadeMeses, d.faixaEtaria) : null,
-            ehIndiv
-              ? c.chip('Página individual · ' + todasRuns.length + (todasRuns.length === 1 ? ' corrida' : ' corridas'), 'bom', 'Histórico completo da carreira capturado da página individual do galgo')
-              : c.chip('Form compl. · ' + todasRuns.length, 'alerta', 'Apenas o resumo da aba Form — clique para capturar a página individual do galgo'),
             d.fora ? c.chip(d.motivoFora || 'fora', 'alerta') : null),
           linhaDados ? h('span', { class: 'fraco pequeno' }, linhaDados) : null),
         h('div', { class: 'pilha', style: { gap: '4px', 'text-align': 'right', 'align-items': 'flex-end' } },
           h('div', { class: 'linha', style: { gap: '6px' } },
-            btnPagIndiv,
             corredor.treinador ? h('span', { class: 'mudo pequeno' }, 'Treinador: ' + corredor.treinador) : null,
             d.dogId && d.motivoFora !== 'vago' ? c.botao(retiradoManual ? 'recolocar na análise' : 'descartar da análise', function () {
               st.fora = retiradoManual ? st.fora.filter(function (t) { return t !== d.trap; }) : st.fora.concat([d.trap]);
@@ -515,9 +466,8 @@
           corredor.brt ? h('span', { class: 'mudo pequeno num' }, 'Melhor tempo recente: ' + f.tempo(corredor.brt) + (corredor.brtGrade ? ' ' + corredor.brtGrade : '') + (corredor.brtData ? ' (' + f.data(corredor.brtData) + ')' : '')) : null)),
       corredor.comentario ? h('p', { class: 'mudo', style: { 'font-style': 'italic' } }, '“' + corredor.comentario + '” ', h('span', { class: 'fraco', style: { 'font-style': 'normal' } }, '— ' + (corrida.pais === 'AUS' ? 'RaceHub' : 'Racing Post') + (corredor.spPrev ? ' · ' + (corrida.pais === 'AUS' ? 'cotação prévia ' : 'SP previsto ') + corredor.spPrev : '') + (corredor.previsaoRP ? ' · tempo previsto ' + f.tempo(corredor.previsaoRP) : ''))) : null,
       !d.fora && d.ajustes && d.ajustes.length ? h('div', { class: 'chips' }, h('span', { class: 'fraco pequeno' }, 'Ajustes do modelo sobre o tempo base ' + f.tempo(d.base) + ':'), d.ajustes.map(function (a) { return c.chip(f.delta(a.seg) + ' s · ' + a.texto, a.seg > 0.004 ? 'alerta' : a.seg < -0.004 ? 'bom' : null); })) : null,
-      faixaCarreira,
       rrVis && todasRuns.length ? h('div', { class: 'resumo-forma num' },
-        h('span', { class: 'forte' }, (temFiltroAtivo ? 'Médias filtradas (' : 'Médias visíveis (') + visiveis.length + ' de ' + recorte.filtradas.length + (temFiltroAtivo ? ' filtradas / ' + todasRuns.length + ' na carreira' : ' na carreira') + '):'),
+        h('span', { class: 'forte' }, (temFiltroAtivo ? 'Médias filtradas (' : 'Médias visíveis (') + visiveis.length + ' de ' + todasRuns.length + '):'),
         h('span', null, 'T.calc ', h('strong', null, f.tempo(rrVis.calcMed)), rrVis.melhorCalc ? h('span', { class: 'fraco' }, ' (melhor ' + f.tempo(rrVis.melhorCalc) + ')') : null),
         h('span', null, 'Secc. ', h('strong', null, f.tempo(rrVis.splitMed))),
         h('span', null, 'Pos. méd. ', h('strong', null, rrVis.posMed !== null ? rrVis.posMed.toFixed(1) + 'º' : '–'), rrVis.n ? h('span', { class: 'fraco' }, ' (' + rrVis.vit + '/' + rrVis.n + ' vit)') : null),
@@ -551,11 +501,10 @@
           { chave: '5', rotulo: '5' },
           { chave: '6', rotulo: '6' },
           { chave: '10', rotulo: '10' },
-          { chave: '20', rotulo: '20' },
           { chave: 'todas', rotulo: 'Todas' }
-        ], st.fLim || '10', function (v) { st.fLim = v; G.atualizar(); })));
-    return c.secao('Histórico de carreira de cada galgo (16 campos)',
-      temFiltro ? 'exibindo apenas corridas compatíveis com os filtros marcados (médias recalculadas)' : 'fonte prioritária: página individual do galgo · linhas apagadas = outra pista ou distância',
+        ], st.fLim || '6', function (v) { st.fLim = v; G.atualizar(); })));
+    return c.secao('Forma de cada galgo',
+      temFiltro ? 'exibindo apenas corridas compatíveis com os filtros marcados (médias recalculadas)' : 'linhas apagadas = outra pista ou distância (não entram no tempo esperado)',
       barra,
       analise.caes.filter(function (d) { return d.dogId; }).map(function (d) { return blocoForma(corrida, d, st); }));
   }
@@ -927,82 +876,11 @@
           prot.consistencia.excecoesExplicadas.map(function (ex) { return h('li', null, ex); })))
     );
 
-    // 5. Estatísticas individuais e profundidade da carreira (página individual × aba Form complementar)
-    var partAtivosProt = prot.participantes.filter(function (p) { return !p.fora; });
-    var fh = prot.resumoCorrida.fonteHistorico || null;
-    var blocoCarreiraStats = partAtivosProt.some(function (p) { return !!p.carreira; })
-      ? h('div', { class: 'painel pilha pilha--p', id: 'prot-carreira-stats' },
-          h('div', { class: 'linha linha--entre' },
-            h('div', { class: 'rotulo' }, 'Estatísticas individuais e histórico completo da carreira'),
-            fh ? c.chip(
-              fh.completos + '/' + fh.totalAtivos + ' páginas individuais · ' + fh.totalRunsCarreira + ' corridas',
-              fh.completos === fh.totalAtivos ? 'bom' : fh.completos > 0 ? 'alerta' : 'contorno',
-              'Página individual do galgo = fonte prioritária; aba Form = complemento rápido'
-            ) : null),
-          c.tabela({
-            id: 'tab-carreira-individual',
-            compacta: true,
-            colunas: [
-              { chave: 'cao', rotulo: 'Participante', celula: function (p) { return c.cao(p.trap, p.nome, p.dogId, { tam: 'p' }); } },
-              { chave: 'fonte', rotulo: 'Fonte · Carreira', celula: function (p) {
-                var cr = p.carreira;
-                if (!cr) return '–';
-                return h('div', { class: 'pilha', style: { gap: '2px' } },
-                  cr.fichaCompleta
-                    ? c.chip('Individual · ' + cr.geral.c, 'bom', p.estatisticasIndividuais && p.estatisticasIndividuais.fonteTxt)
-                    : c.chip('Form compl. · ' + cr.geral.c, 'alerta', p.estatisticasIndividuais && p.estatisticasIndividuais.fonteTxt),
-                  cr.geral.c > 0 ? h('span', { class: 'pequeno num mudo' }, cr.geral.v + '/' + cr.geral.c + ' vit. (' + f.pct(cr.geral.pVit) + ') · T3 ' + f.pct(cr.geral.pTop3)) : null);
-              } },
-              { chave: 'pista', rotulo: 'Na pista · Dist.', celula: function (p) {
-                var cr = p.carreira;
-                if (!cr) return '–';
-                var l1 = cr.naPista.c > 0 ? cr.naPista.v + '/' + cr.naPista.c + ' vit. na pista' : '0 na pista';
-                var l2 = cr.naPistaDistancia.c > 0
-                  ? (corrida.distancia || '') + 'm: ' + cr.naPistaDistancia.v + '/' + cr.naPistaDistancia.c +
-                    (cr.naPistaDistancia.medianaCarreira ? ' (med. ' + f.tempo(cr.naPistaDistancia.medianaCarreira) + 's)' : '')
-                  : 's/ prova na dist.';
-                return h('div', { class: 'pilha pequeno num', style: { gap: '1px' } }, h('span', { class: 'forte' }, l1), h('span', { class: 'mudo' }, l2));
-              } },
-              { chave: 'trap', rotulo: 'Neste Trap', celula: function (p) {
-                var cr = p.carreira;
-                if (!cr) return '–';
-                var txtT = cr.noTrap.cPista > 0 ? cr.noTrap.vPista + '/' + cr.noTrap.cPista + ' na pista'
-                  : cr.noTrap.cGeral > 0 ? cr.noTrap.vGeral + '/' + cr.noTrap.cGeral + ' carreira' : '0/0';
-                return h('div', { class: 'pilha pequeno num', style: { gap: '1px' } },
-                  h('span', { class: 'forte' }, txtT),
-                  cr.noTrap.melhorTrapCarreira ? h('span', { class: 'mudo' }, 'melhor: T' + cr.noTrap.melhorTrapCarreira) : null);
-              } },
-              { chave: 'cat', rotulo: 'Categoria & Distâncias', classe: 'quebra', celula: function (p) {
-                var cr = p.carreira;
-                if (!cr) return '–';
-                var partes = [];
-                if (cr.naCategoria.cPista > 0) partes.push((corrida.grade || 'Cat.') + ': ' + cr.naCategoria.vPista + '/' + cr.naCategoria.cPista);
-                if (cr.naCategoria.melhorCategoriaVencida) partes.push('melhor venc.: ' + cr.naCategoria.melhorCategoriaVencida);
-                if (cr.naCategoria.emSuperiores.c > 0) partes.push('sup.: ' + cr.naCategoria.emSuperiores.v + '/' + cr.naCategoria.emSuperiores.c);
-                if (cr.outrasDistancias.maisLongas.c > 0) partes.push('longas: ' + cr.outrasDistancias.maisLongas.v + '/' + cr.outrasDistancias.maisLongas.c + ' (≤' + cr.outrasDistancias.maisLongas.maxDist + 'm)');
-                if (cr.outrasDistancias.maisCurtas.c > 0) partes.push('curtas: ' + cr.outrasDistancias.maisCurtas.v + '/' + cr.outrasDistancias.maisCurtas.c + ' (≥' + cr.outrasDistancias.maisCurtas.minDist + 'm)');
-                return h('span', { class: 'pequeno mudo' }, partes.length ? partes.join(' · ') : 'só na faixa atual');
-              } },
-              { chave: 'cond', rotulo: 'Condições (Going)', classe: 'quebra', celula: function (p) {
-                var cr = p.carreira;
-                if (!cr) return '–';
-                var pc = [];
-                if (cr.condicoes.rapida.c > 0) pc.push('Ráp. ' + cr.condicoes.rapida.v + '/' + cr.condicoes.rapida.c);
-                if (cr.condicoes.normal.c > 0) pc.push('Norm. ' + cr.condicoes.normal.v + '/' + cr.condicoes.normal.c);
-                if (cr.condicoes.lenta.c > 0) pc.push('Lenta ' + cr.condicoes.lenta.v + '/' + cr.condicoes.lenta.c);
-                return h('span', { class: 'pequeno num mudo' }, pc.length ? pc.join(' · ') : '–');
-              } }
-            ],
-            linhas: partAtivosProt
-          }))
-      : null;
-
-    // 6. Avaliação individual expansível dos 6 cães (os critérios do protocolo + carreira completa)
+    // 5. Avaliação individual expansível dos 6 cães (os 9 critérios da Seção 2 do protocolo)
     var fichasIndividuais = h('details', { class: 'mais painel', id: 'det-fichas-tecnicas', open: !!st.verFichasTecnicas, ontoggle: function (e) { st.verFichasTecnicas = e.target.open; } },
-      h('summary', null, 'Ver leitura técnica individual completa de cada galgo (carreira completa, estatísticas, curvas, vizinhos e remarks)'),
+      h('summary', null, 'Ver leitura técnica individual completa de cada galgo (categoria, curvas, resistência, vizinhos e remarks)'),
       h('div', { class: 'pilha', style: { 'margin-top': '12px' } },
-        partAtivosProt.map(function (p) {
-          var ei = p.estatisticasIndividuais;
+        prot.participantes.filter(function (p) { return !p.fora; }).map(function (p) {
           return h('div', { class: 'pilha pilha--p', style: { 'padding-bottom': '10px', 'border-bottom': '1px solid var(--borda)' } },
             h('div', { class: 'linha linha--entre' },
               h('span', { class: 'linha', style: { gap: '8px' } },
@@ -1010,9 +888,6 @@
                 h('span', { class: 'pequeno mudo' }, p.sexoTxt + (p.idadeMeses ? ' · ' + f.idade(p.idadeMeses) : ''))),
               c.chip(p.posPrevista + 'º previsto', p.posPrevista <= 3 ? 'bom' : 'contorno')),
             c.def([
-              ei ? ['Fonte e carreira', ei.fonteTxt + ' · ' + ei.aproveitamentoTxt] : null,
-              ei ? ['Pista, trap e classe', ei.pistaTrapTxt + ' ' + ei.distCategoriaTxt] : null,
-              ei ? ['Condições (Going) e evolução', ei.condicoesTxt + (ei.evolucaoTxt ? ' ' + ei.evolucaoTxt : '')] : null,
               ['Categoria e classe', p.categoria.leitura],
               ['Tempos comparáveis', p.tempos.leitura],
               ['Split e largada', p.largada.leitura],
@@ -1020,7 +895,7 @@
               ['Trap e vizinhos', p.trapVizinhos.leitura],
               ['Remarks verificados', p.remarks.leitura],
               ['Incertezas explícitas', p.incertezas.length ? p.incertezas.join(' ') : null]
-            ].filter(Boolean)));
+            ]));
         }))
     );
 
@@ -1036,10 +911,9 @@
             tcUk.alertasPicoIsolado.map(function (p) { return h('li', null, h('strong', null, 'i Pico isolado vs habitual: '), p.texto); })))
       : null;
 
-    return c.secao('Protocolo técnico — Carreira completa, Top 3, dinâmica e AVBs',
-      'fonte prioritária: página individual de cada galgo (aba Form usada apenas como complemento)',
+    return c.secao('Protocolo técnico — Top 3, dinâmica e AVBs',
+      'análise da corrida como um conjunto (fatos da ficha × inferências × incertezas)',
       blocoDinamica,
-      blocoCarreiraStats,
       blocoTemposUk,
       h('div', { class: 'grade-2' }, blocoTop3, blocoOrdem),
       blocoAvbs,
@@ -1092,7 +966,7 @@
     }
     var st = G.ui('corrida:' + corrida.id, {
       fora: [], a: null, b: null, oddA: '', oddB: '', abasAvb: [], abaAvbIdx: 0, ladoALado: false,
-      fPista: false, fDist: false, fCat: false, fTrap: false, fLim: '10',
+      fPista: false, fDist: false, fCat: false, fTrap: false, fLim: '6',
       oddsVencedor: {}, verOddsMercado: false, verFichasTecnicas: false, verFatores: false, verProtTemposAb: false
     });
     var chaveParUrl = (ctx.consulta.a && ctx.consulta.b) ? (ctx.consulta.a + '-' + ctx.consulta.b) : '';
@@ -1111,35 +985,25 @@
     var acoes = [
       viz.anterior ? h('a', { class: 'btn', href: G.url('corrida', viz.anterior.id), title: 'Corrida anterior desta reunião' }, '← ' + (viz.anterior.hora || '')) : null,
       viz.proxima ? h('a', { class: 'btn', href: G.url('corrida', viz.proxima.id), title: 'Próxima corrida desta reunião' }, (viz.proxima.hora || '') + ' →') : null,
-      prot && prot.ok ? c.botao('Copiar análise técnica', function () { copiarTexto(prot.textoFormatado); }, { id: 'copiar-analise', titulo: 'Copia o parecer técnico completo (Top 3, ordem prevista, estatísticas individuais, AVBs e consistência) em texto pronto para enviar' }) : null,
+      prot && prot.ok ? c.botao('Copiar análise técnica', function () { copiarTexto(prot.textoFormatado); }, { id: 'copiar-analise', titulo: 'Copia o parecer técnico completo (Top 3, ordem prevista, AVBs e consistência) em texto pronto para enviar' }) : null,
       h('a', { class: 'btn', href: urlAoVivo, target: '_blank', rel: 'noopener', title: 'Abre a transmissão ao vivo em outra página fora do painel' }, 'Ao vivo ↗'),
-      linkSite(corrida, 'card', 'Abrir no site'),
+      linkSite(corrida, 'form', 'Abrir no site'),
       corrida.inicio && corrida.inicio < Date.now() - 5 * 60000 && !(G.banco.resultado(corrida.id) || {}).completo ? linkResultadoSite(corrida, 'Resultado no site') : null
     ];
     var nomePista = corrida.pista || 'Pista';
     var titulo = nomePista + ' · ' + (corrida.numero ? 'Corrida ' + corrida.numero : corrida.titulo || 'Corrida') + ' · ' + f.hora(corrida.inicio);
     var migalha = [h('a', { href: G.url('corridas') + (corrida.data ? '?data=' + encodeURIComponent(corrida.data) : '') }, corrida.data ? 'Corridas de ' + f.data(corrida.data) : 'Corridas'), ' · ', nomePista];
     var corpo = [fatos(corrida, analise)];
-    var cobCorrida = G.banco && G.banco.coberturaHistorico ? G.banco.coberturaHistorico(corrida) : null;
 
     if (!analise || !analise.ok) {
-      corpo.push(c.vazio('Falta o histórico completo dos galgos desta corrida',
-        'Para analisar com profundidade, abra a página principal desta corrida (Card) no site com a captura ligada e clique no nome/número de cada participante para carregar sua página individual com todas as corridas da carreira (a aba Form serve apenas como complemento rápido).',
-        linkSite(corrida, 'card', 'Abrir corrida no site (Card)', true),
-        linkSite(corrida, 'form', 'Abrir aba Form (complemento)'),
-        h('a', { class: 'btn', href: G.url('dados') }, 'Como ligar a captura')));
+      corpo.push(c.vazio('Falta a forma dos galgos desta corrida',
+        'O painel já conhece a corrida, mas ainda não recebeu a aba Form, que traz as últimas corridas de cada galgo. Com a captura ligada, abra a aba Form desta corrida no site e a análise aparece aqui na hora.',
+        linkSite(corrida, 'form', 'Abrir a aba Form no site', true), h('a', { class: 'btn', href: G.url('dados') }, 'Como ligar a captura')));
       if (corrida.corredores && corrida.corredores.length) {
-        corpo.push(c.secao('Galgos inscritos (clique para abrir a página individual no site)', null, c.tabela({
+        corpo.push(c.secao('Galgos inscritos', null, c.tabela({
           id: 'tab-inscritos', compacta: true,
           colunas: [
             { chave: 'cao', rotulo: 'Galgo', celula: function (x) { return c.cao(x.trap, x.nome || 'Trap vago', x.dogId); } },
-            { chave: 'indiv', rotulo: 'Página individual', celula: function (x) {
-              if (!x.dogId || x.vago || corrida.pais === 'AUS' || !G.ponte || !G.ponte.linkCao) return '–';
-              var fc = G.banco.cao(x.dogId);
-              return fc && fc.completo
-                ? c.chip('Carreira capturada', 'bom')
-                : G.ponte.linkCao(x.dogId, corrida, 'Abrir página individual ↗', 'btn btn--p');
-            } },
             { chave: 'tr', rotulo: 'Treinador', celula: function (x) { return x.treinador || '–'; } },
             { chave: 'sp', rotulo: 'SP previsto', classe: 'num', celula: function (x) { return x.spPrev || '–'; } },
             { chave: 'prev', rotulo: 'Tempo previsto (RP)', classe: 'num', celula: function (x) { return f.tempo(x.previsaoRP); } },
@@ -1156,21 +1020,7 @@
     var ROTULO_CONF = { alta: 'Confiança alta', media: 'Confiança média', baixa: 'Confiança baixa' };
     corpo.push(h('div', { class: 'linha' },
       c.chip(ROTULO_CONF[conf.nivel] || 'Confiança', conf.nivel === 'alta' ? 'bom' : conf.nivel === 'baixa' ? 'serio' : 'alerta', (conf.motivos || []).join(' · ')),
-      corrida.pais !== 'AUS' && cobCorrida && cobCorrida.ativos > 0 && cobCorrida.completos === cobCorrida.ativos
-        ? c.chip('Histórico completo · ' + cobCorrida.completos + '/' + cobCorrida.ativos + ' páginas individuais (' + cobCorrida.totalRuns + ' corridas)', 'bom', 'Todos os participantes estão usando o histórico completo de carreira da página individual')
-        : null,
       (analise.avisos || []).map(function (a) { return h('span', { class: 'mudo pequeno' }, a); })));
-    if (corrida.pais !== 'AUS' && cobCorrida && cobCorrida.faltamFicha.length > 0 && G.ponte && typeof G.ponte.linkCao === 'function') {
-      corpo.push(c.aviso('alerta',
-        h('div', { class: 'pilha pilha--p' },
-          h('div', null,
-            h('strong', null, 'Histórico completo pendente (' + cobCorrida.completos + '/' + cobCorrida.ativos + ' páginas individuais): '),
-            'a aba Form é usada apenas como complemento resumido. Clique nos participantes abaixo (com a captura ligada) para carregar todas as corridas e estatísticas da carreira:'),
-          h('div', { class: 'linha', style: { gap: '6px' } },
-            cobCorrida.faltamFicha.map(function (it) {
-              return G.ponte.linkCao(it.dogId, corrida, '#' + it.trap + ' ' + it.nome + ' ↗', 'btn btn--p');
-            })))));
-    }
     if (conf.nivel === 'baixa' && conf.motivos && conf.motivos.length) corpo.push(c.aviso('alerta', h('strong', null, 'Leia com cuidado: '), conf.motivos.join('; ') + '.'));
 
     corpo.push(c.secao('Ranking', 'do mais provável vencedor ao menos provável', tabelaRanking(corrida, analise, st)));

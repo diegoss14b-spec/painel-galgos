@@ -38,10 +38,10 @@
   function oQueAlimenta() {
     var linhas = [
       ['Cards → Today (lista de reuniões)', 'A programação do dia: todas as corridas, com horário, grade e distância.'],
-      ['Corrida → página principal (aba Card)', 'Os participantes inscritos, treinador, semente (R/M/W), comentário, SP previsto e links para a página individual de cada galgo.'],
-      ['Página individual do galgo (clique no nome ou número)', 'FONTE PRINCIPAL: todo o histórico de carreira do galgo (os 16 campos de todas as corridas registradas) + estatísticas individuais na pista, no trap e na categoria.'],
-      ['Corrida → aba Form', 'Complemento rápido: resumo das últimas 5 a 6 corridas quando você ainda não abriu a página individual de todos os participantes.'],
-      ['Corrida → aba Stats', 'Complemento de retrospecto recente de cada trap na pista (as vitórias na pista, trap e categoria também já vêm na página individual do galgo).'],
+      ['Corrida → aba Card', 'Os seis galgos, treinador, comentário, SP previsto e o tempo previsto pelo Racing Post.'],
+      ['Corrida → aba Form', 'O principal: as últimas corridas de cada galgo (tempos, curvas, observações, peso, grade). É com isso que o painel classifica e compara.'],
+      ['Corrida → aba Stats', 'Vitórias/corridas de cada galgo na pista, no trap e na categoria; e o retrospecto recente de cada trap.'],
+      ['Ficha do galgo (clique no nome)', 'O histórico de vida completo do galgo, para gráficos e análises mais firmes.'],
       ['Results → pista → "full meeting results"', 'Os três primeiros de todas as corridas daquela reunião de uma vez. Já alimenta a tela Resultados e o placar de acertos do modelo.'],
       ['Results → uma corrida da reunião', 'A ordem de chegada completa daquela corrida, com tempos, odds e como cada galgo correu.']
     ];
@@ -120,7 +120,7 @@
           }, { id: 'salvar-copia' }),
           c.botao('Restaurar cópia…', function () { entrada.click(); }, { id: 'restaurar-copia' }),
           entrada)),
-      c.secao('Captura pelo computador (Racing Post UK & Irlanda)', 'para capturar as corridas e o histórico completo da página individual de cada galgo',
+      c.secao('Captura pelo computador (Racing Post UK & Irlanda)', 'para alimentar abas Form do Reino Unido e Irlanda navegando pelo computador',
         h('div', { class: 'painel pilha' },
           passos(),
           h('div', { class: 'linha', style: { 'padding-top': '8px', 'border-top': '1px solid var(--borda)' } },

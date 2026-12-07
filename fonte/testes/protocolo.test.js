@@ -11,7 +11,6 @@ require('../motor/util.js');
 require('../motor/dominio.js');
 require('../motor/remarks.js');
 require('../motor/normalizar.js');
-require('../motor/perfil.js');
 require('../motor/modelo.js');
 require('../motor/comparacao-uk.js');
 require('../motor/protocolo.js');
@@ -491,93 +490,6 @@ testar('7. Protocolo UK (compararTemposUk): exclui trials 00:00 do mesmo dia e r
   assert.strictEqual(compSem.a.nComp, 0);
   assert.strictEqual(compSem.b.nComp, 0);
   assert.strictEqual(compSem.b.melhor, null);
-});
-
-testar('8. Histórico completo da página individual como fonte principal (> 6 corridas, estatísticas individuais e Card+Dog sem aba Form)', function () {
-  var bC = M.bancoVazio();
-  bC.pistas['4'] = { id: '4', nome: 'Monmore', abrev: 'Monmr', pais: 'GB' };
-  var ini = Date.UTC(2026, 10, 28, 20, 0, 0);
-
-  // Galgo 1: Página individual completa com 16 corridas (últimas 4 foram sprints 264m sem split; corridas 5..16 são 12 provas fortes em 480m com splits, curvas e vitórias em A3!)
-  bC.caes.dog1 = { id: 'dog1', nome: 'Carreira Completa', sexo: 'D', nascimento: '2023-09-01', completo: true };
-  bC.runs.dog1 = {};
-  for (var s = 0; s < 4; s++) {
-    var tsS = ini - (s + 1) * 6 * 86400000;
-    var dtS = new Date(tsS).toISOString().slice(0, 10);
-    var chS = dtS + ' 14:00|4';
-    bC.runs.dog1[chS] = {
-      chave: chS, data: dtS, hora: '14:00', inicio: tsS, pistaId: '4', pista: 'Monmore', dist: 264,
-      estado: 'correu', trap: 1, split: null, curvas: '2-1-', pos: 1, calc: 15.58 + s * 0.02,
-      obs: 'EP,Rls,Ld2', grade: 'D2', trial: false, tipo: 'F', going: 10, peso: 31.8, fav: true, tempoVenc: 15.58, fonte: 'dog'
-    };
-  }
-  for (var m = 0; m < 12; m++) {
-    var tsM = ini - (m + 6) * 7 * 86400000;
-    var dtM = new Date(tsM).toISOString().slice(0, 10);
-    var chM = dtM + ' 15:00|4';
-    bC.runs.dog1[chM] = {
-      chave: chM, data: dtM, hora: '15:00', inicio: tsM, pistaId: '4', pista: 'Monmore', dist: 480,
-      estado: 'correu', trap: 1, split: 4.41 + (m % 3) * 0.02, curvas: m % 3 === 0 ? '1111' : '2222', pos: m % 3 === 0 ? 1 : 2,
-      calc: 28.78 + (m % 4) * 0.03, obs: 'QAw,Rls,ALd', grade: m < 4 ? 'A3' : 'A5',
-      trial: false, tipo: 'F', going: m < 6 ? 15 : 0, peso: 31.9, fav: m < 4, tempoVenc: 28.76, fonte: 'dog'
-    };
-  }
-
-  // Galgo 2: Apenas resumo complementar da aba Form (5 corridas em 480m, completo: false)
-  bC.caes.dog2 = { id: 'dog2', nome: 'Apenas Form', sexo: 'B', nascimento: '2024-03-01', completo: false };
-  bC.runs.dog2 = {};
-  for (var f = 0; f < 5; f++) {
-    var tsF = ini - (f + 1) * 7 * 86400000;
-    var dtF = new Date(tsF).toISOString().slice(0, 10);
-    var chF = dtF + ' 16:00|4';
-    bC.runs.dog2[chF] = {
-      chave: chF, data: dtF, hora: '16:00', inicio: tsF, pistaId: '4', pista: 'Monmore', dist: 480,
-      estado: 'correu', trap: 2, split: 4.53, curvas: '3333', pos: 3, calc: 29.08 + f * 0.02,
-      obs: 'Mid', grade: 'A5', trial: false, tipo: 'F', going: 0, peso: 27.4, fav: false, tempoVenc: 28.92, fonte: 'form'
-    };
-  }
-
-  // Corrida capturada pela página principal (Card) + página individual do Galgo 1 (fontes.form = 0!)
-  var corCardDog = {
-    id: 'CARDDOG1', pistaId: '4', pista: 'Monmore', pais: 'GB', data: '2026-11-28', hora: '20:00', inicio: ini,
-    numero: 9, distancia: 480, grade: 'A5', tipo: 'F',
-    fontes: { lista: 1, card: 1, form: 0, stats: 0 },
-    corredores: [
-      { trap: 1, dogId: 'dog1', nome: 'Carreira Completa', vago: false, naoCorre: false, semente: 'R' },
-      { trap: 2, dogId: 'dog2', nome: 'Apenas Form', vago: false, naoCorre: false, semente: 'M' }
-    ]
-  };
-  var acC = criarAcesso(bC);
-  var anC = M.analisar(corCardDog, acC);
-  assert.strictEqual(anC.ok, true, 'Corrida com Card + histórico da página individual deve analisar mesmo com fontes.form = 0');
-
-  var prC = M.protocolo(corCardDog, anC, acC, { parSelecionado: { a: 1, b: 2 } });
-  assert.strictEqual(prC.ok, true);
-  assert.strictEqual(prC.consistencia.ok, true);
-  assert.strictEqual(prC.resumoCorrida.fonteHistorico.completos, 1);
-  assert.strictEqual(prC.resumoCorrida.fonteHistorico.totalAtivos, 2);
-  assert.strictEqual(prC.resumoCorrida.fonteHistorico.modo, 'parcial_paginas_individuais');
-  assert.ok(prC.resumoCorrida.incertezas.some(function (u0) { return u0.indexOf('#2 Apenas Form') >= 0; }),
-    'Deve alertar quando um participante ainda usa apenas a aba Form complementar');
-
-  var p1 = prC.participantes.filter(function (x) { return x.trap === 1; })[0];
-  assert.strictEqual(p1.estatisticasIndividuais.fichaCompleta, true);
-  assert.strictEqual(p1.carreira.geral.c, 16);
-  assert.strictEqual(p1.carreira.naPistaDistancia.c, 12, 'Deve enxergar todas as 12 corridas em 480m anteriores aos 4 sprints recentes');
-  assert.strictEqual(p1.carreira.outrasDistancias.maisCurtas.c, 4);
-  assert.strictEqual(p1.carreira.naCategoria.emSuperiores.c, 4);
-  assert.strictEqual(p1.percurso.perfilRitmo, 'ponteiro firme', 'Deve recuperar o perfil de curvas das 12 corridas em 480m da carreira');
-  assert.ok(prC.textoFormatado.indexOf('3B. HISTÓRICO COMPLETO E ESTATÍSTICAS INDIVIDUAIS') >= 0);
-  assert.ok(!/undefined|NaN|\[object Object\]/.test(prC.textoFormatado));
-
-  // compararTemposUk consulta todas as 12 comparáveis da carreira (sem truncar em 6) e mantém simetria A <-> B
-  var ab = M.compararTemposUk(corCardDog, anC, acC, 1, 2);
-  var ba = M.compararTemposUk(corCardDog, anC, acC, 2, 1);
-  assert.strictEqual(ab.a.nComp, 12);
-  assert.strictEqual(ab.a.fichaCompleta, true);
-  assert.strictEqual(ab.b.fichaCompleta, false);
-  assert.strictEqual(ab.conclusao.veredito, 'Vantagem do Galgo A');
-  assert.strictEqual(ba.conclusao.veredito, 'Vantagem do Galgo B');
 });
 
 if (falhas > 0) {

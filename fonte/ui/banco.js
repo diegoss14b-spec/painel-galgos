@@ -297,75 +297,6 @@
     return cachePar.mapa[chaveGrupo] || null;
   }
 
-  /** Cobertura histórica dos participantes ativos de uma corrida:
-      distingue páginas individuais completas (`cao.completo` / `/dog/blocks.sd`) do resumo complementar da aba Form. */
-  function coberturaHistorico(corridaOuId) {
-    var c = corridaOuId && typeof corridaOuId === 'object' ? corridaOuId : corrida(corridaOuId);
-    if (!c || !Array.isArray(c.corredores) || !c.corredores.length) {
-      return { ativos: 0, completos: 0, comRuns: 0, totalRuns: 0, faltamFicha: [], fontePrincipal: 'sem_historico' };
-    }
-    var ehAus = c.pais === 'AUS' || /^au:/i.test(String(c.pistaId || c.id || ''));
-    var ini = typeof c.inicio === 'number' && isFinite(c.inicio) ? c.inicio : null;
-    var ativos = 0, completos = 0, comRuns = 0, totalRuns = 0;
-    var faltamFicha = [];
-
-    c.corredores.forEach(function (cr) {
-      if (!cr || cr.vago || cr.naoCorre || !cr.dogId) return;
-      if (ehAus && cr.trap > 8) return;
-      ativos++;
-      var id = String(cr.dogId);
-      var ficha = cao(id);
-      var rs = runsDe(id).filter(function (r) {
-        if (!r || r.estado === 'nr') return false;
-        if (c.id && !r.trial && r.raceId !== null && r.raceId !== undefined && String(r.raceId) === String(c.id)) return false;
-        if (ini !== null) return typeof r.inicio === 'number' && r.inicio < ini;
-        if (c.data) return typeof r.data === 'string' && r.data < c.data;
-        return false;
-      });
-      var temDogRun = rs.some(function (r) { return r.fonte === 'dog'; });
-      var ehCompleto = ehAus || !!(ficha && ficha.completo) || temDogRun;
-      if (rs.length > 0) {
-        comRuns++;
-        totalRuns += rs.length;
-      }
-      if (ehCompleto) {
-        completos++;
-      } else {
-        faltamFicha.push({ trap: cr.trap, dogId: id, nome: cr.nome || (ficha && ficha.nome) || ('Trap ' + cr.trap) });
-      }
-    });
-
-    var fontePrincipal = ativos === 0 ? 'sem_historico'
-      : completos === ativos ? 'paginas_individuais_completas'
-      : completos > 0 ? 'parcial_paginas_individuais'
-      : ((c.fontes && c.fontes.form) || comRuns > 0) ? 'aba_form_complementar'
-      : 'sem_historico';
-
-    return {
-      ativos: ativos,
-      completos: completos,
-      comRuns: comRuns,
-      totalRuns: totalRuns,
-      faltamFicha: faltamFicha,
-      fontePrincipal: fontePrincipal
-    };
-  }
-
-  /** Verifica se a corrida já tem base histórica para análise (páginas individuais dos galgos ou aba Form complementar). */
-  function temAnalise(corridaOuId) {
-    var c = corridaOuId && typeof corridaOuId === 'object' ? corridaOuId : corrida(corridaOuId);
-    if (!c) return false;
-    if (c.fontes && c.fontes.form) {
-      var anF = analise(c.id);
-      return !!(anF && anF.ok);
-    }
-    var cob = coberturaHistorico(c);
-    if (cob.ativos < 2) return false;
-    if (!(cob.completos >= Math.min(2, cob.ativos) || cob.comRuns >= Math.ceil(cob.ativos / 2))) return false;
-    var an = analise(c.id);
-    return !!(an && an.ok);
-  }
-
   /** Análise do motor para uma corrida (com cache). opc: { fora: [traps retirados à mão] } */
   function analise(raceId, opc) {
     var c = corrida(raceId);
@@ -481,8 +412,6 @@
   B.datas = datas;
   B.corridasDoDia = corridasDoDia;
   B.analise = analise;
-  B.coberturaHistorico = coberturaHistorico;
-  B.temAnalise = temAnalise;
   B.parDaCategoria = parDaCategoria;
   B.contagens = contagens;
   B.tamanho = tamanho;

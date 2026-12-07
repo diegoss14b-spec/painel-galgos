@@ -198,7 +198,7 @@ caixa.appendChild(el('div', 'color:#006300;', 'Painel conectado: ' + est.confirm
 caixa.appendChild(el('div', 'color:#7a5200;margin-bottom:6px;', painel() ? 'Procurando o painel…' : 'Painel não conectado nesta aba.'));
 if (est.itens.length) caixa.appendChild(botao('Baixar arquivo (' + est.itens.length + ')', baixar, true));
 }
-if (!est.total) caixa.appendChild(el('div', 'color:#52514e;margin-top:6px;', 'Navegue normalmente: abra a corrida (Card) e clique no nome de cada galgo para capturar todo o histórico da carreira (a aba Form serve como complemento).'));
+if (!est.total) caixa.appendChild(el('div', 'color:#52514e;margin-top:6px;', 'Navegue normalmente: abra a lista de corridas, os cards e a aba Form. O que abrir a partir de agora é copiado para o painel.'));
 } catch (e15) {}
 }
 W[CHAVE] = { mostrar: function () { est.minimizado = false; pintar(); }, estado: est, baixar: baixar };
