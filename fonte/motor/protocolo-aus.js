@@ -1113,7 +1113,8 @@
         if (avbsAval > 0) bemAval.push('AVBs recomendados: ' + avbsCertos + ' acertos em ' + avbsAval + '.');
         if (vencReal.trap !== ordemPrevista[0].trap) {
           var pv = mapaPart[vencReal.trap];
-          pondDif.push('Vitória de #' + vencReal.trap + ' ' + (vencReal.nome || '') + (pv ? ' (' + pv.posPrevista + 'º previsto)' : '') +
+          pondDif.push('Vitória de #' + vencReal.trap + ' ' + (vencReal.nome || '') +
+            (pv && pv.posPrevista ? ' (' + pv.posPrevista + 'º previsto)' : pv && pv.fora ? ' (descartado na simulação)' : '') +
             (calcRealTrap[vencReal.trap] ? ' marcando ' + fmtT(calcRealTrap[vencReal.trap]) + ' s.' : '.'));
         }
         posCorrida = {

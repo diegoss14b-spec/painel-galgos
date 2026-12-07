@@ -100,6 +100,12 @@
     return null;
   }
 
+  function corridaAnalisavel(cor) {
+    if (!cor) return false;
+    if (G.banco && typeof G.banco.temAnalise === 'function') return G.banco.temAnalise(cor);
+    return !!(cor.fontes && cor.fontes.form);
+  }
+
   var cacheDia = { chave: '', pares: null };
   function paresDoDia(dataIso) {
     var ch = G.estado.versaoDados + '|' + dataIso;
@@ -107,7 +113,7 @@
     var corridas = G.banco.corridasDoDia(dataIso);
     var pares = [];
     corridas.forEach(function (cor) {
-      if (!cor || !cor.fontes || !cor.fontes.form) return;
+      if (!corridaAnalisavel(cor)) return;
       var an = G.banco.analise(cor.id);
       if (!an || !an.ok) return;
       var ativos = an.caes.filter(function (d) { return !d.fora; });
@@ -149,7 +155,7 @@
       return {
         titulo: 'Scanner AvB',
         corpo: c.vazio('Ainda não há corridas para varrer',
-          'O Scanner AvB analisa automaticamente todos os duelos diretos (Galgo A vence Galgo B) das corridas com histórico no painel. Sincronize a Austrália ou capture as abas Form do Reino Unido/Irlanda para começar.',
+          'O Scanner AvB analisa automaticamente todos os duelos diretos (Galgo A vence Galgo B) das corridas com histórico no painel. Sincronize a Austrália ou capture as páginas individuais dos galgos no Reino Unido/Irlanda para começar.',
           h('a', { class: 'btn btn--primario', href: G.url('dados') }, 'Ir para Captura e dados'))
       };
     }
@@ -170,9 +176,9 @@
     var agora = Date.now();
     if (!st.data || !existe(st.data) || !st.dataManual) {
       var comAnaliseLista = datas.filter(function (d0) {
-        return G.banco.corridasDoDia(d0.data).some(function (c0) { return c0.fontes && c0.fontes.form; });
+        return G.banco.corridasDoDia(d0.data).some(corridaAnalisavel);
       });
-      var hojeTemAnalise = existe(hoje) && G.banco.corridasDoDia(hoje).some(function (c0) { return c0.fontes && c0.fontes.form; });
+      var hojeTemAnalise = existe(hoje) && G.banco.corridasDoDia(hoje).some(corridaAnalisavel);
       var proxComAnalise = comAnaliseLista.filter(function (d0) { return d0.data > hoje; })[0];
       st.data = hojeTemAnalise ? hoje : proxComAnalise ? proxComAnalise.data : comAnaliseLista.length ? comAnaliseLista[comAnaliseLista.length - 1].data : datas[datas.length - 1].data;
     }
@@ -275,13 +281,13 @@
           }, { pequeno: true, id: 'scanner-salvar' }))),
       h('div', { class: 'barra-filtros', style: { 'padding-top': '6px', 'border-top': '1px solid var(--borda)' } },
         c.campo('Dia', c.selecao('sc-data', datas.slice().reverse().map(function (d) {
-          var nForm = G.banco.corridasDoDia(d.data).filter(function (x) { return x.fontes && x.fontes.form; }).length;
+          var nForm = G.banco.corridasDoDia(d.data).filter(corridaAnalisavel).length;
           return { valor: d.data, rotulo: f.data(d.data, true) + (d.data === hoje ? ' (hoje)' : '') + ' · ' + nForm + ' analisadas' };
         }), st.data, function (v) { st.data = v; st.dataManual = true; st.pista = ''; G.atualizar(); })),
         opcoesPais.length > 2 ? c.campo('País', c.selecao('sc-pais', opcoesPais, st.pais, function (v) {
           st.pais = v; st.pista = '';
-          if (v && !G.banco.corridasDoDia(st.data).some(function (x) { return x.pais === v && x.fontes && x.fontes.form; })) {
-            var comPais = datas.filter(function (d0) { return G.banco.corridasDoDia(d0.data).some(function (x) { return x.pais === v && x.fontes && x.fontes.form; }); });
+          if (v && !G.banco.corridasDoDia(st.data).some(function (x) { return x.pais === v && corridaAnalisavel(x); })) {
+            var comPais = datas.filter(function (d0) { return G.banco.corridasDoDia(d0.data).some(function (x) { return x.pais === v && corridaAnalisavel(x); }); });
             if (comPais.length) { st.data = comPais[comPais.length - 1].data; st.dataManual = true; }
           }
           G.atualizar();
@@ -332,7 +338,7 @@
       aoClicar: function (l) { location.hash = G.url('corrida', l.corrida.id) + '?a=' + l.a.trap + '&b=' + l.b.trap; },
       vazio: candidatos.length
         ? 'Nenhum confronto atende a todos os critérios marcados acima. Experimente relaxar a chance mínima ou desmarcar filtros restritivos.'
-        : 'Nenhuma corrida com aba Form/histórico analisável nesta data (' + f.data(st.data, true) + '). Escolha outra data ou capture a aba Form das corridas.',
+        : 'Nenhuma corrida com histórico dos galgos analisável nesta data (' + f.data(st.data, true) + '). Escolha outra data ou capture as páginas individuais dos galgos.',
       colunas: [
         { chave: 'hora', rotulo: 'Prova', classe: 'sc-col-prova', valor: function (l) { return l.corrida.inicio || 0; }, celula: function (l) {
           var sigla = l.corrida.pais === 'AUS' ? ' · AUS' : l.corrida.pais === 'IRE' ? ' · IRL' : '';

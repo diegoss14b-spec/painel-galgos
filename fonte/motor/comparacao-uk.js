@@ -150,11 +150,16 @@
     };
   }
 
-  /** Extrai o perfil cronométrico, comparabilidade, histórico e desempenho real de um participante UK. */
-  function inspecionarCaoCrono(corrida, caoAnalise, runsAnt, ehSprint) {
+  /** Extrai o perfil cronométrico, comparabilidade, histórico completo de carreira e desempenho real de um participante UK.
+      Prioriza a página individual do galgo (todas as corridas registradas na carreira), dando peso maior às corridas mais recentes. */
+  function inspecionarCaoCrono(corrida, caoAnalise, runsAnt, ehSprint, caoBanco, statsCao) {
     var pistaHoje = String(corrida.pistaId || '');
     var distHoje = u.num(corrida.distancia) || 0;
     var tipoHoje = corrida.tipo === 'H' ? 'H' : 'F';
+
+    var carreira = (G.motor && typeof G.motor.resumoCarreiraCorrida === 'function')
+      ? G.motor.resumoCarreiraCorrida(corrida, caoBanco || null, runsAnt, caoAnalise.trap, statsCao || null)
+      : null;
 
     var ant = (Array.isArray(runsAnt) ? runsAnt : []).filter(function (r) {
       if (!r || typeof r !== 'object' || r.estado === 'nr') return false;
@@ -174,40 +179,45 @@
       return !r.trial && (r.estado === 'correu' || r.estado === 'semtempo');
     });
 
-    // 1. Corridas diretamente comparáveis: mesma pista, mesma distância (±5m), mesmo tipo, sem handicap, calc válido
+    // 1. Corridas diretamente comparáveis em TODA a carreira: mesma pista, mesma distância (±5m), mesmo tipo, sem handicap, calc válido
     var compDiretas = oficiais.filter(function (r) {
       var tipoR = r.tipo === 'H' ? 'H' : 'F';
       var hp = /^HP/i.test(String(r.grade || ''));
       return !r.calcBruto && r.calc > 0 && String(r.pistaId) === pistaHoje && distHoje > 0 && Math.abs((r.dist || 0) - distHoje) <= 5 && tipoR === tipoHoje && !hp;
     }).map(function (r) { return enriquecerRun(r, corrida, ehSprint); });
 
-    // Trials recentes na mesma pista e distância (apenas apoio secundário caso faltem oficiais)
+    // Trials na mesma pista e distância em toda a carreira (apoio secundário caso faltem oficiais)
     var trialsPD = ant.filter(function (r) {
       return r.trial && r.calc > 0 && String(r.pistaId) === pistaHoje && distHoje > 0 && Math.abs((r.dist || 0) - distHoje) <= 5;
-    }).slice(0, 3).map(function (r) { return enriquecerRun(r, corrida, ehSprint); });
+    }).map(function (r) { return enriquecerRun(r, corrida, ehSprint); });
 
-    // 2. Referência secundária: outras pistas, preferencialmente mesma distância (±15m), mesmo tipo, sem HP
+    // 2. Referência secundária em toda a carreira: outras pistas, mesma faixa de distância (±15m), mesmo tipo, sem HP
     var secMesmaDist = oficiais.filter(function (r) {
       var tipoR = r.tipo === 'H' ? 'H' : 'F';
       var hp = /^HP/i.test(String(r.grade || ''));
       return r.calc > 0 && String(r.pistaId) !== pistaHoje && distHoje > 0 && Math.abs((r.dist || 0) - distHoje) <= 15 && tipoR === tipoHoje && !hp;
-    }).slice(0, 6).map(function (r) { return enriquecerRun(r, corrida, ehSprint); });
+    }).map(function (r) { return enriquecerRun(r, corrida, ehSprint); });
 
-    // 3. Outras distâncias (mesma pista ou outras) — nunca tratadas como equivalentes
+    // 3. Outras distâncias na carreira (mesma pista ou outras) — nunca tratadas como equivalentes diretas
     var outrasDist = oficiais.filter(function (r) {
       return r.calc > 0 && distHoje > 0 && Math.abs((r.dist || 0) - distHoje) > 15;
-    }).slice(0, 5).map(function (r) { return enriquecerRun(r, corrida, ehSprint); });
+    }).map(function (r) { return enriquecerRun(r, corrida, ehSprint); });
 
-    var seq = compDiretas.slice(0, 6);
+    // Utiliza TODAS as corridas comparáveis da carreira (sem truncar em 6), priorizando as mais recentes nos agregados ponderados
+    var seq = compDiretas;
     var calcs = seq.map(function (x) { return x.calc; });
     var calcsOrd = calcs.slice().sort(function (a, b) { return a - b; });
     var melhor = calcsOrd.length ? calcsOrd[0] : null;
     var segundoMelhor = calcsOrd.length >= 2 ? calcsOrd[1] : null;
-    var tempoHabitual = calcs.length ? arred2(u.mediana(calcs)) : null;
+    var pesosHab = calcs.map(function (_, idx) { return idx < 6 ? 1 : Math.max(0.15, Math.pow(0.85, idx - 5)); });
+    var tempoHabitual = calcs.length ? arred2(u.medianaPonderada(calcs, pesosHab)) : null;
+    var medianaCarreira = calcs.length ? arred2(u.mediana(calcs)) : null;
     var mediaRecente = calcs.length ? arred2(u.media(calcs.slice(0, Math.min(4, calcs.length)))) : null;
     var ultimo = calcs.length ? calcs[0] : null;
-    var consistencia = calcs.length >= 2 ? arred2(u.desvio(calcs)) : null;
-    var tendencia = tendenciaTempos(calcs);
+    var calcsConsist = calcs.slice(0, Math.min(12, calcs.length));
+    var consistencia = calcsConsist.length >= 2 ? arred2(u.desvio(calcsConsist)) : null;
+    var consistenciaCarreira = calcs.length >= 2 ? arred2(u.desvio(calcs)) : null;
+    var tendencia = tendenciaTempos(calcs.slice(0, Math.min(8, calcs.length)));
     var difMelhorHabitual = (melhor !== null && tempoHabitual !== null) ? arred2(tempoHabitual - melhor) : null;
 
     // Detecta "tempo excepcional isolado": melhor muito distante da mediana habitual E do 2º melhor tempo
@@ -253,24 +263,33 @@
       if (pistasSec.indexOf(rot) < 0) pistasSec.push(rot);
     });
 
-    // Desempenho real (Seção 4: splits, curvas, recuperação, sustentação, remarks)
-    var baseReal = seq.length >= 2 ? seq : (secMesmaDist.length >= 2 ? secMesmaDist : oficiais.slice(0, 6).map(function (r) { return enriquecerRun(r, corrida, ehSprint); }));
+    // Desempenho real em toda a carreira comparável (Seção 4: splits, curvas, recuperação, sustentação, remarks), com ênfase na forma recente
+    var baseReal = seq.length >= 2 ? seq : (secMesmaDist.length >= 2 ? secMesmaDist : oficiais.map(function (r) { return enriquecerRun(r, corrida, ehSprint); }));
+    var baseRealRec = baseReal.slice(0, 6);
     var splitsPD = seq.filter(function (x) { return x.split !== null; }).map(function (x) { return x.split; });
-    var splitMed = splitsPD.length ? arred2(u.mediana(splitsPD)) : null;
+    var pesosSplit = splitsPD.map(function (_, idx) { return idx < 6 ? 1 : Math.max(0.15, Math.pow(0.85, idx - 5)); });
+    var splitMed = splitsPD.length ? arred2(u.medianaPonderada(splitsPD, pesosSplit)) : null;
     var melhorSplit = splitsPD.length ? Math.min.apply(null, splitsPD) : null;
 
     var c1List = [], recList = [], desgList = [];
+    var c1RecList = [], recRecList = [], desgRecList = [], nRecRecente = 0;
     var nRecCurvaACurva = 0, exRec = [];
     var liderouC1 = 0, sustentouLideranca = 0, cedeuLideranca = 0;
     var nLimpa = 0, nComProb = 0, probExemplos = [], descTodos = [];
     var largRapidas = 0, largLentas = 0;
     var finPos = 0, finNeg = 0;
 
-    baseReal.forEach(function (x) {
+    baseReal.forEach(function (x, idx) {
       if (x.c1 !== null && x.pos !== null) {
         c1List.push(x.c1);
         recList.push(x.recTotal);
         desgList.push(x.desgasteReta);
+        if (idx < baseRealRec.length) {
+          c1RecList.push(x.c1);
+          recRecList.push(x.recTotal);
+          desgRecList.push(x.desgasteReta);
+          if (x.recuperouCadaBend) nRecRecente++;
+        }
         if (x.recuperouCadaBend) {
           nRecCurvaACurva++;
           exRec.push(x.curvas + '→' + x.pos + 'º');
@@ -293,12 +312,19 @@
       x.desconhecidos.forEach(function (d0) { if (descTodos.indexOf(d0) < 0) descTodos.push(d0); });
     });
 
-    var posC1Med = c1List.length ? arred2(u.media(c1List)) : null;
-    var recMed = recList.length ? arred2(u.media(recList)) : null;
-    var desgMed = desgList.length ? arred2(u.media(desgList)) : null;
-    var recuperadorEstrito = c1List.length >= 2 && nRecCurvaACurva >= 2 && nRecCurvaACurva >= Math.floor(c1List.length / 2) && recMed > 0;
-    var perdeReta = (desgList.length >= 2 && desgMed >= 0.55) || finNeg >= 2 || (caoAnalise && caoAnalise.fumante);
-    var forteReta = (desgList.length >= 2 && desgMed <= -0.45) || finPos >= 2 || (caoAnalise && caoAnalise.forteFim);
+    var baseC1 = c1RecList.length >= 3 ? c1RecList : c1List;
+    var baseRec = recRecList.length >= 3 ? recRecList : recList;
+    var baseDesg = desgRecList.length >= 3 ? desgRecList : desgList;
+    var posC1Med = baseC1.length ? arred2(u.media(baseC1)) : null;
+    var recMed = baseRec.length ? arred2(u.media(baseRec)) : null;
+    var desgMed = baseDesg.length ? arred2(u.media(baseDesg)) : null;
+    var recRecMed = recRecList.length ? u.media(recRecList) : 0;
+    var recCarMed = recList.length ? u.media(recList) : 0;
+    var recuperadorRecente = c1RecList.length >= 2 && nRecRecente >= 2 && nRecRecente >= Math.floor(c1RecList.length / 2) && recRecMed > 0;
+    var recuperadorCarreira = c1List.length >= 2 && nRecCurvaACurva >= 2 && nRecCurvaACurva >= Math.floor(c1List.length / 2) && recCarMed > 0;
+    var recuperadorEstrito = recuperadorRecente || recuperadorCarreira;
+    var perdeReta = (baseDesg.length >= 2 && desgMed >= 0.55) || (finNeg >= 2 && finNeg >= Math.ceil(baseReal.length * 0.25)) || !!(caoAnalise && caoAnalise.fumante);
+    var forteReta = (baseDesg.length >= 2 && desgMed <= -0.45) || (finPos >= 2 && finPos >= Math.ceil(baseReal.length * 0.25)) || !!(caoAnalise && caoAnalise.forteFim);
 
     // Tempos competitivos obtidos APESAR de interferência real registrada nos remarks
     var competitivasComTrafego = seq.filter(function (x) {
@@ -310,6 +336,9 @@
       dogId: caoAnalise.dogId || null,
       nome: caoAnalise.nome || ('Trap ' + caoAnalise.trap),
       caoAnalise: caoAnalise,
+      carreira: carreira,
+      fichaCompleta: !!(carreira ? carreira.fichaCompleta : (caoBanco && caoBanco.completo)),
+      fonteHistorico: carreira ? carreira.fontePrincipal : ((caoBanco && caoBanco.completo) ? 'pagina_individual' : 'aba_form_complementar'),
       nOficiaisTotal: oficiais.length,
       compDiretas: compDiretas,
       seq: seq,
@@ -323,10 +352,12 @@
       melhorRun: melhorRun,
       segundoMelhor: segundoMelhor,
       tempoHabitual: tempoHabitual,
+      medianaCarreira: medianaCarreira,
       mediaRecente: mediaRecente,
       mediaRobusta: mediaRobusta,
       ultimo: ultimo,
       consistencia: consistencia,
+      consistenciaCarreira: consistenciaCarreira,
       tendencia: tendencia,
       difMelhorHabitual: difMelhorHabitual,
       picoIsolado: picoIsolado,
@@ -393,12 +424,14 @@
     var vitoriasCampo = [];
     var todosCalcs = [];
 
+    var statsPorCao = (corrida.stats && corrida.stats.porCao) || {};
     analise.caes.forEach(function (d) {
       if (!d || d.fora) return;
       var runsAnt = d.dogId && typeof acesso.runsDe === 'function' ? acesso.runsDe(d.dogId) : [];
-      var pf = inspecionarCaoCrono(corrida, d, runsAnt, ehSprint);
+      var caoBanco = d.dogId && typeof acesso.cao === 'function' ? acesso.cao(d.dogId) : null;
+      var pf = inspecionarCaoCrono(corrida, d, runsAnt, ehSprint, caoBanco, statsPorCao[d.trap]);
       perfis[d.trap] = pf;
-      pf.seq.forEach(function (r) {
+      pf.seq.slice(0, 12).forEach(function (r) {
         todosCalcs.push(r.calc);
         if (r.pos === 1) vitoriasCampo.push({ trap: d.trap, nome: pf.nome, run: r });
       });
@@ -491,11 +524,14 @@
     var infoDist = G.motor.distancia ? G.motor.distancia(dist, corrida.pais || 'GB') : { classe: 'padrão', rotulo: '' };
     var ehSprint = infoDist.classe === 'sprint';
 
+    var statsPorCao = (corrida.stats && corrida.stats.porCao) || {};
+    var caoBancoA = dA.dogId && typeof acesso.cao === 'function' ? acesso.cao(dA.dogId) : null;
+    var caoBancoB = dB.dogId && typeof acesso.cao === 'function' ? acesso.cao(dB.dogId) : null;
     var runsA = dA.dogId && typeof acesso.runsDe === 'function' ? acesso.runsDe(dA.dogId) : [];
     var runsB = dB.dogId && typeof acesso.runsDe === 'function' ? acesso.runsDe(dB.dogId) : [];
 
-    var A = inspecionarCaoCrono(corrida, dA, runsA, ehSprint);
-    var B = inspecionarCaoCrono(corrida, dB, runsB, ehSprint);
+    var A = inspecionarCaoCrono(corrida, dA, runsA, ehSprint, caoBancoA, statsPorCao[dA.trap]);
+    var B = inspecionarCaoCrono(corrida, dB, runsB, ehSprint, caoBancoB, statsPorCao[dB.trap]);
     var rotA = 'Galgo A (' + rotCao(A.trap, A.nome) + ')';
     var rotB = 'Galgo B (' + rotCao(B.trap, B.nome) + ')';
 
@@ -515,6 +551,14 @@
       : 'limitada';
 
     var itensComp = [];
+    // Fonte prioritária do histórico (página individual vs aba Form complementar)
+    var txtFonteA = A.fichaCompleta
+      ? 'página individual (' + A.nOficiaisTotal + (A.nOficiaisTotal === 1 ? ' corrida oficial' : ' corridas oficiais') + ' na carreira)'
+      : 'aba Form complementar (' + A.nOficiaisTotal + ' corridas resumidas)';
+    var txtFonteB = B.fichaCompleta
+      ? 'página individual (' + B.nOficiaisTotal + (B.nOficiaisTotal === 1 ? ' corrida oficial' : ' corridas oficiais') + ' na carreira)'
+      : 'aba Form complementar (' + B.nOficiaisTotal + ' corridas resumidas)';
+    itensComp.push('Fonte histórica analisada: Galgo A via ' + txtFonteA + '; Galgo B via ' + txtFonteB + '.');
     // Pista & Distância
     if (ambosDiretos) {
       itensComp.push('Mesma pista e distância (' + (corrida.pista || 'pista atual') + ' · ' + dist + ' m): Galgo A tem ' +
@@ -632,27 +676,69 @@
     }
 
     // =========================================================================
-    // SEÇÃO 3: ANÁLISE DO HISTÓRICO (SEQUÊNCIA, HABITUAL × PICO ISOLADO, FREQUÊNCIA)
+    // SEÇÃO 3: ANÁLISE DO HISTÓRICO (CARREIRA COMPLETA, HABITUAL × PICO ISOLADO, FREQUÊNCIA)
     // =========================================================================
     var limiarCompetitivo = null;
-    var freqA = { n: 0, de: A.seq.length }, freqB = { n: 0, de: B.seq.length };
+    var seqJanA = A.seq.slice(0, Math.min(16, A.seq.length));
+    var seqJanB = B.seq.slice(0, Math.min(16, B.seq.length));
+    var freqA = { n: 0, de: seqJanA.length, nCarreira: 0, deCarreira: A.seq.length };
+    var freqB = { n: 0, de: seqJanB.length, nCarreira: 0, deCarreira: B.seq.length };
     if (ambosDiretos) {
-      var uniaoCalcs = A.seq.map(function (x) { return x.calc; }).concat(B.seq.map(function (x) { return x.calc; }));
+      var uniaoCalcs = seqJanA.map(function (x) { return x.calc; }).concat(seqJanB.map(function (x) { return x.calc; }));
       uniaoCalcs.sort(function (x, y) { return x - y; });
-      // Limiar competitivo simétrico: mediana conjunta de todos os tempos comparáveis da dupla
+      // Limiar competitivo simétrico: mediana conjunta balanceada (até 16 comparáveis por lado, 100% simétrico)
       limiarCompetitivo = arred2(u.mediana(uniaoCalcs));
-      freqA.n = A.seq.filter(function (x) { return x.calc <= limiarCompetitivo + 0.02; }).length;
-      freqB.n = B.seq.filter(function (x) { return x.calc <= limiarCompetitivo + 0.02; }).length;
+      freqA.n = seqJanA.filter(function (x) { return x.calc <= limiarCompetitivo + 0.02; }).length;
+      freqB.n = seqJanB.filter(function (x) { return x.calc <= limiarCompetitivo + 0.02; }).length;
+      freqA.nCarreira = A.seq.filter(function (x) { return x.calc <= limiarCompetitivo + 0.02; }).length;
+      freqB.nCarreira = B.seq.filter(function (x) { return x.calc <= limiarCompetitivo + 0.02; }).length;
+    }
+
+    function notaCarreiraIndividual(rot, X) {
+      var cr = X.carreira;
+      if (!cr || !cr.geral || cr.geral.c === 0) return null;
+      var partes = [cr.geral.v + '/' + cr.geral.c + ' vitórias na carreira'];
+      if (cr.naPista && cr.naPista.c > 0) partes.push(cr.naPista.v + '/' + cr.naPista.c + ' na pista');
+      if (cr.noTrap && cr.noTrap.cPista > 0) partes.push(cr.noTrap.vPista + '/' + cr.noTrap.cPista + ' no Trap ' + X.trap);
+      if (cr.naCategoria && cr.naCategoria.cPista > 0) partes.push(cr.naCategoria.vPista + '/' + cr.naCategoria.cPista + ' em ' + (cr.naCategoria.grade || 'categoria'));
+      if (cr.naCategoria && cr.naCategoria.emSuperiores && cr.naCategoria.emSuperiores.c > 0) {
+        partes.push(cr.naCategoria.emSuperiores.v + '/' + cr.naCategoria.emSuperiores.c + ' em categorias superiores');
+      }
+      if (cr.outrasDistancias && cr.outrasDistancias.maisLongas.c > 0) {
+        partes.push('experiência em distâncias mais longas (' + cr.outrasDistancias.maisLongas.v + '/' + cr.outrasDistancias.maisLongas.c + ' até ' + cr.outrasDistancias.maisLongas.maxDist + 'm)');
+      } else if (cr.outrasDistancias && cr.outrasDistancias.maisCurtas.c > 0) {
+        partes.push('experiência em distâncias mais curtas (' + cr.outrasDistancias.maisCurtas.v + '/' + cr.outrasDistancias.maisCurtas.c + ' desde ' + cr.outrasDistancias.maisCurtas.minDist + 'm)');
+      }
+      if (cr.condicoes && cr.condicoes.melhorCondicao) {
+        var mc = cr.condicoes.melhorCondicao;
+        var rotCond = mc === 'rapida' ? 'pista rápida' : mc === 'lenta' ? 'pista lenta/pesada' : 'pista normal';
+        partes.push('melhor rendimento em ' + rotCond + ' (' + cr.condicoes[mc].v + '/' + cr.condicoes[mc].c + ')');
+      }
+      return rot + ' — estatísticas de carreira: ' + partes.join(', ') + '.';
     }
 
     var notasHistorico = [];
     if (ambosDiretos) {
-      notasHistorico.push(rotA + ': tempo habitual ' + fmtT(A.tempoHabitual) + ' s, melhor ' + fmtT(A.melhor) + ' s, último ' + fmtT(A.ultimo) + ' s' +
+      notasHistorico.push(rotA + ': tempo habitual ' + fmtT(A.tempoHabitual) + ' s' +
+        (A.medianaCarreira !== null && A.nComp > 6 ? ' (mediana completa da carreira ' + fmtT(A.medianaCarreira) + ' s em ' + A.nComp + ' comparáveis)' : '') +
+        ', melhor ' + fmtT(A.melhor) + ' s, último ' + fmtT(A.ultimo) + ' s' +
         (A.consistencia !== null ? ', oscilação ±' + fmtT(A.consistencia) + ' s' : '') +
-        (limiarCompetitivo !== null ? ', tempos competitivos (≤ ' + fmtT(limiarCompetitivo + 0.02) + ' s) em ' + freqA.n + '/' + freqA.de : '') + '.');
-      notasHistorico.push(rotB + ': tempo habitual ' + fmtT(B.tempoHabitual) + ' s, melhor ' + fmtT(B.melhor) + ' s, último ' + fmtT(B.ultimo) + ' s' +
+        (limiarCompetitivo !== null ? ', tempos competitivos (≤ ' + fmtT(limiarCompetitivo + 0.02) + ' s) em ' + freqA.n + '/' + freqA.de + (A.nComp > freqA.de ? ' (' + freqA.nCarreira + '/' + freqA.deCarreira + ' na carreira)' : '') : '') + '.');
+      notasHistorico.push(rotB + ': tempo habitual ' + fmtT(B.tempoHabitual) + ' s' +
+        (B.medianaCarreira !== null && B.nComp > 6 ? ' (mediana completa da carreira ' + fmtT(B.medianaCarreira) + ' s em ' + B.nComp + ' comparáveis)' : '') +
+        ', melhor ' + fmtT(B.melhor) + ' s, último ' + fmtT(B.ultimo) + ' s' +
         (B.consistencia !== null ? ', oscilação ±' + fmtT(B.consistencia) + ' s' : '') +
-        (limiarCompetitivo !== null ? ', tempos competitivos (≤ ' + fmtT(limiarCompetitivo + 0.02) + ' s) em ' + freqB.n + '/' + freqB.de : '') + '.');
+        (limiarCompetitivo !== null ? ', tempos competitivos (≤ ' + fmtT(limiarCompetitivo + 0.02) + ' s) em ' + freqB.n + '/' + freqB.de + (B.nComp > freqB.de ? ' (' + freqB.nCarreira + '/' + freqB.deCarreira + ' na carreira)' : '') : '') + '.');
+    }
+    var nCarA = notaCarreiraIndividual(rotA, A);
+    var nCarB = notaCarreiraIndividual(rotB, B);
+    if (nCarA) notasHistorico.push(nCarA);
+    if (nCarB) notasHistorico.push(nCarB);
+    if (A.carreira && A.carreira.evolucao && A.carreira.evolucao.resumo) {
+      notasHistorico.push(rotA + ' — ' + A.carreira.evolucao.resumo);
+    }
+    if (B.carreira && B.carreira.evolucao && B.carreira.evolucao.resumo) {
+      notasHistorico.push(rotB + ' — ' + B.carreira.evolucao.resumo);
     }
     if (A.picoIsolado) {
       notasHistorico.push('Atenção (pico isolado): o melhor tempo de ' + rotA + ' (' + fmtT(A.melhor) + ' s) destoa em ' +
@@ -972,23 +1058,27 @@
       grade: corrida.grade || null,
       a: {
         trap: A.trap, dogId: A.dogId, nome: A.nome, nComp: A.nComp,
-        melhor: A.melhor, tempoHabitual: A.tempoHabitual, mediaRecente: A.mediaRecente, ultimo: A.ultimo,
-        consistencia: A.consistencia, tendencia: A.tendencia, picoIsolado: A.picoIsolado,
+        fichaCompleta: A.fichaCompleta, fonteHistorico: A.fonteHistorico, nOficiaisTotal: A.nOficiaisTotal,
+        melhor: A.melhor, tempoHabitual: A.tempoHabitual, medianaCarreira: A.medianaCarreira, mediaRecente: A.mediaRecente, ultimo: A.ultimo,
+        consistencia: A.consistencia, consistenciaCarreira: A.consistenciaCarreira, tendencia: A.tendencia, picoIsolado: A.picoIsolado,
         freqCompetitiva: freqA, vencMedEnfrentado: A.vencMedEnfrentado, deltaVencMed: A.deltaVencMed,
         melhorPodioFmt: fmtRegRun(A.melhorVitoria || A.melhorPodio, false),
         melhorAtrasFmt: fmtRegRun(A.melhorAtras, false),
         splitMed: A.real.splitMed, recuperador: A.real.recuperador, perdeReta: A.real.perdeReta, forteReta: A.real.forteReta,
-        comProblema: A.real.comProblema, amostraObs: A.real.amostra
+        comProblema: A.real.comProblema, amostraObs: A.real.amostra,
+        carreira: A.carreira
       },
       b: {
         trap: B.trap, dogId: B.dogId, nome: B.nome, nComp: B.nComp,
-        melhor: B.melhor, tempoHabitual: B.tempoHabitual, mediaRecente: B.mediaRecente, ultimo: B.ultimo,
-        consistencia: B.consistencia, tendencia: B.tendencia, picoIsolado: B.picoIsolado,
+        fichaCompleta: B.fichaCompleta, fonteHistorico: B.fonteHistorico, nOficiaisTotal: B.nOficiaisTotal,
+        melhor: B.melhor, tempoHabitual: B.tempoHabitual, medianaCarreira: B.medianaCarreira, mediaRecente: B.mediaRecente, ultimo: B.ultimo,
+        consistencia: B.consistencia, consistenciaCarreira: B.consistenciaCarreira, tendencia: B.tendencia, picoIsolado: B.picoIsolado,
         freqCompetitiva: freqB, vencMedEnfrentado: B.vencMedEnfrentado, deltaVencMed: B.deltaVencMed,
         melhorPodioFmt: fmtRegRun(B.melhorVitoria || B.melhorPodio, false),
         melhorAtrasFmt: fmtRegRun(B.melhorAtras, false),
         splitMed: B.real.splitMed, recuperador: B.real.recuperador, perdeReta: B.real.perdeReta, forteReta: B.real.forteReta,
-        comProblema: B.real.comProblema, amostraObs: B.real.amostra
+        comProblema: B.real.comProblema, amostraObs: B.real.amostra,
+        carreira: B.carreira
       },
       comparabilidade: {
         nivel: nivelComp,

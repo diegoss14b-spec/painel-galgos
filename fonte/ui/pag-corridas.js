@@ -17,13 +17,20 @@
     return m ? m[0].toUpperCase() : '';
   }
 
+  function temAnaliseCorrida(corrida) {
+    if (!corrida) return false;
+    if (G.banco && typeof G.banco.temAnalise === 'function') return G.banco.temAnalise(corrida);
+    return !!(corrida.fontes && corrida.fontes.form);
+  }
+
   function resumoAnalise(corrida) {
-    if (!corrida.fontes || !corrida.fontes.form) return null;
+    if (!temAnaliseCorrida(corrida)) return null;
     var a = G.banco.analise(corrida.id);
     if (!a || !a.ok) return null;
     var porTrap = {};
     a.caes.forEach(function (d) { porTrap[d.trap] = d; });
-    return { analise: a, primeiro: porTrap[(a.ranking || [])[0]] || null, melhor: (a.melhoresConfrontos || []).filter(function (m) { return m && m.p > 0; })[0] || null, porTrap: porTrap };
+    var cob = G.banco && typeof G.banco.coberturaHistorico === 'function' ? G.banco.coberturaHistorico(corrida) : null;
+    return { analise: a, primeiro: porTrap[(a.ranking || [])[0]] || null, melhor: (a.melhoresConfrontos || []).filter(function (m) { return m && m.p > 0; })[0] || null, porTrap: porTrap, cobertura: cob };
   }
 
   function celulaResultado(corrida, resumo) {
@@ -52,7 +59,7 @@
       { chave: 'grade', rotulo: 'Cat.', valor: function (x) { return x.corrida.grade || ''; }, celula: function (x) { return c.grade(x.corrida.grade, x.corrida.pais); } },
       { chave: 'dist', rotulo: 'Dist.', classe: 'num', valor: function (x) { return x.corrida.distancia; }, celula: function (x) { return x.corrida.distancia ? x.corrida.distancia + ' m' : '–'; } },
       { chave: 'primeiro', rotulo: '1º do modelo', valor: function (x) { return x.resumo && x.resumo.primeiro ? x.resumo.primeiro.pVencer : null; }, dirInicial: -1, celula: function (x) {
-        if (!x.resumo) return G.ponte.linkCorrida(x.corrida, 'form', 'abrir Form no site', 'btn btn--p');
+        if (!x.resumo) return G.ponte.linkCorrida(x.corrida, 'card', 'abrir corrida no site', 'btn btn--p');
         var d = x.resumo.primeiro;
         return d ? h('span', { class: 'linha', style: { gap: '6px', 'flex-wrap': 'nowrap' } }, c.cao(d.trap, d.nome, null, { semLink: true, pais: x.corrida.pais }), h('span', { class: 'num forte' }, f.pct(d.pVencer))) : '–';
       } },
@@ -76,7 +83,7 @@
     var datas = G.banco.datas();
     if (!datas.length) {
       return { titulo: 'Corridas', corpo: c.vazio('Ainda não há corridas no painel',
-        'Aqui aparece a agenda do dia com todas as corridas, e, para cada corrida cuja aba Form você abrir no site, o ranking dos seis galgos e os confrontos A × B. Ligue a captura e navegue pelo site: as corridas chegam sozinhas.',
+        'Aqui aparece a agenda do dia com todas as corridas e a análise completa baseada no histórico de carreira dos galgos (abrindo a corrida no site e clicando na página individual de cada participante). Ligue a captura e navegue pelo site: os dados entram na hora.',
         h('a', { class: 'btn btn--primario', href: G.url('dados') }, 'Como capturar as corridas')) };
     }
     var hoje = hojeUK();
@@ -111,13 +118,13 @@
       if (st.pais && x.pais !== st.pais) return false;
       if (st.pista && String(x.pistaId) !== String(st.pista)) return false;
       if (st.familia && familia(x.grade) !== st.familia) return false;
-      if (st.soAnalise && !(x.fontes && x.fontes.form)) return false;
+      if (st.soAnalise && !temAnaliseCorrida(x)) return false;
       if (st.soFuturas && x.inicio && x.inicio < agora - 120000) return false;
       return true;
     });
     var linhas = filtradas.map(function (x) { return { corrida: x, resumo: resumoAnalise(x) }; });
 
-    var comAnalise = todas.filter(function (x) { return x.fontes && x.fontes.form; }).length;
+    var comAnalise = todas.filter(temAnaliseCorrida).length;
     var comResultado = todas.filter(function (x) { return !!G.banco.resultado(x.id); }).length;
     var proxima = todas.filter(function (x) { return x.inicio && x.inicio > agora; })[0] || null;
     var meta = G.banco.dados.meta || {};
@@ -148,7 +155,7 @@
     if (meta.exemplo && !meta.temDadosProprios) corpo.push(c.aviso('info', h('strong', null, 'Dados incluídos com o painel'), meta.exemploRotulo ? ' (' + meta.exemploRotulo + '). ' : '. ', 'Para ver as corridas de hoje, ', h('a', { href: G.url('dados') }, 'ligue a captura'), ' e navegue pelo site.'));
     corpo.push(c.tiles([
       { rotulo: 'Corridas em ' + f.data(st.data), valor: String(todas.length), nota: Object.keys(pistas).length + (Object.keys(pistas).length === 1 ? ' pista' : ' pistas') },
-      { rotulo: 'Com análise', valor: String(comAnalise), nota: comAnalise < todas.length ? 'abra a aba Form das outras no site' : 'todas prontas' },
+      { rotulo: 'Com análise', valor: String(comAnalise), nota: comAnalise < todas.length ? 'abra a corrida e a página de cada galgo' : 'todas prontas' },
       { rotulo: 'Próxima largada', valor: proxima ? f.hora(proxima.inicio) : '–', nota: proxima ? proxima.pista + ' · ' + f.contagem(proxima.inicio) : 'nenhuma corrida à frente neste dia' },
       { rotulo: 'Com resultado', valor: String(comResultado), nota: comResultado ? 'veja o placar em Resultados' : 'sincroniza automático (AUS / GBGB)' }
     ]));

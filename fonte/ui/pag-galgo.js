@@ -166,6 +166,11 @@
     var faixaHoje = G.motor.faixaEtaria(idadeHoje);
 
     var acoes = [];
+    if (G.ponte && typeof G.ponte.linkCao === 'function') {
+      var lkCao = G.ponte.linkCao(cao.id, p.proximaCorrida && p.proximaCorrida.corrida,
+        cao.completo ? 'Abrir página individual no site ↗' : 'Capturar carreira completa no site ↗', 'btn');
+      if (lkCao) acoes.push(lkCao);
+    }
     if (p.proximaCorrida && p.proximaCorrida.corrida) {
       var pc = p.proximaCorrida.corrida;
       acoes.push(h('a', { class: 'btn btn--primario', href: G.url('corrida', pc.id) },
@@ -332,8 +337,33 @@
       linhas: p.porPistaDist
     }));
 
-    corpo.push(c.secao('Onde rende mais', 'divisão das corridas oficiais guardadas',
+    var tabPistaTot = c.painel('Vitórias totais por pista', c.tabela({
+      id: 'tab-por-pista', compacta: true, vazio: 'Sem corridas oficiais.',
+      colunas: [
+        { chave: 'pista', rotulo: 'Pista', valor: function (x) { return x.pista; }, celula: function (x) { return h('a', { href: G.url('pistas', x.pistaId) }, x.pista); } },
+        { chave: 'n', rotulo: 'Corridas', classe: 'num', valor: function (x) { return x.n; } },
+        { chave: 'vit', rotulo: 'Vitórias', classe: 'num', valor: function (x) { return x.pVit; }, celula: function (x) { return x.vit + ' (' + f.pct(x.pVit) + ')'; } },
+        { chave: 'top3', rotulo: 'Top 3', classe: 'num', valor: function (x) { return x.pTop3; }, celula: function (x) { return x.top3 + ' (' + f.pct(x.pTop3) + ')'; } },
+        { chave: 'pos', rotulo: 'Pos. média', classe: 'num', valor: function (x) { return x.posMedia; }, celula: function (x) { return f.num(x.posMedia, 1); } }
+      ],
+      linhas: p.porPista || []
+    }));
+
+    var tabCondicao = c.painel('Por condição de pista (Going)', c.tabela({
+      id: 'tab-por-condicao', compacta: true, vazio: 'Sem going registrado nas corridas oficiais.',
+      colunas: [
+        { chave: 'cond', rotulo: 'Condição', valor: function (x) { return x.rotulo; } },
+        { chave: 'n', rotulo: 'Corr.', classe: 'num', valor: function (x) { return x.n; } },
+        { chave: 'vit', rotulo: 'Vit.', classe: 'num', valor: function (x) { return x.pVit; }, celula: function (x) { return x.vit + ' (' + f.pct(x.pVit) + ')'; } },
+        { chave: 'top3', rotulo: 'Top 3', classe: 'num', valor: function (x) { return x.pTop3; }, celula: function (x) { return x.top3 + ' (' + f.pct(x.pTop3) + ')'; } },
+        { chave: 'rel', rotulo: 'Tempo vs normal', classe: 'num', valor: function (x) { return x.calcMedioRel; }, celula: function (x) { return x.calcMedioRel === null ? h('span', { class: 'fraco' }, '–') : f.delta(x.calcMedioRel, 2) + ' s'; } }
+      ],
+      linhas: p.porCondicao || []
+    }));
+
+    corpo.push(c.secao('Onde rende mais', 'estatísticas individuais da carreira completa por trap, categoria, distância, pista e condição (going)',
       h('div', { class: 'grade-3' }, tabTrap, tabGrade, tabDist),
+      h('div', { class: 'grade-2' }, tabPistaTot, tabCondicao),
       tabPD));
 
     // Seção: Como corre
@@ -392,7 +422,7 @@
       c.tabelaForma({
         id: 'tab-historico',
         runs: p.runs,
-        limite: 15,
+        limite: 25,
         pistaId: selPartes[0] || null,
         dist: selPartes[1] ? Number(selPartes[1]) : null
       })));

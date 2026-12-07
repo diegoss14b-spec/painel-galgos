@@ -69,11 +69,37 @@
   /** Endereço de uma corrida no site (aba 'card' | 'form' | 'stats', ou URL direta em `urlFonte` para Austrália). */
   function urlCorrida(corrida, aba) {
     if (corrida && typeof corrida.urlFonte === 'string' && /^https?:\/\//i.test(corrida.urlFonte)) return corrida.urlFonte;
-    return ORIGEM_SITE + '/#card/track_id=' + encodeURIComponent(String(corrida.pistaId || '')) + '&race_id=' + encodeURIComponent(String(corrida.id || '')) + '&r_date=' + encodeURIComponent(String(corrida.data || '')) + '&tab=' + encodeURIComponent(String(aba || 'form'));
+    return ORIGEM_SITE + '/#card/track_id=' + encodeURIComponent(String(corrida.pistaId || '')) + '&race_id=' + encodeURIComponent(String(corrida.id || '')) + '&r_date=' + encodeURIComponent(String(corrida.data || '')) + '&tab=' + encodeURIComponent(String(aba || 'card'));
   }
   /** Link que leva a aba do site (a mesma já ligada ao painel) para uma corrida. Com a captura ligada, ela entra no painel na hora. */
   function linkCorrida(corrida, aba, rotulo, classe) {
     return G.h('a', { class: classe || 'btn', href: urlCorrida(corrida, aba), target: 'galgos_site', title: 'Abre esta corrida na aba do site. Com a captura ligada, ela entra no painel na hora.' }, rotulo);
+  }
+  /** Endereço da página individual de um galgo no Racing Post (carreira completa + estatísticas no contexto da corrida). */
+  function urlCao(dogId, corrida) {
+    if (dogId === null || dogId === undefined || dogId === '') return null;
+    var sId = String(dogId);
+    if (/^(au:|gbgb:)/i.test(sId)) return null;
+    var partes = [];
+    if (corrida && corrida.id && !/^(au:|gbgb:)/i.test(String(corrida.id))) {
+      partes.push('race_id=' + encodeURIComponent(String(corrida.id)));
+    }
+    if (corrida && corrida.data) {
+      partes.push('r_date=' + encodeURIComponent(String(corrida.data)));
+    }
+    partes.push('dog_id=' + encodeURIComponent(sId));
+    return ORIGEM_SITE + '/#dog/' + partes.join('&');
+  }
+  /** Link que abre a página individual do galgo na mesma aba do site ligada ao painel (fonte prioritária do histórico completo). */
+  function linkCao(dogId, corrida, rotulo, classe, titulo) {
+    var url = urlCao(dogId, corrida);
+    if (!url) return null;
+    return G.h('a', {
+      class: classe || 'btn btn--p',
+      href: url,
+      target: 'galgos_site',
+      title: titulo || 'Abre a página individual deste galgo na aba do site para capturar todo o histórico da carreira.'
+    }, rotulo || 'Página individual ↗');
   }
 
   /** Endereço javascript: do favorito, a partir do código-fonte embutido na montagem. */
@@ -147,6 +173,8 @@
   P.favorito = favorito;
   P.urlCorrida = urlCorrida;
   P.linkCorrida = linkCorrida;
+  P.urlCao = urlCao;
+  P.linkCao = linkCao;
   P.lerArquivo = lerArquivo;
   P.importarObjeto = importarObjeto;
   P.salvarArquivo = salvarArquivo;

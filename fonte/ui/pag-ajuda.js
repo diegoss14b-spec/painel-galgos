@@ -67,7 +67,7 @@
   function render() {
     var corpo = [
       c.secao('Como ler o painel', null, h('div', { class: 'pilha', style: { 'max-width': '78ch' } },
-        h('p', null, h('strong', null, 'Ranking. '), 'Para cada corrida com a aba Form capturada, o painel estima o tempo que cada galgo deve fazer naquela pista e distância e, a partir daí, a chance de vencer e de ficar entre os três primeiros.'),
+        h('p', null, h('strong', null, 'Ranking. '), 'Para cada corrida com o histórico dos galgos capturado (priorizando a página individual de cada participante com todas as corridas da carreira, e usando a aba Form apenas como complemento), o painel estima o tempo esperado naquela pista e distância e a chance de vencer e de ficar no Top 3.'),
         h('p', null, h('strong', null, 'Confrontos A × B. '), 'A matriz mostra, para cada par de galgos, a chance de o galgo da linha chegar à frente do galgo da coluna. Azul = a favor, vermelho = contra, cinza = perto de 50%. Clique numa célula para ver o porquê, fator por fator.'),
         h('p', null, h('strong', null, 'Odd justa. '), 'É 1 dividido pela chance. Se o modelo dá 62,5% para um galgo no confronto, a odd justa é 1.60: uma odd oferecida acima disso tem valor segundo o modelo; abaixo, não. Digite a odd da casa no confronto para ver a conta.'),
         h('p', null, h('strong', null, 'Confiança. '), 'Cada corrida recebe um selo de confiança (alta, média ou baixa) conforme a quantidade e a qualidade dos dados: galgos com poucas corridas na pista, muito tempo parados ou vindos só de trials deixam a leitura mais fraca.'),

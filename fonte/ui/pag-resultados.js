@@ -16,6 +16,37 @@
 
     var resMap = dados.resultados || {};
     var corridasMap = dados.corridas || {};
+    var caesMap = dados.caes || {};
+    var runsMap = dados.runs || {};
+
+    function corridaTemHistorico(cor) {
+      if (!cor) return false;
+      if (cor.fontes && cor.fontes.form) return true;
+      if (!Array.isArray(cor.corredores) || !cor.corredores.length) return false;
+      var ehAus = cor.pais === 'AUS' || /^au:/i.test(String(cor.pistaId || cor.id || ''));
+      var ini = typeof cor.inicio === 'number' && isFinite(cor.inicio) ? cor.inicio : null;
+      var ativos = 0, completos = 0, comRuns = 0;
+      cor.corredores.forEach(function (cr) {
+        if (!cr || cr.vago || cr.naoCorre || !cr.dogId || (ehAus && cr.trap > 8)) return;
+        ativos++;
+        var id = String(cr.dogId);
+        var ficha = TEM.call(caesMap, id) ? caesMap[id] : null;
+        if (ehAus || (ficha && ficha.completo)) completos++;
+        var mr = TEM.call(runsMap, id) ? runsMap[id] : null;
+        if (mr && typeof mr === 'object') {
+          var temAnt = Object.keys(mr).some(function (k) {
+            var r = mr[k];
+            if (!r || r.estado === 'nr') return false;
+            if (cor.id && !r.trial && r.raceId !== null && r.raceId !== undefined && String(r.raceId) === String(cor.id)) return false;
+            if (ini !== null) return typeof r.inicio === 'number' && r.inicio < ini;
+            if (cor.data) return typeof r.data === 'string' && r.data < cor.data;
+            return false;
+          });
+          if (temAnt) comRuns++;
+        }
+      });
+      return ativos >= 2 && (completos >= Math.min(2, ativos) || comRuns >= Math.ceil(ativos / 2));
+    }
     var contDatas = Object.create(null);
     var todos = [];
 
@@ -45,7 +76,7 @@
     filtrados.forEach(function (r) {
       var cor = TEM.call(corridasMap, r.id) ? corridasMap[r.id] : null;
       var an = null;
-      if (cor && cor.fontes && cor.fontes.form) {
+      if (corridaTemHistorico(cor)) {
         an = obterAnalise(r.id);
       }
       if (an && an.ok) {
@@ -226,9 +257,9 @@
 
       var notaAmostra = pl.corridas < 50
         ? 'Amostra ainda pequena (' + pl.corridas + (pl.corridas === 1 ? ' corrida avaliada' : ' corridas avaliadas') + ', menos de 50): ainda é pouco para concluir com firmeza. Por sorte pura, escolher 1 de 6 acertaria cerca de 17% dos vencedores e um confronto A × B acertaria 50%.'
-        : 'Baseado em ' + pl.corridas + ' corridas que tinham forma capturada antes da largada. Referência de sorte pura: 1 em 6 (17%) para vencedor e 1 em 2 (50%) nos confrontos.';
+        : 'Baseado em ' + pl.corridas + ' corridas que tinham histórico dos galgos capturado antes da largada. Referência de sorte pura: 1 em 6 (17%) para vencedor e 1 em 2 (50%) nos confrontos.';
 
-      corpo.push(c.secao('Placar do modelo', 'só entram corridas cuja aba Form foi capturada (o motor usa apenas corridas anteriores à largada)',
+      corpo.push(c.secao('Placar do modelo', 'só entram corridas com histórico prévio dos galgos capturado (o motor usa estritamente corridas anteriores à largada)',
         tiles,
         h('p', { class: 'mudo pequeno' }, notaAmostra)));
 
@@ -260,17 +291,17 @@
     } else if (m.linhas.length > 0) {
       corpo.push(c.aviso('info',
         h('strong', null, 'Ainda não há corridas no placar do modelo. '),
-        'Para medir os acertos com honestidade, abra primeiro a aba Form das corridas do dia e depois capture os resultados ao fim da reunião.'));
+        'Para medir os acertos com honestidade, capture primeiro o histórico dos galgos (páginas individuais na corrida) e depois os resultados ao fim da reunião.'));
     }
 
     if (m.semAnalise > 0 && pl.corridas > 0) {
       corpo.push(c.aviso('info',
         m.semAnalise + (m.semAnalise === 1 ? ' corrida tem resultado mas não tinha' : ' corridas têm resultado mas não tinham') +
-        ' a aba Form capturada antes da largada; ' + (m.semAnalise === 1 ? 'ela não entra' : 'elas não entram') + ' no placar.'));
+        ' histórico dos galgos capturado antes da largada; ' + (m.semAnalise === 1 ? 'ela não entra' : 'elas não entram') + ' no placar.'));
     } else if (m.semAnalise > 0 && pl.corridas === 0) {
       corpo.push(h('p', { class: 'mudo pequeno' },
         m.semAnalise + (m.semAnalise === 1 ? ' corrida tem resultado mas não tinha' : ' corridas têm resultado mas não tinham') +
-        ' a aba Form capturada; por isso ' + (m.semAnalise === 1 ? 'ela não entra' : 'elas não entram') + ' no placar acima.'));
+        ' histórico dos galgos capturado; por isso ' + (m.semAnalise === 1 ? 'ela não entra' : 'elas não entram') + ' no placar acima.'));
     }
 
     // Tabela de corridas com resultado
