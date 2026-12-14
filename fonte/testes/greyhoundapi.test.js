@@ -1,0 +1,270 @@
+/* Testes do conversor GreyhoundAPI Live (UK + Irlanda) e helpers do sincronizador.
+   Uso: node fonte/testes/greyhoundapi.test.js */
+'use strict';
+const assert = require('assert');
+const path = require('path');
+
+globalThis.G = {};
+const FONTE = path.resolve(__dirname, '..');
+['motor/util.js', 'motor/dominio.js', 'motor/remarks.js', 'motor/normalizar.js', 'motor/greyhoundapi.js', 'motor/perfil.js', 'motor/modelo.js', 'motor/comparacao-uk.js', 'motor/protocolo.js'].forEach((arq) => {
+  require(path.join(FONTE, arq));
+});
+const syncUk = require(path.resolve(__dirname, '..', '..', 'ferramentas', 'sincronizar-uk.js'));
+
+const G = globalThis.G;
+const gapi = G.motor.greyhoundapi;
+let passou = 0;
+function teste(nome, fn) {
+  try { fn(); passou++; }
+  catch (e) { console.error('FALHA:', nome, '\n', e && e.stack || e); process.exitCode = 1; }
+}
+
+// 1. Parsers básicos
+teste('lerGoingGapi interpreta formatos GB e IE corretamente', () => {
+  assert.strictEqual(gapi.lerGoingGapi('20'), 20);
+  assert.strictEqual(gapi.lerGoingGapi('-10'), -10);
+  assert.strictEqual(gapi.lerGoingGapi('0'), 0);
+  assert.strictEqual(gapi.lerGoingGapi('N'), 0);
+  assert.strictEqual(gapi.lerGoingGapi('Normal'), 0);
+  assert.strictEqual(gapi.lerGoingGapi('-.40 Slow'), -40);
+  assert.strictEqual(gapi.lerGoingGapi('+.10 Fast'), 10);
+  assert.strictEqual(gapi.lerGoingGapi('-0.20 Slow'), -20);
+  assert.strictEqual(gapi.lerGoingGapi(''), null);
+  assert.strictEqual(gapi.lerGoingGapi('Sand'), null);
+  assert.strictEqual(gapi.lerGoingGapi(null), null);
+});
+
+teste('parsearPremio, lerCombinada e lerCioGapi', () => {
+  assert.strictEqual(gapi.parsearPremio('1st €275 | 2nd €75 | 3rd €40'), 275);
+  assert.strictEqual(gapi.parsearPremio('1st £300 | Others £65'), 300);
+  assert.strictEqual(gapi.parsearPremio(''), null);
+
+  assert.deepStrictEqual(gapi.lerCombinada('(2-4) £8.15'), { traps: [2, 4], valor: 8.15 });
+  assert.deepStrictEqual(gapi.lerCombinada('(1-2-3) €23.26'), { traps: [1, 2, 3], valor: 23.26 });
+  assert.strictEqual(gapi.lerCombinada('(2-4-1) £0.00'), null);
+
+  assert.strictEqual(gapi.lerCioGapi('2026-08-03'), '2026-08-03');
+  assert.strictEqual(gapi.lerCioGapi('08.Jn.26'), '2026-06-08');
+  assert.strictEqual(gapi.lerCioGapi('(Ssn 03Aug26)'), '2026-08-03');
+  assert.strictEqual(gapi.lerCioGapi('Unknown'), null);
+  assert.strictEqual(gapi.lerCioGapi('Suppressed'), null);
+  assert.strictEqual(gapi.lerCioGapi(''), null);
+});
+
+teste('resolverPistaGapi mapeia pistas canônicas UK/IE e fallback consistente', () => {
+  const h = gapi.resolverPistaGapi('Harlow', 'GB');
+  assert.strictEqual(h.id, '69');
+  assert.strictEqual(h.pais, 'GB');
+
+  const w = gapi.resolverPistaGapi('Wolverhampton', 'GB');
+  assert.strictEqual(w.id, '99');
+  assert.strictEqual(w.nome, 'Dunstall Park');
+
+  const y = gapi.resolverPistaGapi('Youghal', 'IE');
+  assert.strictEqual(y.id, '59');
+  assert.strictEqual(y.pais, 'IRE');
+
+  const c = gapi.resolverPistaGapi('Curraheen Park', 'IE');
+  assert.strictEqual(c.id, '42');
+  assert.strictEqual(c.pais, 'IRE');
+
+  const d = gapi.resolverPistaGapi('Derry', 'IE');
+  assert.strictEqual(d.id, 'rp:derry');
+  assert.strictEqual(d.pais, 'IRE');
+});
+
+// 2. Helpers puros do sincronizador
+teste('helpers do sincronizador calculam corpos, posSplit e H2H real', () => {
+  assert.deepStrictEqual(syncUk.formatarCorpos(0.01), { by: 'shd', cp: 0.125 });
+  assert.deepStrictEqual(syncUk.formatarCorpos(0.02), { by: 'hd', cp: 0.25 });
+  assert.deepStrictEqual(syncUk.formatarCorpos(0.10), { by: '1¼', cp: 1.25 });
+
+  const raceMock = {
+    race_id: 9001,
+    region: 'GB',
+    track: { track_id: 3159831863, name: 'Harlow', region: 'GB' },
+    distance_m: 415,
+    grade: 'A7',
+    race_type: 'Flat',
+    going: '20',
+    scheduled_start: { local: '2026-12-09T13:54:00+00:00', utc: '2026-12-09T13:54:00Z' },
+    result: {
+      prize_money: '1st £120 | Others £45',
+      forecast_dividend: '(2-3) £9.40',
+      tricast_dividend: '(2-3-1) £27.10',
+      positions: [
+        { position: 1, trap: 2, dog_id: 101, dog_name: 'Salems Banshee', trainer: { name: 'S A Clark' }, sp: { fraction: '11/4', decimal: 3.75 }, sectional_s: 4.94, run_time_s: 27.02, adjusted_time_s: 27.22, weight_kg: 26.6, avg_speed_kmh: 55.29, betfair: { back_price: 4.7, lay_price: 4.8 } },
+        { position: 2, trap: 3, dog_id: 102, dog_name: 'Tommys Birdy', trainer: { name: 'J Doe' }, sp: { fraction: '2/1', decimal: 3.0 }, sectional_s: 4.88, run_time_s: 27.12, adjusted_time_s: 27.32, weight_kg: 28.0, avg_speed_kmh: 54.9 },
+        { position: 3, trap: 1, dog_id: 103, dog_name: 'Fast Lad', trainer: { name: 'A Smith' }, sp: { fraction: '5/1', decimal: 6.0 }, sectional_s: 5.02, run_time_s: 27.30, adjusted_time_s: 27.50, weight_kg: 31.1 },
+        { position: 4, trap: 4, dog_id: 104, dog_name: 'Late Runner', trainer: { name: 'B Jones' }, sp: { fraction: '8/1', decimal: 9.0 }, sectional_s: 5.15, run_time_s: 27.42, adjusted_time_s: 27.62, weight_kg: 32.0 }
+      ]
+    }
+  };
+
+  const run1 = syncUk.extrairRunDoResultado(raceMock, 101);
+  assert.strictEqual(run1.pos, 1);
+  assert.strictEqual(run1.ps, 2); // 4.94 foi 2º split (4.88 foi 1º)
+  assert.strictEqual(run1.by, '1¼');
+  assert.strictEqual(run1.out, 'Tommys Birdy');
+  assert.strictEqual(run1.bfB, 4.7);
+  assert.strictEqual(run1.kmh, 55.29);
+
+  const run2 = syncUk.extrairRunDoResultado(raceMock, 102);
+  assert.strictEqual(run2.pos, 2);
+  assert.strictEqual(run2.ps, 1);
+  assert.strictEqual(run2.fav, 1); // menor SP (3.0)
+  assert.strictEqual(run2.out, 'Salems Banshee');
+
+  const h2h = syncUk.calcularH2HCorrida(
+    { dt: '2026-12-14', h: '10:32', runners: [{ t: 2, did: 101, nr: 0 }, { t: 3, did: 102, nr: 0 }] },
+    {},
+    { '101': { runs: [run1] }, '102': { runs: [run2] } }
+  );
+  assert.strictEqual(h2h.length, 1);
+  assert.strictEqual(h2h[0].a, 2);
+  assert.strictEqual(h2h[0].b, 3);
+  assert.strictEqual(h2h[0].vA, 1);
+  assert.strictEqual(h2h[0].vB, 0);
+  assert.strictEqual(h2h[0].j[0].pA, 1);
+  assert.strictEqual(h2h[0].j[0].pB, 2);
+});
+
+// 3. Conversão completa + unificação com Racing Post + análise e protocolo + atualização de campos vivos
+teste('converterPacote unifica com banco existente, alimenta modelo/protocolo e atualiza Betfair/clima', () => {
+  const banco = G.motor.bancoVazio();
+  // Pré-popula com captura existente do Racing Post (ids numéricos RP!)
+  G.motor.mesclar(banco, {
+    vazio: false,
+    pistas: [{ id: '69', nome: 'Harlow', abrev: 'Hrlw', pais: 'GB' }],
+    caes: [{ id: '555111', nome: 'Salems Banshee', sexo: 'B', atualizado: 1797000000000 }],
+    corridas: [{
+      id: '2240100', pistaId: '69', pista: 'Harlow', pais: 'GB', data: '2026-12-14', hora: '10:32',
+      numero: 1, grade: 'A7', distancia: 415, tipo: 'F',
+      corredores: [{ trap: 2, dogId: '555111', nome: 'Salems Banshee', vago: false, reserva: false, naoCorre: false }],
+      fontes: { lista: 1797000000000, card: 1797000000000, form: 0, stats: 0 }
+    }],
+    resultados: [],
+    runs: []
+  });
+
+  function mkRuns(baseT) {
+    return [
+      { rid: 8001, dt: '2026-12-09', h: '13:54', p: 'Harlow', reg: 'GB', d: 415, gr: 'A7', tp: 'F', t: 2, pos: 1, emp: 0, gng: '20', rt: baseT - 0.2, c: baseT, sec: 4.94, ps: 2, wt: 26.6, sp: '11/4', spD: 3.75, fav: 0, bfB: 4.2, bfL: 4.3, kmh: 55.2, tv: baseT - 0.2, by: '1¼', cp: 1.25, out: 'Rival X' },
+      { rid: 8002, dt: '2026-12-02', h: '14:12', p: 'Harlow', reg: 'GB', d: 415, gr: 'A7', tp: 'F', t: 2, pos: 2, emp: 0, gng: '0', rt: baseT + 0.15, c: null, sec: 4.99, ps: 3, wt: 26.4, sp: '3/1', spD: 4.0, fav: 0, tv: baseT + 0.05, by: '1¼', cp: 1.25, out: 'Winner Y' },
+      { rid: 8003, dt: '2026-11-25', h: '11:30', p: 'Harlow', reg: 'GB', d: 415, gr: 'A6', tp: 'F', t: 1, pos: 3, emp: 0, gng: '-10', rt: baseT + 0.30, c: baseT + 0.20, sec: 5.01, ps: 4, wt: 26.5, sp: '5/1', spD: 6.0, fav: 0, tv: baseT + 0.02, by: '2¼', cp: 2.25, out: 'Winner Z' }
+    ];
+  }
+
+  const pacote = {
+    v: 1,
+    geradoEm: 1797260000000,
+    fonte: 'greyhoundapi-live',
+    pistas: {
+      '3159831863': {
+        id: 3159831863, nome: 'Harlow', reg: 'GB',
+        dists: [{ d: 415, n: 12000, t: [[1, 2100, 17.5], [2, 1950, 16.25], [3, 1900, 15.83], [4, 2050, 17.08], [5, 1800, 15.0], [6, 2200, 18.33]] }]
+      }
+    },
+    treinadores: {
+      '4236643945': { id: 4236643945, nome: 'S A Clark', r12: 1321, w12: 237, p12: 17.94, pistas: { Harlow: [186, 1106] } }
+    },
+    caes: {
+      '10564159': { id: 10564159, nome: 'Salems Banshee', sex: 'b', cor: 'f', nasc: '2024-09-01', cio: '2026-08-03', pai: 'Orchestrate', mae: 'Stellas Fruity', dono: 'Miss S A Clark', tr: 'S A Clark', trId: 4236643945, car: { r: 33, w: 5, p: 15.15, ult: '2026-12-09', dUlt: 5, gr: [['A7', 20, 4], ['A6', 13, 1]] }, runs: mkRuns(27.10) },
+      '711487834': { id: 711487834, nome: 'Tommys Birdy', sex: 'b', cor: 'bk', nasc: '2023-05-01', cio: '', pai: 'Sire B', mae: 'Dam B', dono: 'Mr B', tr: 'J Doe', car: { r: 40, w: 6, p: 15.0, ult: '2026-12-08', dUlt: 6, gr: [['A7', 25, 4]] }, runs: mkRuns(27.35) },
+      '1399706255': { id: 1399706255, nome: 'Besties Boy', sex: 'd', cor: 'bk', nasc: '2023-01-01', cio: '', pai: 'Sire C', mae: 'Dam C', tr: 'A Smith', car: { r: 22, w: 3, p: 13.6, ult: '2026-12-07', dUlt: 7, gr: [['A7', 12, 2]] }, runs: mkRuns(27.55) }
+    },
+    corridas: [
+      {
+        rid: 3267191490, reg: 'GB', trId: 3159831863, pista: 'Harlow', dt: '2026-12-14', h: '10:32',
+        utc: '2026-12-14T10:32:00Z', num: 1, gr: 'A7', d: 415, tp: 'F', hp: 0, gng: '', pr: '1st £120', st: 'scheduled',
+        w: { t: 10.4, hum: 88, v: 15.5, raj: 28.8, dir: 'SW', p: 0, cond: 'overcast', r6: 0.2, r24: 0.2 },
+        mkt: { id: '1.266841125', ts: 1797260000000, r: { '2': [3.4, 3.5], '3': [4.2, 4.4], '4': [6.8, 7.2] } },
+        h2h: [{ a: 2, b: 3, vA: 2, vB: 1, e: 0, j: [{ dt: '2026-12-01', p: 'Harlow', d: 415, gr: 'A7', pA: 1, pB: 3, tA: 27.10, tB: 27.38 }] }],
+        runners: [
+          { t: 2, did: 10564159, n: 'Salems Banshee', sex: 'b', cor: 'f', nasc: '2024-09-01', tr: 'S A Clark', trId: 4236643945, dono: 'Miss S A Clark', wt: 26.6, dwt: 0.6, dUlt: 5, hpM: 0, nr: 0 },
+          { t: 3, did: 711487834, n: 'Tommys Birdy', sex: 'b', cor: 'bk', nasc: '2023-05-01', tr: 'J Doe', wt: 28.0, dwt: -0.2, dUlt: 6, hpM: 0, nr: 0 },
+          { t: 4, did: 1399706255, n: 'Besties Boy', sex: 'd', cor: 'bk', nasc: '2023-01-01', tr: 'A Smith', wt: 31.2, dwt: 0.0, dUlt: 7, hpM: 0, nr: 0 }
+        ]
+      }
+    ],
+    resultados: [
+      {
+        rid: 4174256435, reg: 'IE', trId: 2176379294, pista: 'Youghal', dt: '2026-12-14', h: '11:09',
+        utc: '2026-12-14T11:09:00Z', num: 1, gr: 'A6', d: 480, tp: 'F', hp: 0, gng: '-.40 Slow',
+        pr: '1st €275 | 2nd €75', fc: '(4-2) €11.50', tc: '(4-2-1) €35.00',
+        pos: [
+          { p: 1, t: 4, did: 3709916007, n: 'Glenfinn Wild', tr: 'K Cronin', sp: '5/2', spD: 3.5, fav: 1, rt: 30.52, c: 30.12, wt: 29.5, kmh: 56.62, by: '2', cp: 2 },
+          { p: 2, t: 2, did: 3709916008, n: 'Irish Rival', tr: 'M Walsh', sp: '4/1', spD: 5.0, fav: 0, rt: 30.68, c: 30.28, wt: 30.1, by: '2', cp: 2 }
+        ],
+        nr: []
+      }
+    ]
+  };
+
+  const lote = gapi.converterPacote(pacote, banco);
+  assert.strictEqual(lote.vazio, false);
+  G.motor.mesclar(banco, lote);
+
+  // Unificou com o raceId e dogId já existentes do Racing Post!
+  const cor = banco.corridas['2240100'];
+  assert.ok(cor, 'deve unificar a corrida no id RP 2240100');
+  assert.strictEqual(cor.fontes.form > 0, true);
+  assert.strictEqual(cor.fontes.stats > 0, true);
+  assert.strictEqual(cor.clima.tempC, 10.4);
+  assert.strictEqual(cor.mercadoBf.runners[2].back, 3.4);
+  assert.strictEqual(cor.h2h.length, 1);
+  assert.strictEqual(cor.stats.trapsRecentes[6].v, 2200);
+  assert.strictEqual(cor.stats.porCao[2].grade.v, 4);
+
+  const cao = banco.caes['555111'];
+  assert.ok(cao, 'deve unificar o galgo no id RP 555111');
+  assert.strictEqual(cao.dono, 'Miss S A Clark');
+  assert.strictEqual(cao.cio, '2026-08-03');
+  assert.strictEqual(cao.carreira.corridas, 33);
+  assert.strictEqual(cao.treinadorStats.corridas12m, 1321);
+
+  const pista = banco.pistas['69'];
+  assert.ok(pista && Array.isArray(pista.trapsPorDist) && pista.trapsPorDist[0].dist === 415);
+
+  // Resultado da Irlanda (IE -> IRE) com going -.40 Slow -> -40 e forecast/tricast
+  const resIe = banco.resultados['gapi:4174256435'];
+  assert.ok(resIe);
+  assert.strictEqual(resIe.pais, 'IRE');
+  assert.strictEqual(resIe.pistaId, '59');
+  assert.strictEqual(resIe.going, -40);
+  assert.strictEqual(resIe.premio, 275);
+  assert.deepStrictEqual(resIe.forecast, { traps: [4, 2], valor: 11.5 });
+
+  // Motor analisa + protocolo + comparação técnica UK sem NaN/undefined
+  const acesso = {
+    cao: (id) => banco.caes[id] || null,
+    runsDe: (id) => Object.values(banco.runs[id] || {}).sort((a, b) => (b.inicio || 0) - (a.inicio || 0)),
+    pista: (id) => banco.pistas[id] || null,
+    resultado: (id) => banco.resultados[id] || null
+  };
+  const an = G.motor.analisar(cor, acesso);
+  assert.strictEqual(an.ok, true);
+  assert.strictEqual(an.ranking[0], 2, 'Salems Banshee (27.10s) deve liderar o ranking');
+  const prot = G.motor.protocolo(cor, an, acesso, {});
+  assert.strictEqual(prot.ok, true);
+  assert.ok(!/undefined|NaN/.test(JSON.stringify(an)));
+  assert.ok(!/undefined|NaN/.test(prot.textoFormatado));
+
+  const compUk = G.motor.compararTemposUk(cor, an, acesso, 2, 3);
+  assert.strictEqual(compUk.ok, true);
+  assert.strictEqual(compUk.conclusao.preferido, 'A');
+
+  // Atualização mais recente (20 min depois) deve atualizar Betfair Exchange e clima!
+  const pacote2 = JSON.parse(JSON.stringify(pacote));
+  pacote2.geradoEm = 1797261200000;
+  pacote2.corridas[0].mkt.r['2'] = [2.9, 2.98];
+  pacote2.corridas[0].w.t = 11.2;
+  const lote2 = gapi.converterPacote(pacote2, banco);
+  G.motor.mesclar(banco, lote2);
+  assert.strictEqual(banco.corridas['2240100'].mercadoBf.runners[2].back, 2.9);
+  assert.strictEqual(banco.corridas['2240100'].clima.tempC, 11.2);
+});
+
+if (!process.exitCode) {
+  console.log('greyhoundapi.test.js: ' + passou + ' testes passaram.');
+}

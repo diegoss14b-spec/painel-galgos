@@ -53,6 +53,7 @@
       var vazio = !G.banco.contagens().corridas && !G.banco.contagens().caes;
       if (vazio && G.EXEMPLO && lerPref('galgos:semExemplo', '') !== '1') G.carregarExemplo();
       G.ponte.iniciar();
+      if (G.uk && G.uk.iniciar) G.uk.iniciar();
       if (G.gbgb && G.gbgb.iniciar) G.gbgb.iniciar();
       if (G.aus && G.aus.iniciar) G.aus.iniciar();
       window.addEventListener('hashchange', G.desenhar);

@@ -148,17 +148,25 @@
     }, { id: idBotao || 'btn-sync-aus', desabilitado: rodando, titulo: 'Sincroniza cards pré-live e resultados encerrados da Austrália (também roda sozinho a cada 20 min)' });
   }
 
+  function acaoUk(idBotao) {
+    if (!G.uk || typeof G.uk.sincronizar !== 'function') return null;
+    var rodando = !!G.uk.estado.rodando;
+    return c.botao(rodando ? 'Atualizando UK/IRL…' : 'Atualizar UK & Irlanda', function () {
+      G.uk.sincronizar({ forcar: true });
+    }, { id: idBotao || 'btn-sync-uk', desabilitado: rodando, titulo: 'Sincroniza cards pré-live, carreiras e resultados de UK e Irlanda via GreyhoundAPI Live (também roda sozinho a cada 20 min)' });
+  }
+
   function render(ctx) {
     var totalBanco = Object.keys((G.banco.dados && G.banco.dados.resultados) || {}).length;
     if (!totalBanco) {
       return {
         titulo: 'Resultados',
-        acoes: [acaoAus('btn-sync-aus'), acaoGbgb(null, 'btn-sync-gbgb')],
+        acoes: [acaoUk('btn-sync-uk'), acaoAus('btn-sync-aus'), acaoGbgb(null, 'btn-sync-gbgb')],
         corpo: c.vazio('Ainda não há resultados no painel',
-          'Reino Unido (GBGB) e Austrália (RaceHub via GitHub Actions) atualizam automaticamente a cada 20 minutos — ou clique nos botões abaixo agora. Para pistas da Irlanda, abra Results → "full meeting results" no site com a captura ligada.',
+          'Reino Unido, Irlanda (GreyhoundAPI Live) e Austrália (RaceHub) atualizam automaticamente a cada 20 minutos — ou clique nos botões abaixo agora.',
+          acaoUk('btn-sync-uk-vazio'),
           acaoAus('btn-sync-aus-vazio'),
-          acaoGbgb(null, 'btn-sync-gbgb-vazio'),
-          h('a', { class: 'btn', href: G.url('dados') }, 'Como capturar na Irlanda'))
+          acaoGbgb(null, 'btn-sync-gbgb-vazio'))
       };
     }
 
@@ -320,18 +328,23 @@
     });
 
     corpo.push(c.secao('Corridas com resultado', m.linhas.length + (m.linhas.length === 1 ? ' corrida' : ' corridas'), tabRes));
-    if ((G.gbgb && G.gbgb.estado.ultimoOk) || (G.aus && (G.aus.estado.ultimoOk || G.aus.estado.ultimoGeradoEm))) {
+    if ((G.uk && (G.uk.estado.ultimoOk || G.uk.estado.ultimoGeradoEm)) || (G.gbgb && G.gbgb.estado.ultimoOk) || (G.aus && (G.aus.estado.ultimoOk || G.aus.estado.ultimoGeradoEm))) {
+      var infoUkRes = G.uk && typeof G.uk.infoIdade === 'function' ? G.uk.infoIdade() : null;
+      var txtUkRodape = infoUkRes && infoUkRes.geradoTxt
+        ? 'Pacote UK/IRL gerado em ' + infoUkRes.geradoTxt + ' (há ' + infoUkRes.idadeDadosTxt +
+          (infoUkRes.consultadoTxt ? ', consulta HTTP há ' + infoUkRes.consultadoTxt : '') + '). '
+        : '';
       var txtAusRodape = infoAusRes && infoAusRes.geradoTxt
         ? 'Pacote AUS gerado em ' + infoAusRes.geradoTxt + ' (há ' + infoAusRes.idadeDadosTxt +
           (infoAusRes.consultadoTxt ? ', consulta HTTP há ' + infoAusRes.consultadoTxt : '') + '). '
         : '';
       corpo.push(h('p', { class: 'fraco pequeno' },
-        txtAusRodape + 'Reino Unido (GBGB) consultado a cada 20 min; pistas da Irlanda vêm pela captura passiva no site.'));
+        txtUkRodape + txtAusRodape + 'Sincronização automática a cada 20 min (GreyhoundAPI Live, RaceHub AUS e GBGB).'));
     }
 
     return {
       titulo: 'Resultados',
-      acoes: [acaoAus('btn-sync-aus'), acaoGbgb(st.escopo === 'dia' ? st.data : null, 'btn-sync-gbgb')],
+      acoes: [acaoUk('btn-sync-uk'), acaoAus('btn-sync-aus'), acaoGbgb(st.escopo === 'dia' ? st.data : null, 'btn-sync-gbgb')],
       corpo: corpo
     };
   }

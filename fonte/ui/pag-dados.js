@@ -81,6 +81,14 @@
         c.botao('Remover os dados incluídos', function () { G.gravarPref('galgos:semExemplo', '1'); B.limpar().then(function () { c.toast('Dados incluídos removidos.'); G.atualizar(); }); }, { tipo: 'fantasma', pequeno: true, id: 'remover-exemplo' })));
     }
 
+    var infoUk = G.uk && typeof G.uk.infoIdade === 'function' ? G.uk.infoIdade() : null;
+    if (infoUk && (infoUk.nivel === 'critico' || infoUk.nivel === 'alerta')) {
+      avisos.push(c.aviso(infoUk.nivel === 'critico' ? 'serio' : 'alerta',
+        h('strong', null, infoUk.nivel === 'critico' ? 'Pacote UK & Irlanda defasado: ' : 'Atenção à idade dos dados de UK & Irlanda: '),
+        'dados gerados em ' + infoUk.geradoTxt + ' (há ' + infoUk.idadeDadosTxt + ')' +
+        (infoUk.consultadoTxt ? ' · última consulta HTTP há ' + infoUk.consultadoTxt + '.' : '.')));
+    }
+
     var infoAus = G.aus && typeof G.aus.infoIdade === 'function' ? G.aus.infoIdade() : null;
     if (infoAus && (infoAus.nivel === 'critico' || infoAus.nivel === 'alerta')) {
       avisos.push(c.aviso(infoAus.nivel === 'critico' ? 'serio' : 'alerta',
@@ -90,6 +98,12 @@
     }
 
     var corte = (function () { var d = new Date(Date.now() - 30 * 86400000); return d.getFullYear() + '-' + (d.getMonth() < 9 ? '0' : '') + (d.getMonth() + 1) + '-' + (d.getDate() < 10 ? '0' : '') + d.getDate(); })();
+
+    var subUk = infoUk && (infoUk.geradoEm || infoUk.consultadoEm)
+      ? h('span', { class: 'pequeno mudo num' },
+          'Última consulta HTTP: ' + (infoUk.consultadoTxt ? 'há ' + infoUk.consultadoTxt : '–') +
+          ' · Dados do pacote UK/IRL gerados: ' + (infoUk.geradoTxt ? infoUk.geradoTxt + ' (há ' + infoUk.idadeDadosTxt + ')' : 'ainda não lido'))
+      : null;
 
     var subAus = infoAus && (infoAus.geradoEm || infoAus.consultadoEm)
       ? h('span', { class: 'pequeno mudo num' },
@@ -104,12 +118,17 @@
         h('div', { class: 'painel pilha pilha--p' },
           h('div', { class: 'linha linha--entre' },
             h('div', { class: 'pilha', style: { gap: '2px' } },
+              h('span', { class: 'mudo' }, 'Reino Unido & Irlanda (GreyhoundAPI Live): cards do dia e próximos, carreira completa dos galgos, clima, Betfair Exchange, confrontos H2H, traps históricos por pista e resultados oficiais.'),
+              subUk),
+            G.uk ? c.botao(G.uk.estado.rodando ? 'Sincronizando UK/IRL…' : 'Atualizar UK & Irlanda agora', function () { G.uk.sincronizar({ forcar: true }); }, { tipo: 'primario', id: 'btn-sync-uk-dados', desabilitado: !!G.uk.estado.rodando }) : null),
+          h('div', { class: 'linha linha--entre', style: { 'padding-top': '8px', 'border-top': '1px solid var(--borda)' } },
+            h('div', { class: 'pilha', style: { gap: '2px' } },
               h('span', { class: 'mudo' }, 'Austrália (8 boxes): corridas do dia com fichas completas (tempos, splits, PIR nas curvas, odds) e resultados oficiais encerrados via RaceHub.'),
               subAus),
             G.aus ? c.botao(G.aus.estado.rodando ? 'Sincronizando AUS…' : 'Atualizar Austrália agora', function () { G.aus.sincronizar({ forcar: true }); }, { id: 'btn-sync-aus-dados', desabilitado: !!G.aus.estado.rodando }) : null),
           h('div', { class: 'linha linha--entre', style: { 'padding-top': '8px', 'border-top': '1px solid var(--borda)' } },
-            h('span', { class: 'mudo' }, 'Reino Unido (GBGB): consulta direta à API oficial (api.gbgb.org.uk) para preencher resultados encerrados das pistas britânicas.'),
-            G.gbgb ? c.botao(G.gbgb.estado.rodando ? 'Consultando GBGB…' : 'Atualizar UK (GBGB) agora', function () { G.gbgb.sincronizar({ forcar: false }); }, { id: 'btn-sync-gbgb-dados', desabilitado: !!G.gbgb.estado.rodando }) : null))),
+            h('span', { class: 'mudo' }, 'Reino Unido (GBGB complemento): consulta direta à API oficial (api.gbgb.org.uk) para resultados e observações textuais das pistas britânicas.'),
+            G.gbgb ? c.botao(G.gbgb.estado.rodando ? 'Consultando GBGB…' : 'Atualizar GBGB agora', function () { G.gbgb.sincronizar({ forcar: false }); }, { id: 'btn-sync-gbgb-dados', desabilitado: !!G.gbgb.estado.rodando }) : null))),
       c.secao('Importar capturas ou cópia de segurança (.json)', 'no celular, importe aqui arquivos gerados no computador ou salve seu backup',
         h('div', { class: 'painel linha' },
           c.botao('Escolher arquivo .json…', function () { entrada.click(); }, { tipo: 'primario', id: 'escolher-arquivo' }),

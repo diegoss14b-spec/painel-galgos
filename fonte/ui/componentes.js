@@ -346,7 +346,11 @@
         { chave: 'dist', rotulo: 'Dist', classe: 'num', valor: function (r) { return r.dist; }, celula: function (r) { return r.dist ? r.dist + 'm' : '–'; } },
         { chave: 'trap', rotulo: 'Trap', classe: 'centro', valor: function (r) { return r.trap; }, celula: function (r) { return r.trap ? c.trap(r.trap, { tam: 'p', pais: opc.pais || (/^au:/i.test(String(r.pistaId || '')) ? 'AUS' : null) }) : '–'; } },
         { chave: 'split', rotulo: 'Secc.', classe: 'num', dica: 'Tempo seccional: da largada até cruzar a linha pela primeira vez', valor: function (r) { return r.split; }, celula: function (r) { return G.fmt.tempo(r.split); } },
-        { chave: 'curvas', rotulo: 'Curvas', dica: 'Posição em cada curva', celula: function (r) { return r.curvas || '–'; } },
+        { chave: 'curvas', rotulo: 'Curvas', dica: 'Posição em cada curva (ou 1ª marca estimada pelo ranking de seccionais quando só há split)', celula: function (r) {
+          if (r.curvas) return r.curvas;
+          if (r.posSplit >= 1 && r.posSplit <= 6) return h('span', { class: 'fraco pequeno', title: 'Posição na 1ª marca estimada pelo ranking de seccionais da corrida (sem leitura completa das curvas)' }, '1ª:' + r.posSplit + 'º');
+          return '–';
+        } },
         { chave: 'rec', rotulo: 'Rec', classe: 'centro', dica: 'Posições ganhas (▲) ou perdidas (▼) da 1ª marca até a chegada', dirInicial: -1, valor: function (r) { var rt = G.motor && G.motor.ritmoRun ? G.motor.ritmoRun(r) : null; return rt ? rt.rec : null; }, celula: function (r) { return c.rec(r); } },
         { chave: 'pos', rotulo: 'Pos', classe: 'centro', valor: function (r) { return r.pos; }, celula: function (r) { return r.pos ? h('span', { class: r.pos === 1 ? 'forte' : null }, r.pos + 'º') : (r.posTxt || '–'); } },
         { chave: 'corpos', rotulo: 'Dif', classe: 'num', dica: 'Corpos de diferença para o vencedor (ou para o segundo, se venceu)', valor: function (r) { return r.corpos; }, celula: function (r) { return r.byTxt || '–'; } },
@@ -355,9 +359,16 @@
         { chave: 'tv', rotulo: 'T.venc', classe: 'num', dica: 'Tempo do vencedor', valor: function (r) { return r.tempoVenc; }, celula: function (r) { return G.fmt.tempo(r.tempoVenc); } },
         { chave: 'going', rotulo: 'Going', classe: 'num', dica: 'Estado da pista (going) em centésimos de segundo: negativo = pista lenta naquele dia, positivo = pista rápida, N = normal. O tempo calculado já desconta isso.', valor: function (r) { return r.going; }, celula: function (r) { return r.going === null || r.going === undefined ? '–' : r.going === 0 ? 'N' : (r.going > 0 ? '+' : '') + r.going; } },
         { chave: 'peso', rotulo: 'Peso', classe: 'num', valor: function (r) { return r.peso; }, celula: function (r) { return r.peso ? r.peso.toFixed(1) : '–'; } },
-        { chave: 'sp', rotulo: 'SP', classe: 'num', dica: 'Odd de fechamento (starting price)', valor: function (r) { return r.spDec; }, celula: function (r) { return r.sp || '–'; } },
+        { chave: 'sp', rotulo: 'SP', classe: 'num', dica: 'Odd de fechamento (starting price) e cotação Betfair Exchange quando disponível', valor: function (r) { return r.spDec; }, celula: function (r) {
+          var txt = r.sp || (r.bfBack ? 'BF ' + r.bfBack.toFixed(2) : '–');
+          var dicaBf = r.bfBack ? ('Betfair Back ' + r.bfBack.toFixed(2) + (r.bfLay ? ' / Lay ' + r.bfLay.toFixed(2) : '')) : null;
+          return dicaBf ? h('span', { title: dicaBf }, txt) : txt;
+        } },
         { chave: 'grade', rotulo: 'Cat.', celula: function (r) { return r.trial ? h('span', { class: 'fraco', title: 'Trial: treino cronometrado' }, r.grade || 'T') : (r.grade || '–'); } },
-        { chave: 'calc', rotulo: 'T.calc', classe: 'num', dica: 'Tempo calculado do galgo, já ajustado pelo estado da pista. Menor é melhor.', valor: function (r) { return r.calc; }, celula: function (r) { return h('span', { class: 'forte' }, G.fmt.tempo(r.calc)); } }
+        { chave: 'calc', rotulo: 'T.calc', classe: 'num', dica: 'Tempo calculado do galgo, já ajustado pelo estado da pista. Menor é melhor.', valor: function (r) { return r.calc; }, celula: function (r) {
+          var tit = r.velKmh ? ('Velocidade média: ' + r.velKmh.toFixed(1) + ' km/h') : null;
+          return h('span', { class: 'forte', title: tit }, G.fmt.tempo(r.calc));
+        } }
       ],
       linhas: runs
     });

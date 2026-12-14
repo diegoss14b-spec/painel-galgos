@@ -1907,11 +1907,15 @@
   // ---------- pista ----------
   function juntarPista(st, inc) {
     ['nome', 'abrev', 'pais'].forEach(function (k) { if (entra(st[k], inc[k], 0, 0)) st[k] = inc[k]; });
+    if (proprio(inc, 'trapsPorDist') && Array.isArray(inc.trapsPorDist) && inc.trapsPorDist.length && !igual(st.trapsPorDist, inc.trapsPorDist)) {
+      st.trapsPorDist = inc.trapsPorDist;
+    }
     extras(st, inc);
   }
 
   // ---------- cão ----------
   var CAMPOS_CAO = ['nome', 'sexo', 'cor', 'nascimento', 'pai', 'mae', 'treinador', 'cio'];
+  var EXTRAS_CAO_VIVOS = ['dono', 'carreira', 'diasDescanso', 'treinadorStats'];
   function juntarCao(st, inc) {
     var tsS = limpo(st.atualizado, 'n') || 0, tsI = inc.atualizado || 0;
     CAMPOS_CAO.forEach(function (k) {
@@ -1921,6 +1925,9 @@
       }
       if (entra(st[k], inc[k], tsS, tsI)) st[k] = inc[k];
     });      // campo não nulo mais novo vence
+    EXTRAS_CAO_VIVOS.forEach(function (k) {
+      if (proprio(inc, k) && entra(st[k], inc[k], tsS, tsI)) st[k] = inc[k];
+    });
     st.completo = st.completo === true || inc.completo === true;       // ficha vitalícia capturada uma vez vale para sempre
     st.atualizado = Math.max(tsS, tsI);
     extras(st, inc);
@@ -1928,7 +1935,9 @@
 
   // ---------- corrida ----------
   var CAMPOS_CORRIDA = ['pistaId', 'pista', 'pais', 'data', 'hora', 'numero', 'grade', 'distancia', 'tipo', 'tipoDesc', 'premio'];
+  var EXTRAS_CORRIDA_VIVOS = ['clima', 'mercadoBf', 'h2h'];
   var CAMPOS_CORREDOR = ['nome', 'comentario', 'topSpeed', 'previsaoRP', 'formaCurta', 'treinador', 'semente', 'handicapM'];
+  var EXTRAS_CORREDOR_VIVOS = ['bfBack', 'bfLay', 'pesoAtual', 'pesoDelta', 'diasDescanso', 'treinadorStats', 'spFonte'];
 
   function novoCorredor(ic, trap) {
     var c = moldeCorredor(trap);
@@ -1938,6 +1947,9 @@
   }
   function juntarCorredor(sc, ic, tsS, tsI, tsCardS, tsCardI) {
     CAMPOS_CORREDOR.forEach(function (k) { if (entra(sc[k], ic[k], tsS, tsI)) sc[k] = ic[k]; });
+    EXTRAS_CORREDOR_VIVOS.forEach(function (k) {
+      if (proprio(ic, k) && entra(sc[k], ic[k], tsS, tsI)) sc[k] = ic[k];
+    });
     // SP previsto: texto e decimal andam juntos
     if (entra(sc.spPrev, ic.spPrev, tsS, tsI)) { sc.spPrev = ic.spPrev; sc.spPrevDec = ic.spPrevDec; }
     else if (sc.spPrev === ic.spPrev && vazio(sc.spPrevDec) && !vazio(ic.spPrevDec)) sc.spPrevDec = ic.spPrevDec;
@@ -2007,6 +2019,9 @@
     // idade de cada lado: a captura mais recente entre as quatro páginas (resultados e ficha do cão não contam: 0)
     var tsS = Math.max(fs.lista, fs.card, fs.form, fs.stats), tsI = Math.max(fi.lista, fi.card, fi.form, fi.stats);
     CAMPOS_CORRIDA.forEach(function (k) { if (entra(st[k], inc[k], tsS, tsI)) st[k] = inc[k]; });
+    EXTRAS_CORRIDA_VIVOS.forEach(function (k) {
+      if (proprio(inc, k) && entra(st[k], inc[k], tsS, tsI)) st[k] = inc[k];
+    });
     // título: nome de verdade vence 'Race N', venha de onde vier (a página de resultados troca nomes por 'Race N')
     if (inc.titulo !== null && !vazio(st.titulo) && GENERICO.test(st.titulo) !== GENERICO.test(inc.titulo)) { if (GENERICO.test(st.titulo)) st.titulo = inc.titulo; }
     else if (entra(st.titulo, inc.titulo, tsS, tsI)) st.titulo = inc.titulo;

@@ -83,15 +83,23 @@
   function urlCorrida(corrida, aba) {
     if (corrida && typeof corrida.urlFonte === 'string' && /^https?:\/\//i.test(corrida.urlFonte)) return corrida.urlFonte;
     if (!corrida || !corrida.data || !corrida.id) return ORIGEM_SITE + '/racecards';
+    var cid = String(corrida.id);
+    if (!/^\d+$/.test(cid)) {
+      return ORIGEM_SITE + '/racecards/' + encodeURIComponent(String(corrida.data)) + '/' + encodeURIComponent(slugPista(corrida));
+    }
     var tab = String(aba || 'form').toLowerCase();
     var sufixo = (tab === 'form' || tab === 'stats' || tab === 'predictor' || tab === 'smart-view') ? ('/' + tab) : '';
-    return ORIGEM_SITE + '/racecards/' + encodeURIComponent(String(corrida.data)) + '/' + encodeURIComponent(slugPista(corrida)) + '/' + encodeURIComponent(String(corrida.id)) + sufixo;
+    return ORIGEM_SITE + '/racecards/' + encodeURIComponent(String(corrida.data)) + '/' + encodeURIComponent(slugPista(corrida)) + '/' + encodeURIComponent(cid) + sufixo;
   }
   /** Endereço do resultado de uma corrida no site. */
   function urlResultado(corrida) {
     if (corrida && typeof corrida.urlFonte === 'string' && /^https?:\/\//i.test(corrida.urlFonte)) return corrida.urlFonte;
     if (!corrida || !corrida.data || !corrida.id) return ORIGEM_SITE + '/results';
-    return ORIGEM_SITE + '/results/' + encodeURIComponent(String(corrida.data)) + '/' + encodeURIComponent(slugPista(corrida)) + '/' + encodeURIComponent(String(corrida.id));
+    var cid = String(corrida.id);
+    if (!/^\d+$/.test(cid)) {
+      return ORIGEM_SITE + '/results/' + encodeURIComponent(String(corrida.data)) + '/' + encodeURIComponent(slugPista(corrida));
+    }
+    return ORIGEM_SITE + '/results/' + encodeURIComponent(String(corrida.data)) + '/' + encodeURIComponent(slugPista(corrida)) + '/' + encodeURIComponent(cid);
   }
   /** Link que leva a aba do site (a mesma já ligada ao painel) para uma corrida. Com a captura ligada, ela entra no painel na hora. */
   function linkCorrida(corrida, aba, rotulo, classe) {

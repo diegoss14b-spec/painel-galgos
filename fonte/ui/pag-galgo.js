@@ -175,6 +175,7 @@
     // Linha de fatos com destaque para a idade
     var sexoTxt = cao.sexo === 'D' ? 'macho' : cao.sexo === 'B' ? 'fêmea' : null;
     var filiacao = cao.pai || cao.mae ? (cao.pai || '?') + ' × ' + (cao.mae || '?') : null;
+    var trSt = cao.treinadorStats && cao.treinadorStats.corridas12m > 0 ? cao.treinadorStats : null;
     var linhaFatos = h('div', { class: 'linha' },
       idadeHoje !== null ? h('span', { class: 'chip chip--info', title: (c.FAIXAS && c.FAIXAS[faixaHoje]) || '' },
         c.idade(idadeHoje, faixaHoje), faixaHoje ? ' · ' + (CURTO_FAIXA[faixaHoje] || faixaHoje) : null) : null,
@@ -182,21 +183,28 @@
       cao.cor ? h('span', { class: 'mudo' }, traduzirCor(cao.cor)) : null,
       cao.nascimento ? h('span', { class: 'mudo' }, 'nasc. ' + f.data(cao.nascimento, true)) : null,
       filiacao ? h('span', { class: 'mudo', title: 'Pai × mãe' }, filiacao) : null,
-      cao.treinador ? h('span', { class: 'mudo' }, 'treinador ' + cao.treinador) : null,
+      cao.treinador ? h('span', { class: 'mudo', title: trSt ? (trSt.vitorias12m + '/' + trSt.corridas12m + ' vitórias nos últimos 12 meses') : null },
+        'treinador ' + cao.treinador + (trSt ? ' (' + Math.round(trSt.pct12m) + '% 12m)' : '')) : null,
+      cao.dono ? h('span', { class: 'mudo' }, 'proprietário ' + cao.dono) : null,
       cao.sexo === 'B' && cao.cio ? c.chip('cio em ' + f.data(cao.cio, true), 'info', 'Última data de cio informada pelo site') : null,
       h('span', { style: { 'margin-left': 'auto' } },
         cao.completo
-          ? c.chip('ficha completa', 'bom', 'Histórico de vida completo capturado da ficha do galgo no site')
+          ? c.chip('ficha completa', 'bom', 'Histórico de carreira disponível')
           : c.chip('só as últimas corridas', 'contorno', 'Abrir a ficha deste galgo no site traz o histórico completo de vida'))
     );
 
     var pdPrincipal = p.porPistaDist[0] || null;
+    var car = cao.carreira && cao.carreira.corridas > 0 ? cao.carreira : null;
+    var notaCarreira = car && car.corridas > p.resumo.corridas
+      ? 'carreira oficial: ' + car.vitorias + '/' + car.corridas + ' (' + Math.round(car.pct) + '%)'
+      : null;
+    var diasParado = p.resumo.diasParado !== null ? p.resumo.diasParado : (car && car.diasDescanso !== null ? car.diasDescanso : (typeof cao.diasDescanso === 'number' ? cao.diasDescanso : null));
     var tiles = c.tiles([
-      { rotulo: 'Corridas oficiais', valor: String(p.resumo.corridas), nota: p.resumo.trials ? '+ ' + p.resumo.trials + (p.resumo.trials === 1 ? ' trial' : ' trials') : 'sem trials guardados' },
-      { rotulo: 'Vitórias', valor: String(p.resumo.vitorias), sufixo: p.resumo.corridas ? '(' + f.pct(p.resumo.pVit) + ')' : null, nota: p.resumo.corridas ? 'em ' + p.resumo.corridas + ' corridas' : 'sem corridas oficiais' },
+      { rotulo: 'Corridas oficiais', valor: String(car && car.corridas > p.resumo.corridas ? car.corridas : p.resumo.corridas), nota: notaCarreira ? p.resumo.corridas + ' detalhadas no histórico' : (p.resumo.trials ? '+ ' + p.resumo.trials + (p.resumo.trials === 1 ? ' trial' : ' trials') : 'sem trials guardados') },
+      { rotulo: 'Vitórias', valor: String(car && car.corridas > p.resumo.corridas ? car.vitorias : p.resumo.vitorias), sufixo: (car && car.corridas > p.resumo.corridas) ? '(' + Math.round(car.pct) + '%)' : (p.resumo.corridas ? '(' + f.pct(p.resumo.pVit) + ')' : null), nota: notaCarreira || (p.resumo.corridas ? 'em ' + p.resumo.corridas + ' corridas' : 'sem corridas oficiais') },
       { rotulo: 'Top 3', valor: String(p.resumo.top3), sufixo: p.resumo.corridas ? '(' + f.pct(p.resumo.pTop3) + ')' : null, nota: 'chegadas entre 1º e 3º' },
       { rotulo: 'Melhor tempo', valor: pdPrincipal && pdPrincipal.melhor ? f.tempo(pdPrincipal.melhor) : '–', nota: pdPrincipal ? pdPrincipal.pista + ' ' + pdPrincipal.dist + ' m (' + pdPrincipal.n + ' corridas)' : 'sem tempo calculado' },
-      { rotulo: 'Dias sem correr', valor: p.resumo.diasParado !== null ? String(p.resumo.diasParado) : '–', nota: p.resumo.ultima ? 'última em ' + f.data(p.resumo.ultima, true) : 'sem data recente' }
+      { rotulo: 'Dias sem correr', valor: diasParado !== null ? String(diasParado) : '–', nota: p.resumo.ultima ? 'última em ' + f.data(p.resumo.ultima, true) : (car && car.ultima ? 'última em ' + f.data(car.ultima, true) : 'sem data recente') }
     ]);
 
     var corpo = [linhaFatos, tiles];
@@ -332,8 +340,21 @@
       linhas: p.porPistaDist
     }));
 
+    var tabCarreiraGrade = car && Array.isArray(car.porGrade) && car.porGrade.length > 0 && car.corridas > p.resumo.corridas
+      ? c.painel('Carreira completa por categoria (' + car.corridas + ' corridas)', c.tabela({
+          id: 'tab-carreira-grade', compacta: true,
+          colunas: [
+            { chave: 'grade', rotulo: 'Categoria', valor: function (x) { return x.grade; }, celula: function (x) { return c.grade(x.grade); } },
+            { chave: 'corridas', rotulo: 'Corridas', classe: 'num', valor: function (x) { return x.corridas; } },
+            { chave: 'vitorias', rotulo: 'Vitórias', classe: 'num', valor: function (x) { return x.vitorias; }, celula: function (x) { return x.vitorias + ' (' + f.pct(x.corridas ? x.vitorias / x.corridas : 0) + ')'; } }
+          ],
+          linhas: car.porGrade.slice().sort(function (a, b) { return b.corridas - a.corridas; })
+        }))
+      : null;
+
     corpo.push(c.secao('Onde rende mais', 'divisão das corridas oficiais guardadas',
       h('div', { class: 'grade-3' }, tabTrap, tabGrade, tabDist),
+      tabCarreiraGrade,
       tabPD));
 
     // Seção: Como corre

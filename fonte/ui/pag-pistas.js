@@ -244,7 +244,38 @@
       partesTraps.push(h('div', { class: 'painel' },
         h('p', { class: 'mudo' }, 'Ainda não há estatísticas de traps para esta pista. Abra a aba Stats de uma corrida desta pista ou capture uma reunião de resultados no site.')));
     }
-    corpo.push(c.secao('Traps', 'desempenho por caixa de largada', partesTraps.length > 1 ? h('div', { class: 'grade-2' }, partesTraps) : partesTraps[0]));
+    var pistaBanco = G.banco && G.banco.pista ? G.banco.pista(id) : null;
+    var tabTrapsPorDist = pistaBanco && Array.isArray(pistaBanco.trapsPorDist) && pistaBanco.trapsPorDist.length
+      ? c.painel('Retrospecto oficial por distância e trap (histórico completo da pista)',
+          c.tabela({
+            id: 'tab-pista-traps-dist',
+            compacta: true,
+            colunas: [
+              { chave: 'dist', rotulo: 'Distância', classe: 'num', valor: function (x) { return x.dist; }, celula: function (x) { return h('span', { class: 'forte' }, x.dist + ' m'); } },
+              { chave: 'n', rotulo: 'Corridas', classe: 'num', dirInicial: -1, valor: function (x) { return x.corridas; }, celula: function (x) { return String(x.corridas); } }
+            ].concat([1, 2, 3, 4, 5, 6].map(function (tp) {
+              return {
+                chave: 't' + tp,
+                rotulo: 'T' + tp,
+                classe: 'num',
+                valor: function (x) { return x.traps && x.traps[tp] ? x.traps[tp].pct : null; },
+                celula: function (x) {
+                  var st = x.traps && x.traps[tp];
+                  if (!st || typeof st.pct !== 'number' || !isFinite(st.pct)) return h('span', { class: 'fraco' }, '–');
+                  var maior = 0;
+                  for (var k = 1; k <= 6; k++) { if (x.traps[k] && typeof x.traps[k].pct === 'number' && x.traps[k].pct > maior) maior = x.traps[k].pct; }
+                  var destaque = maior > 0 && st.pct >= maior - 0.01;
+                  return h('span', { class: destaque ? 'forte' : null, title: st.v + ' vitórias em ' + st.c + ' corridas' }, st.pct.toFixed(1) + '%');
+                }
+              };
+            })),
+            linhas: pistaBanco.trapsPorDist.slice(0, 12)
+          }))
+      : null;
+
+    corpo.push(c.secao('Traps', 'desempenho por caixa de largada',
+      partesTraps.length > 1 ? h('div', { class: 'grade-2' }, partesTraps) : partesTraps[0],
+      tabTrapsPorDist));
 
     // Seção Tempos por categoria (só n >= 3, já filtrado em pistaResumo)
     var tabTempos = c.tabela({

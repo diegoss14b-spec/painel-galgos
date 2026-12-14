@@ -1,0 +1,53 @@
+name: Sincronizar Corridas e Resultados UK e Irlanda
+
+on:
+  schedule:
+    - cron: '5,25,45 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: sync-uk-ire
+  cancel-in-progress: false
+
+jobs:
+  sincronizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Baixar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Sincronizar cards, carreiras, mercado e resultados UK e Irlanda (GreyhoundAPI Live)
+        env:
+          GREYHOUNDAPI_KEY: ${{ secrets.GREYHOUNDAPI_KEY }}
+        run: |
+          if [ -z "$GREYHOUNDAPI_KEY" ]; then
+            echo "::error::Secret GREYHOUNDAPI_KEY nao configurada em Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          node ferramentas/sincronizar-uk.js
+
+      - name: Publicar se houve novidades
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -n "$(git status --porcelain dados/uk-recente.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add dados/uk-recente.json
+            git commit -m "chore(uk): atualizar corridas, carreiras e resultados UK e Irlanda"
+            git pull --rebase origin main
+            git push origin main
+            gh workflow run pages.yml --ref main || echo "::warning::Falha ao disparar workflow pages.yml via gh CLI"
+          else
+            echo "Nenhuma novidade desde a ultima sincronizacao."
+          fi
