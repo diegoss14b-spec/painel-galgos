@@ -8,19 +8,79 @@
   if (W[CHAVE]) { try { W[CHAVE].mostrar(); } catch (e0) {} return; }
 
   var NO_SITE = /(^|\.)greyhoundbet\.racingpost\.com$/i.test(location.hostname);
-  var ROTAS = /^\/(meeting|card|dog|results)\/blocks\.sd$/;
+  var ROTAS_LEGADO = /^\/(meeting|card|dog|results)\/blocks\.sd$/;
+  var ROTAS_NOVO = /^\/(racecards|results|dogs)(\/|$)/;
   var LIMITE_ITENS = 800, LIMITE_BYTES = 48 * 1024 * 1024;
-  var est = { itens: [], seq: 0, total: 0, bytes: 0, confirmados: 0, conectado: false, ultimoPainel: 0, sessaoPainel: '', origemPainel: '*', minimizado: false };
+  var est = { itens: [], seq: 0, total: 0, bytes: 0, confirmados: 0, conectado: false, ultimoPainel: 0, sessaoPainel: '', origemPainel: '*', minimizado: false, vistos: {} };
+
+  function rotaOk(p) {
+    return ROTAS_LEGADO.test(p) || (ROTAS_NOVO.test(p) && !/^\/dogs\/search(\/|$)/i.test(p));
+  }
+  function temCabecalho(h, nome) {
+    if (!h) return false;
+    try {
+      if (typeof h.get === 'function') return h.get(nome) !== null;
+      var ks = Object.keys(h), i;
+      for (i = 0; i < ks.length; i++) {
+        if (ks[i].toLowerCase() === nome) return h[ks[i]] !== undefined && h[ks[i]] !== null;
+      }
+    } catch (e) {}
+    return false;
+  }
+  function ehPrefetch(entrada, opcoes) {
+    var h1 = opcoes && opcoes.headers;
+    var h2 = entrada && typeof entrada === 'object' && entrada.headers;
+    return temCabecalho(h1, 'next-router-prefetch') || temCabecalho(h1, 'next-router-segment-prefetch') ||
+      temCabecalho(h2, 'next-router-prefetch') || temCabecalho(h2, 'next-router-segment-prefetch');
+  }
+  function rotaDoRsc(texto) {
+    try {
+      var m = /^0:(\{[^\n]*\})/m.exec(texto);
+      if (!m) return null;
+      var o = JSON.parse(m[1]);
+      if (o && Array.isArray(o.c)) {
+        var r = o.c.join('/').split('?')[0];
+        if (r && r.charAt(0) === '/') return r;
+      }
+    } catch (e) {}
+    return null;
+  }
+  function extrairNextF() {
+    try {
+      var scs = D.scripts || [], out = [], re = /__next_f\.push\(\[1,("(?:\\.|[^"\\])*")\]\)/g, i, t, m;
+      for (i = 0; i < scs.length; i++) {
+        t = scs[i].textContent || '';
+        if (t.indexOf('__next_f.push') < 0) continue;
+        re.lastIndex = 0;
+        while ((m = re.exec(t)) !== null) {
+          try { out.push(JSON.parse(m[1])); } catch (e0) {}
+        }
+      }
+      return out.join('');
+    } catch (e1) { return ''; }
+  }
 
   /* ---------- registro passivo ---------- */
-  function registrar(urlBruta, texto) {
+  function registrar(urlBruta, texto, extraParams) {
     try {
       if (typeof texto !== 'string' || texto.length < 3) return;
       var u = new URL(String(urlBruta), location.href);
-      if (u.origin !== location.origin || !ROTAS.test(u.pathname)) return;
+      if (u.origin !== location.origin || !rotaOk(u.pathname)) return;
+      var ehNovo = !ROTAS_LEGADO.test(u.pathname);
+      if (ehNovo) {
+        if (texto.length < 1200) return;
+        if (texto.indexOf('"children"') < 0 && texto.indexOf('"runners"') < 0 && texto.indexOf('"races"') < 0 && texto.indexOf('"rows"') < 0) return;
+      }
+      var chave = u.pathname + '|' + texto.length;
+      var agora = Date.now();
+      if (est.vistos[chave] && agora - est.vistos[chave] < 30000) return;
+      est.vistos[chave] = agora;
       var params = {};
       u.searchParams.forEach(function (v, k) { if (k !== '__proto__' && !(k in Object.prototype)) params[k] = v; });
-      var item = { id: ++est.seq, rota: u.pathname, params: params, corpo: texto, ts: Date.now(), enviado: false, confirmado: false };
+      if (extraParams && typeof extraParams === 'object') {
+        Object.keys(extraParams).forEach(function (k) { if (k !== '__proto__' && !(k in Object.prototype)) params[k] = extraParams[k]; });
+      }
+      var item = { id: ++est.seq, rota: u.pathname, params: params, corpo: texto, ts: agora, enviado: false, confirmado: false };
       est.itens.push(item);
       est.total++;
       est.bytes += texto.length;
@@ -28,6 +88,20 @@
       enviarPendentes();
       pintar();
     } catch (e1) {}
+  }
+
+  function capturarPaginaAtual() {
+    try {
+      var rsc = extrairNextF();
+      if (!rsc || rsc.length < 1200) return;
+      var rota = rotaDoRsc(rsc);
+      if (!rota) {
+        if (!rotaOk(location.pathname)) return;
+        rota = location.pathname;
+      }
+      if (!rotaOk(rota)) return;
+      registrar(location.origin + rota, rsc, { origem: 'ssr' });
+    } catch (e16) {}
   }
 
   function instalarGanchos() {
@@ -50,15 +124,22 @@
     try {
       if (typeof W.fetch === 'function') {
         var buscar = W.fetch;
-        W.fetch = function (entrada) {
+        W.fetch = function (entrada, opcoes) {
           var p = buscar.apply(this, arguments);
           try {
-            var url = typeof entrada === 'string' ? entrada : (entrada && entrada.url);
+            var pref = ehPrefetch(entrada, opcoes);
+            var urlEnt = typeof entrada === 'string' ? entrada : (entrada && (entrada.url || entrada.href));
             p.then(function (r) {
               try {
-                if (!r || !r.ok || !url) return;
+                if (!r || !r.ok) return;
+                var url = (r.url || urlEnt || '');
+                if (!url) return;
                 var u = new URL(String(url), location.href);
-                if (u.origin !== location.origin || !ROTAS.test(u.pathname)) return;
+                if (u.origin !== location.origin || !rotaOk(u.pathname)) return;
+                if (pref && !ROTAS_LEGADO.test(u.pathname)) return;
+                var ct = '';
+                try { ct = (r.headers && r.headers.get('content-type')) || ''; } catch (e6a) {}
+                if (!ROTAS_LEGADO.test(u.pathname) && ct && ct.indexOf('text/x-component') < 0 && ct.indexOf('application/json') < 0) return;
                 r.clone().text().then(function (t) { registrar(url, t); }, function () {});
               } catch (e6) {}
             }, function () {});
@@ -206,15 +287,18 @@
         caixa.appendChild(el('div', 'color:#7a5200;margin-bottom:6px;', painel() ? 'Procurando o painel…' : 'Painel não conectado nesta aba.'));
         if (est.itens.length) caixa.appendChild(botao('Baixar arquivo (' + est.itens.length + ')', baixar, true));
       }
-      if (!est.total) caixa.appendChild(el('div', 'color:#52514e;margin-top:6px;', 'Navegue normalmente: abra a lista de corridas, os cards e a aba Form. O que abrir a partir de agora é copiado para o painel.'));
+      if (!est.total) caixa.appendChild(el('div', 'color:#52514e;margin-top:6px;', 'Navegue normalmente: abra Racecards, os cards e a aba Form. O que abrir a partir de agora é copiado para o painel (se já estava na corrida, troque de aba ou recarregue).'));
     } catch (e15) {}
   }
 
-  W[CHAVE] = { mostrar: function () { est.minimizado = false; pintar(); }, estado: est, baixar: baixar };
+  W[CHAVE] = { mostrar: function () { est.minimizado = false; if (NO_SITE) capturarPaginaAtual(); pintar(); }, estado: est, baixar: baixar };
   if (NO_SITE) {
     instalarGanchos();
     ola();
     setInterval(ola, 4000);
+    if (D.readyState !== 'loading') capturarPaginaAtual();
+    D.addEventListener('DOMContentLoaded', capturarPaginaAtual);
+    W.addEventListener('load', capturarPaginaAtual);
   }
   if (D.body) pintar(); else D.addEventListener('DOMContentLoaded', pintar);
 })();

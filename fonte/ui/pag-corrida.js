@@ -21,8 +21,7 @@
     if (corrida && typeof corrida.urlFonte === 'string' && /^https?:\/\//i.test(corrida.urlFonte)) {
       return h('a', { class: 'btn' + (primario ? ' btn--primario' : ''), href: corrida.urlFonte, target: '_blank', rel: 'noopener', title: 'Abre esta corrida no RaceHub' }, rotulo);
     }
-    var primeira = reuniao(corrida)[0] || corrida;
-    var url = G.ponte.ORIGEM_SITE + '/#result-meeting-result/race_id=' + encodeURIComponent(String(corrida.id || '')) + '&track_id=' + encodeURIComponent(String(corrida.pistaId || '')) + '&r_date=' + encodeURIComponent(String(corrida.data || '')) + '&r_time=' + encodeURIComponent(String(primeira.hora || corrida.hora || ''));
+    var url = G.ponte.urlResultado ? G.ponte.urlResultado(corrida) : (G.ponte.ORIGEM_SITE + '/results');
     return h('a', { class: 'btn' + (primario ? ' btn--primario' : ''), href: url, target: 'galgos_site', title: 'Abre o resultado desta corrida na aba do site. Com a captura ligada, ele entra no painel na hora.' }, rotulo);
   }
 

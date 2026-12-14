@@ -218,8 +218,14 @@
 
   // ---------- linhas de forma (histórico do cão) ----------
   /** Monta um Run. As três fontes passam por aqui para saírem com exatamente o mesmo formato. */
+  function lerPistaRun(v) {
+    var id = lerId(v);
+    if (id) return id;
+    var s = texto(v);
+    return s !== null && /^rp:[a-z0-9-]+$/i.test(s) ? s.toLowerCase() : null;
+  }
   function montarRun(x, fonte) {
-    var dh = dataHora(x.quando), pistaId = lerId(x.pistaId);
+    var dh = dataHora(x.quando), pistaId = lerPistaRun(x.pistaId);
     if (!dh.data || !dh.hora || !pistaId) return null;       // sem data, hora ou pista não há chave
     var marca = (texto(x.trialFlag) || '').toUpperCase(), mT = /^T(\d)?$/.exec(marca), cde = texto(x.tipoCde) || '';
     var trial = mT !== null || (marca === '' && /^\d$/.test(cde));
@@ -655,12 +661,1109 @@
     if (pistaId && nome) lote.pistas.push({ id: pistaId, nome: nome, abrev: texto(t.trackShortName), pais: pais });
   }
 
-  /** item = { rota, params, corpo (string JSON), ts } -> lote, ou { vazio: true } quando não há nada aproveitável. */
+  // =====================================================================================
+  // NOVO SITE RACING POST (Next.js App Router / RSC flight stream)
+  // =====================================================================================
+
+  // Tabela canônica das pistas UK e Irlanda (preserva os ids numéricos históricos do Racing Post,
+  // garantindo compatibilidade com bancos existentes, amostras e sincronização GBGB).
+  var PISTAS_RP_LISTA = [
+    { id: '2',  pais: 'GB',  slug: 'crayford',        nome: 'Crayford',        abrev: 'Cryfd',  aliases: ['crayford', 'cryfd'] },
+    { id: '3',  pais: 'GB',  slug: 'swindon',         nome: 'Swindon',         abrev: 'Swndn',  aliases: ['swindon', 'swndn'] },
+    { id: '4',  pais: 'GB',  slug: 'monmore',         nome: 'Monmore',         abrev: 'Monmr',  aliases: ['monmore', 'monmr', 'monmoregreen'] },
+    { id: '5',  pais: 'GB',  slug: 'hove',            nome: 'Hove',            abrev: 'Hove',   aliases: ['hove', 'brightonhove', 'brighton'] },
+    { id: '6',  pais: 'GB',  slug: 'newcastle',       nome: 'Newcastle',       abrev: 'Nwcst',  aliases: ['newcastle', 'nwcst', 'newc'] },
+    { id: '7',  pais: 'GB',  slug: 'oxford',          nome: 'Oxford',          abrev: 'Oxfrd',  aliases: ['oxford', 'oxfrd'] },
+    { id: '11', pais: 'GB',  slug: 'romford',         nome: 'Romford',         abrev: 'Romfd',  aliases: ['romford', 'romfd'] },
+    { id: '12', pais: 'GB',  slug: 'perry-barr',      nome: 'Perry Barr',      abrev: 'PBarr',  aliases: ['perrybarr', 'pbarr'] },
+    { id: '16', pais: 'GB',  slug: 'yarmouth',        nome: 'Yarmouth',        abrev: 'Yrmth',  aliases: ['yarmouth', 'yrmth', 'greatyarmouth'] },
+    { id: '21', pais: 'IRE', slug: 'shelbourne-park', nome: 'Shelbourne Park', abrev: 'ShelPk', aliases: ['shelbournepark', 'shelbourne', 'shelb', 'shelpk'] },
+    { id: '33', pais: 'GB',  slug: 'nottingham',      nome: 'Nottingham',      abrev: 'Notts',  aliases: ['nottingham', 'notts'] },
+    { id: '34', pais: 'GB',  slug: 'sheffield',       nome: 'Sheffield',       abrev: 'Sheff',  aliases: ['sheffield', 'sheff'] },
+    { id: '40', pais: 'IRE', slug: 'limerick',        nome: 'Limerick',        abrev: 'Limrk',  aliases: ['limerick', 'limrk'] },
+    { id: '41', pais: 'IRE', slug: 'clonmel',         nome: 'Clonmel',         abrev: 'Clnml',  aliases: ['clonmel', 'clnml'] },
+    { id: '42', pais: 'IRE', slug: 'cork',            nome: 'Cork',            abrev: 'Cork',   aliases: ['cork', 'curraheenpark', 'curraheen'] },
+    { id: '45', pais: 'IRE', slug: 'dundalk',         nome: 'Dundalk',         abrev: 'Dndlk',  aliases: ['dundalk', 'dndlk'] },
+    { id: '49', pais: 'IRE', slug: 'galway',          nome: 'Galway',          abrev: 'Galway', aliases: ['galway', 'glwy'] },
+    { id: '50', pais: 'IRE', slug: 'kilkenny',        nome: 'Kilkenny',        abrev: 'Kilky',  aliases: ['kilkenny', 'kilky'] },
+    { id: '51', pais: 'IRE', slug: 'lifford',         nome: 'Lifford',         abrev: 'Lffrd',  aliases: ['lifford', 'lffrd', 'liffrd'] },
+    { id: '53', pais: 'IRE', slug: 'mullingar',       nome: 'Mullingar',       abrev: 'Mullg',  aliases: ['mullingar', 'mullg', 'mllgr'] },
+    { id: '55', pais: 'IRE', slug: 'newbridge',       nome: 'Newbridge',       abrev: 'Nwbrdg', aliases: ['newbridge', 'nwbrdg'] },
+    { id: '56', pais: 'IRE', slug: 'thurles',         nome: 'Thurles',         abrev: 'Thurl',  aliases: ['thurles', 'thurl'] },
+    { id: '57', pais: 'IRE', slug: 'tralee',          nome: 'Tralee',          abrev: 'Trlee',  aliases: ['tralee', 'trlee', 'trale', 'kingdomgreyhoundstadium'] },
+    { id: '58', pais: 'IRE', slug: 'waterford',       nome: 'Waterford',       abrev: 'Wtrfd',  aliases: ['waterford', 'wtrfd', 'wford', 'kilcohanpark'] },
+    { id: '59', pais: 'IRE', slug: 'youghal',         nome: 'Youghal',         abrev: 'Youghl', aliases: ['youghal', 'youghl', 'yghl'] },
+    { id: '61', pais: 'GB',  slug: 'sunderland',      nome: 'Sunderland',      abrev: 'Sland',  aliases: ['sunderland', 'sland'] },
+    { id: '66', pais: 'GB',  slug: 'doncaster',       nome: 'Doncaster',       abrev: 'Donc',   aliases: ['doncaster', 'donc'] },
+    { id: '68', pais: 'GB',  slug: 'henlow',          nome: 'Henlow',          abrev: 'Henlw',  aliases: ['henlow', 'henlw'] },
+    { id: '69', pais: 'GB',  slug: 'harlow',          nome: 'Harlow',          abrev: 'Hrlw',   aliases: ['harlow', 'hrlw', 'harlw'] },
+    { id: '70', pais: 'GB',  slug: 'central-park',    nome: 'Central Park',    abrev: 'CPark',  aliases: ['centralpark', 'cpark'] },
+    { id: '73', pais: 'GB',  slug: 'valley',          nome: 'Valley',          abrev: 'Vlley',  aliases: ['valley', 'vlley', 'thevalley'] },
+    { id: '76', pais: 'GB',  slug: 'kinsley',         nome: 'Kinsley',         abrev: 'Knsly',  aliases: ['kinsley', 'knsly'] },
+    { id: '86', pais: 'GB',  slug: 'star-pelaw',      nome: 'Star Pelaw',      abrev: 'SPelw',  aliases: ['starpelaw', 'pelawgrange', 'pelaw', 'spelw'] },
+    { id: '94', pais: 'GB',  slug: 'suffolk-downs',   nome: 'Suffolk Downs',   abrev: 'Sfflk',  aliases: ['suffolkdowns', 'sfflk'] },
+    { id: '98', pais: 'GB',  slug: 'towcester',       nome: 'Towcester',       abrev: 'Towcs',  aliases: ['towcester', 'towcs'] },
+    { id: '99', pais: 'GB',  slug: 'dunstall-park',   nome: 'Dunstall Park',   abrev: 'DunPk',  aliases: ['dunstallpark', 'dunpk', 'wolverhampton'] }
+  ];
+  var PISTA_RP_POR_CHAVE = Object.create(null);
+  PISTAS_RP_LISTA.forEach(function (p) {
+    p.aliases.forEach(function (a) { PISTA_RP_POR_CHAVE[a] = p; });
+  });
+  var PISTAS_IRE_EXTRAS = { enniscorthy: 1, drumbopark: 1, drumbo: 1, derry: 1, longford: 1, haroldscross: 1, ennis: 1 };
+
+  function chavePista(v) { return String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, ''); }
+  function slugDeTexto(v) { return String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
+  function resolverPistaNext(nome, slug, abrev, paisHint) {
+    var k1 = chavePista(slug), k2 = chavePista(nome), k3 = chavePista(abrev);
+    var ach = (k1 && PISTA_RP_POR_CHAVE[k1]) || (k2 && PISTA_RP_POR_CHAVE[k2]) || (k3 && PISTA_RP_POR_CHAVE[k3]) || null;
+    if (ach) {
+      return { id: ach.id, nome: texto(nome) || ach.nome, abrev: texto(abrev) || ach.abrev, pais: lerPais(paisHint) || ach.pais, slug: slugDeTexto(slug) || ach.slug };
+    }
+    var s = slugDeTexto(slug || nome || abrev);
+    if (!s) return null;
+    var pais = lerPais(paisHint) || (PISTAS_IRE_EXTRAS[chavePista(s)] ? 'IRE' : 'GB');
+    return { id: 'rp:' + s, nome: texto(nome) || capitalizar(s.replace(/-/g, ' ')) || s, abrev: texto(abrev) || null, pais: pais, slug: s };
+  }
+
+  var CORES_NEXT = {
+    black: 'BK', blue: 'BE', brindle: 'BD', brindled: 'BD', fawn: 'F', white: 'W', red: 'R', dun: 'D',
+    'white & black': 'WBK', 'black & white': 'BKW', 'white & blue': 'WBE', 'blue & white': 'BEW',
+    'white & brindle': 'WBD', 'white & brindled': 'WBD', 'brindle & white': 'BDW', 'brindled & white': 'BDW',
+    'white & fawn': 'WF', 'fawn & white': 'FW', 'dark brindle': 'DKBD', 'dark brindled': 'DKBD',
+    'blue brindle': 'BEBD', 'blue brindled': 'BEBD', 'blue fawn': 'BEF', 'red brindle': 'RBD',
+    'red fawn': 'RF', 'white & red': 'WR', 'red & white': 'RW', 'white & dark brindle': 'WDKBD'
+  };
+  function lerCorNext(v) {
+    var s = texto(v);
+    if (s === null) return null;
+    var k = s.toLowerCase().replace(/\s+/g, ' ');
+    if (proprio(CORES_NEXT, k)) return CORES_NEXT[k];
+    return s.toUpperCase().replace(/\s+/g, '');
+  }
+  function lerPremioNext(v) {
+    var s = texto(v);
+    if (s === null) return null;
+    var m = /[£€$]?\s*(\d[\d,]*(?:\.\d+)?)/.exec(s);
+    return m ? positivo(m[1].replace(/,/g, '')) : null;
+  }
+
+  // ---------- parser RSC (Next.js App Router Flight Stream) ----------
+  function parsearRsc(corpo) {
+    var mapa = Object.create(null), linhas = String(corpo || '').split('\n'), i, l, idx, id, resto, tem = false;
+    for (i = 0; i < linhas.length; i++) {
+      l = linhas[i];
+      if (!l) continue;
+      idx = l.indexOf(':');
+      if (idx <= 0 || idx > 12) continue;
+      id = l.slice(0, idx);
+      if (!/^[0-9a-f]+$/i.test(id)) continue;
+      resto = l.slice(idx + 1);
+      if (!resto || resto.charAt(0) === 'I' || resto.charAt(0) === 'H' || resto.indexOf('HL[') === 0) continue;
+      try { mapa[id] = JSON.parse(resto); tem = true; } catch (e) {}
+    }
+    return tem ? mapa : null;
+  }
+  function resolverNo(no, mapa, prof) {
+    if (no === null || no === undefined || prof > 36) return no;
+    if (typeof no === 'string') {
+      var m1 = /^\$L?([0-9a-f]+)$/i.exec(no);
+      if (m1 && proprio(mapa, m1[1])) return resolverNo(mapa[m1[1]], mapa, prof + 1);
+      var m2 = /^\$([0-9a-f]+):(.+)$/i.exec(no);
+      if (m2 && proprio(mapa, m2[1])) {
+        var cur = mapa[m2[1]], partes = m2[2].split(':'), j;
+        for (j = 0; j < partes.length && cur !== null && cur !== undefined; j++) {
+          if (Array.isArray(cur) && cur[0] === '$' && partes[j] === 'props') cur = cur[3];
+          else if (typeof cur === 'object' && proprio(cur, partes[j])) cur = cur[partes[j]];
+          else cur = null;
+        }
+        return resolverNo(cur, mapa, prof + 1);
+      }
+      return no;
+    }
+    return no;
+  }
+  function ehEl(no, tag) {
+    return Array.isArray(no) && no[0] === '$' && typeof no[1] === 'string' && no.length >= 4 && ehObjeto(no[3]) && (!tag || no[1] === tag);
+  }
+  function extrairTexto(no, mapa, prof) {
+    if (no === null || no === undefined || prof > 32) return '';
+    no = resolverNo(no, mapa, prof);
+    if (typeof no === 'string') return no === '$undefined' ? '' : no;
+    if (typeof no === 'number') return isFinite(no) ? String(no) : '';
+    if (Array.isArray(no)) {
+      if (no[0] === '$' && typeof no[1] === 'string' && no.length >= 4 && ehObjeto(no[3])) {
+        if (no[1] === 'svg' || no[1] === 'style' || no[1] === 'script') return '';
+        if (typeof no[3].value === 'string' && no[3].children === undefined) return no[3].value;
+        return extrairTexto(no[3].children, mapa, prof + 1);
+      }
+      var s = '', i;
+      for (i = 0; i < no.length; i++) s += extrairTexto(no[i], mapa, prof + 1);
+      return s;
+    }
+    return '';
+  }
+  function andarArvore(no, mapa, fn, prof, visitados) {
+    if (no === null || no === undefined || prof > 36) return;
+    if (typeof no === 'string') {
+      var m = /^\$L?([0-9a-f]+)$/i.exec(no);
+      if (m && proprio(mapa, m[1])) {
+        if (visitados[m[1]]) return;
+        visitados[m[1]] = 1;
+        andarArvore(mapa[m[1]], mapa, fn, prof + 1, visitados);
+        delete visitados[m[1]];
+      }
+      return;
+    }
+    if (Array.isArray(no)) {
+      if (no[0] === '$' && typeof no[1] === 'string' && no.length >= 4 && ehObjeto(no[3])) {
+        if (no[1] === 'svg' || no[1] === 'style' || no[1] === 'footer' || no[1] === 'iframe') return;
+        if (fn(no) === false) return;
+        andarArvore(no[3].children, mapa, fn, prof + 1, visitados);
+        return;
+      }
+      for (var i = 0; i < no.length; i++) andarArvore(no[i], mapa, fn, prof + 1, visitados);
+    }
+  }
+  function acharElementos(mapa, pred) {
+    var res = [], vistos = Object.create(null);
+    Object.keys(mapa).forEach(function (k) {
+      if (k === '0') return;
+      andarArvore(mapa[k], mapa, function (el) {
+        if (pred(el) && res.indexOf(el) < 0) res.push(el);
+      }, 0, vistos);
+    });
+    return res;
+  }
+  function acharElementosEm(raiz, mapa, pred) {
+    var res = [];
+    andarArvore(raiz, mapa, function (el) {
+      if (pred(el)) res.push(el);
+    }, 0, Object.create(null));
+    return res;
+  }
+  function rotaDoRsc(mapa) {
+    if (ehObjeto(mapa['0']) && Array.isArray(mapa['0'].c)) {
+      var joined = mapa['0'].c.join('/').split('?')[0];
+      if (joined && joined.charAt(0) === '/') return joined;
+    }
+    return null;
+  }
+  function extrairTrapEl(el, mapa) {
+    var ach = acharElementosEm(el, mapa, function (n) { return typeof n[3]['aria-label'] === 'string' && /^Trap\s+[1-6]$/i.test(n[3]['aria-label']); })[0];
+    if (ach) {
+      var m = /^Trap\s+([1-6])$/i.exec(ach[3]['aria-label']);
+      if (m) return Number(m[1]);
+    }
+    return null;
+  }
+  function extrairMetaSpans(raiz, mapa) {
+    var meta = { numero: null, grade: null, distancia: null, premio: null, tipo: null };
+    acharElementosEm(raiz, mapa, function (el) {
+      if (el[1] !== 'span') return;
+      var k = el[2], tit = el[3].title, txt = extrairTexto(el, mapa, 0).trim();
+      if (k === 'race') {
+        var mr = /Race\s+(\d+)/i.exec(txt);
+        if (mr) meta.numero = Number(mr[1]);
+      } else if (k === 'grade' || tit === 'Grade') {
+        var g = texto(txt.replace(/^Grade\s+/i, ''));
+        if (g) meta.grade = g;
+      } else if (k === 'distance' || tit === 'Distance') {
+        var ds = txt.replace(/^Distance\s+/i, '').trim();
+        if (/\bH\b|hurdle/i.test(ds)) meta.tipo = 'H';
+        var dm = /(\d{2,4})\s*m/i.exec(ds);
+        if (dm) meta.distancia = lerDist(dm[1]);
+      } else if (k === 'prize' || tit === 'Winner prize') {
+        var pr = lerPremioNext(txt.replace(/^Winner\s+prize\s+/i, ''));
+        if (pr !== null) meta.premio = pr;
+      }
+    });
+    if (!meta.tipo && meta.grade && /^H\d/i.test(meta.grade)) meta.tipo = 'H';
+    return meta;
+  }
+  function extrairJsonLd(mapa) {
+    var out = null;
+    Object.keys(mapa).forEach(function (k) {
+      if (out) return;
+      andarArvore(mapa[k], mapa, function (el) {
+        if (out) return false;
+        if (el[1] === 'script' && el[3].type === 'application/ld+json' && ehObjeto(el[3].dangerouslySetInnerHTML) && typeof el[3].dangerouslySetInnerHTML.__html === 'string') {
+          try {
+            var o = JSON.parse(el[3].dangerouslySetInnerHTML.__html);
+            if (ehObjeto(o) && o['@type'] === 'SportsEvent') out = o;
+          } catch (e) {}
+        }
+      }, 0, Object.create(null));
+    });
+    return out;
+  }
+  function extrairCabecalhoCorridaNext(mapa, dataRota, slugRota, raceId) {
+    var info = { data: dataRota, hora: null, pistaNome: null, pistaSlug: slugRota, numero: null, grade: null, distancia: null, premio: null, tipo: 'F', titulo: null, postPick: [], nap: null, statusTxt: null };
+    var navItems = null;
+    // DiffusionProvider (date, track, time, startsAt), RaceTimesNavList (items), header spans, Post Pick
+    Object.keys(mapa).forEach(function (k) {
+      if (k === '0') return;
+      andarArvore(mapa[k], mapa, function (el) {
+        var p = el[3];
+        if (typeof p.date === 'string' && typeof p.track === 'string' && typeof p.time === 'string' && typeof p.startsAt === 'string') {
+          info.data = lerData(p.date) || info.data;
+          info.hora = lerHora(p.time) || info.hora;
+          if (!info.pistaNome) info.pistaNome = capitalizar(p.track);
+        }
+        if (Array.isArray(p.items) && p.currentRaceId !== undefined && p.trackName) {
+          navItems = p.items;
+          if (texto(p.trackName)) info.pistaNome = texto(p.trackName);
+        }
+        if (el[1] === 'ol' && typeof p['aria-label'] === 'string') {
+          var mpp = /Post\s+pick:\s*traps\s+([1-6])\s*,\s*([1-6])\s*,\s*([1-6])/i.exec(p['aria-label']);
+          if (mpp) info.postPick = [Number(mpp[1]), Number(mpp[2]), Number(mpp[3])];
+        }
+        if (el[1] === 'p' && !info.postPick.length) {
+          var t = extrairTexto(el, mapa, 0);
+          var mp2 = /Post\s+Pick:\s*([1-6])\s*-\s*([1-6])\s*-\s*([1-6])(?:\s*\(\s*(nap|nb)\s*\))?/i.exec(t);
+          if (mp2) {
+            info.postPick = [Number(mp2[1]), Number(mp2[2]), Number(mp2[3])];
+            if (mp2[4]) info.nap = mp2[4].toLowerCase() === 'nap';
+          }
+        }
+      }, 0, Object.create(null));
+    });
+    // Header metadata spans (race, grade, distance, prize)
+    var headers = acharElementos(mapa, function (el) {
+      return el[1] === 'header' && extrairTexto(el, mapa, 0).indexOf('Grade') >= 0;
+    });
+    var raizMeta = headers[0] || null;
+    if (!raizMeta) {
+      var h1s = acharElementos(mapa, function (el) { return el[1] === 'div' && acharElementosEm(el, mapa, function (x) { return x[1] === 'h1'; }).length > 0 && extrairTexto(el, mapa, 0).indexOf('Distance') >= 0; });
+      raizMeta = h1s[h1s.length - 1] || null;
+    }
+    if (raizMeta) {
+      var ms = extrairMetaSpans(raizMeta, mapa);
+      if (ms.numero !== null) info.numero = ms.numero;
+      if (ms.grade) info.grade = ms.grade;
+      if (ms.distancia) info.distancia = ms.distancia;
+      if (ms.premio !== null) info.premio = ms.premio;
+      if (ms.tipo) info.tipo = ms.tipo;
+      if (!info.hora || !info.pistaNome) {
+        var h1 = acharElementosEm(raizMeta, mapa, function (el) { return el[1] === 'h1'; })[0];
+        if (h1) {
+          var th1 = extrairTexto(h1, mapa, 0).trim();
+          var mh1 = /^(\d{2}:\d{2})\s+(.+)$/.exec(th1);
+          if (mh1) {
+            if (!info.hora) info.hora = lerHora(mh1[1]);
+            if (!info.pistaNome) info.pistaNome = texto(mh1[2]);
+          }
+        }
+      }
+    }
+    if (Array.isArray(navItems)) {
+      for (var i = 0; i < navItems.length; i++) {
+        if (ehObjeto(navItems[i]) && lerId(navItems[i].raceId) === raceId) {
+          if (info.numero === null) info.numero = i + 1;
+          if (!info.hora) info.hora = lerHora(navItems[i].off);
+          if (navItems[i].state === 'result') info.statusTxt = 'R';
+          else if (navItems[i].state === 'open') info.statusTxt = 'O';
+          break;
+        }
+      }
+    }
+    var ld = extrairJsonLd(mapa);
+    if (ld) {
+      if (!info.pistaNome && ehObjeto(ld.location)) info.pistaNome = texto(ld.location.name);
+      if (typeof ld.name === 'string') {
+        var idxTr = ld.name.indexOf(' - ');
+        if (idxTr > 0) info.titulo = texto(ld.name.slice(idxTr + 3));
+      }
+      if (!info.hora && typeof ld.startDate === 'string') {
+        var msd = /T(\d{2}:\d{2})/.exec(ld.startDate);
+        if (msd) info.hora = lerHora(msd[1]);
+      }
+    }
+    return info;
+  }
+  function montarCorridaCabNext(raceId, info, lote) {
+    var c = moldeCorrida(raceId);
+    var pista = resolverPistaNext(info.pistaNome, info.pistaSlug, null, null);
+    if (pista) {
+      c.pistaId = pista.id; c.pista = pista.nome; c.pais = pista.pais;
+      lote.pistas.push(pista);
+    }
+    c.data = lerData(info.data);
+    c.hora = lerHora(info.hora);
+    c.inicio = inicioDe(c.data, c.hora);
+    c.numero = info.numero;
+    c.titulo = info.titulo;
+    c.grade = info.grade;
+    c.distancia = info.distancia;
+    c.tipo = info.tipo || (c.grade && /^H\d/i.test(c.grade) ? 'H' : 'F');
+    c.tipoDesc = c.tipo === 'H' ? 'Hurdles' : 'Flat';
+    c.handicap = c.grade ? ehHandicap(c.grade) : null;
+    c.premio = info.premio;
+    c.postPick = info.postPick || [];
+    c.nap = c.postPick.length ? info.nap : null;
+    c.statusTxt = info.statusTxt;
+    return c;
+  }
+
+  // ---------- parser da tabela de histórico (aba Form e página do Galgo) ----------
+  function lerTabelaFormaNext(tabela, mapa, fonte, dogId, lote) {
+    var thead = acharElementosEm(tabela, mapa, function (el) { return el[1] === 'thead'; })[0];
+    var tbody = acharElementosEm(tabela, mapa, function (el) { return el[1] === 'tbody'; })[0];
+    if (!tbody) return 0;
+    var cols = {};
+    if (thead) {
+      var ths = acharElementosEm(thead, mapa, function (el) { return el[1] === 'th'; });
+      ths.forEach(function (th, idx) {
+        var h = extrairTexto(th, mapa, 0).trim().toLowerCase();
+        if (h === 'date') cols.date = idx;
+        else if (h === 'track') cols.track = idx;
+        else if (h === 'dist' || h === 'dis') cols.dist = idx;
+        else if (h === 'trp' || h === 'trap') cols.trap = idx;
+        else if (h === 'split' || h === 'sec') cols.split = idx;
+        else if (h === 'bends') cols.bends = idx;
+        else if (h === 'pos' || h === 'fin') cols.pos = idx;
+        else if (h === 'by') cols.by = idx;
+        else if (h === '1st/2nd' || h === 'win/sec') cols.other = idx;
+        else if (h === 'remarks') cols.remarks = idx;
+        else if (h === 'wntm' || h === 'wttm') cols.wntm = idx;
+        else if (h === 'gng' || h === 'going') cols.gng = idx;
+        else if (h === 'wght' || h === 'weight') cols.wght = idx;
+        else if (h === 'sp') cols.sp = idx;
+        else if (h === 'grade') cols.grade = idx;
+        else if (h === 'caltm') cols.caltm = idx;
+      });
+    }
+    if (cols.date === undefined) {
+      cols = { date: 0, track: 1, dist: 2, trap: 3, split: 4, bends: 5, pos: 6, by: 7, other: 8, remarks: 9, wntm: 10, gng: 11, wght: 12, sp: 13, grade: 14, caltm: 15 };
+    }
+    var trs = acharElementosEm(tbody, mapa, function (el) { return el[1] === 'tr'; });
+    var usadas = {}, vistos = {}, n = 0;
+    trs.forEach(function (tr) {
+      var tds = acharElementosEm(tr, mapa, function (el) { return el[1] === 'td'; });
+      if (tds.length < 14) return;
+      function cel(i) { return i !== undefined && tds[i] ? tds[i] : null; }
+      function txt(i) { var td = cel(i); return td ? extrairTexto(td, mapa, 0).trim() : ''; }
+
+      var tdDate = cel(cols.date), dataStr = txt(cols.date), data = null, slugLink = null, raceId = null;
+      if (tdDate) {
+        var linkRes = acharElementosEm(tdDate, mapa, function (el) { return typeof el[3].href === 'string' && el[3].href.indexOf('/results/') === 0; })[0];
+        if (linkRes) {
+          var mr = /^\/results\/(\d{4}-\d{2}-\d{2})\/([^\/?#]+)\/(\d+)/.exec(linkRes[3].href);
+          if (mr) { data = lerData(mr[1]); slugLink = mr[2]; raceId = lerId(mr[3]); }
+        }
+      }
+      if (!data) data = u.dataCurta(dataStr) || lerData(dataStr);
+      if (!data) return;
+
+      var tdTrack = cel(cols.track);
+      var trackRaw = txt(cols.track);
+      var ehTrialTrack = /\(T\)/i.test(trackRaw);
+      var abrevTrack = texto(trackRaw.replace(/\s*\(T\)\s*/gi, ''));
+      var titleTrack = tdTrack ? texto(tdTrack[3].title) : null;
+      var pista = resolverPistaNext(titleTrack, slugLink, abrevTrack, null);
+      if (!pista) return;
+
+      var distRaw = txt(cols.dist);
+      var grade = texto(txt(cols.grade));
+      var trKey = typeof tr[2] === 'string' ? tr[2] : '';
+      var ehTrial = ehTrialTrack || /^T\d*$/i.test(grade || '') || /^trial-/i.test(trKey);
+      var trialFlag = ehTrial ? (grade && /^T\d$/i.test(grade) ? grade.toUpperCase() : 'T') : 'NT';
+      var tipo = /\bH\b|hurdle/i.test(distRaw) || (grade && /^H\d/i.test(grade)) ? 'H' : 'F';
+
+      var run = montarRun({
+        quando: data + ' 00:00',
+        pistaId: pista.id,
+        pista: abrevTrack || pista.abrev || pista.nome,
+        dist: distRaw.replace(/\s*H\s*$/i, ''),
+        raceId: ehTrial ? null : raceId,
+        trialFlag: trialFlag,
+        tipoCde: tipo,
+        tipo: tipo,
+        trap: txt(cols.trap),
+        split: txt(cols.split),
+        curvas: txt(cols.bends),
+        posTxt: txt(cols.pos),
+        by: txt(cols.by),
+        outro: txt(cols.other),
+        tempoVenc: txt(cols.wntm),
+        going: txt(cols.gng),
+        peso: txt(cols.wght),
+        sp: txt(cols.sp),
+        grade: grade,
+        calc: txt(cols.caltm),
+        obs: txt(cols.remarks),
+        titulo: null
+      }, fonte);
+      if (!run) return;
+      var retrato = JSON.stringify(run);
+      if (proprio(vistos, retrato)) return;
+      vistos[retrato] = true;
+      var minuto = 0;
+      while (run.trial && proprio(usadas, run.chave) && minuto < 59) {
+        minuto++;
+        run.hora = '00:' + (minuto < 10 ? '0' : '') + minuto;
+        run.chave = run.data + ' ' + run.hora + '|' + run.pistaId;
+        run.inicio = inicioDe(run.data, run.hora);
+      }
+      usadas[run.chave] = true;
+      lote.runs.push({ dogId: dogId, run: run });
+      n++;
+    });
+    return n;
+  }
+
+  // ---------- (N1) /racecards/YYYY-MM-DD ----------
+  function lerNextRacecardsDia(mapa, dataRota, ts, lote) {
+    var porId = Object.create(null), ordem = [], pistasVistas = Object.create(null);
+    function regPista(p) {
+      if (p && !pistasVistas[p.id]) { pistasVistas[p.id] = 1; lote.pistas.push(p); }
+    }
+    function obter(id, data, slug, nome, pais) {
+      if (!proprio(porId, id)) {
+        var c = moldeCorrida(id);
+        c.data = lerData(data) || dataRota;
+        c.fontes.lista = ts;
+        porId[id] = c;
+        ordem.push(id);
+      }
+      var x = porId[id];
+      var p = resolverPistaNext(nome, slug, null, pais);
+      if (p) {
+        if (!x.pistaId) x.pistaId = p.id;
+        if (!x.pista) x.pista = p.nome;
+        if (!x.pais || pais === 'IRE') x.pais = p.pais;
+        regPista(p);
+      }
+      return x;
+    }
+
+    // 1. Seções por reunião (pgr, sis, irish)
+    var secsMeet = acharElementos(mapa, function (el) {
+      return el[1] === 'section' && (el[2] === 'pgr' || el[2] === 'sis' || el[2] === 'irish');
+    });
+    secsMeet.forEach(function (sec) {
+      var paisSec = sec[2] === 'irish' ? 'IRE' : 'GB';
+      var ulsTop = acharElementosEm(sec, mapa, function (el) { return el[1] === 'li' && typeof el[2] === 'string' && /-(pgr|sis|irish)$/i.test(el[2]); });
+      ulsTop.forEach(function (meetLi) {
+        var linkPista = acharElementosEm(meetLi, mapa, function (el) {
+          return typeof el[3].href === 'string' && /^\/racecards\/\d{4}-\d{2}-\d{2}\/[^\/?#]+$/.test(el[3].href);
+        })[0];
+        if (!linkPista) return;
+        var mp = /^\/racecards\/(\d{4}-\d{2}-\d{2})\/([^\/?#]+)$/.exec(linkPista[3].href);
+        if (!mp) return;
+        var nomePista = texto(extrairTexto(linkPista, mapa, 0));
+        var raceLis = acharElementosEm(meetLi, mapa, function (el) { return el[1] === 'li' && lerId(el[2]) !== null; });
+        raceLis.forEach(function (rli, idx) {
+          var id = lerId(rli[2]);
+          var a = acharElementosEm(rli, mapa, function (el) { return typeof el[3].href === 'string' && /\/(racecards|results)\//.test(el[3].href); })[0];
+          var href = a ? a[3].href : '';
+          var hora = lerHora(extrairTexto(a || rli, mapa, 0));
+          var c = obter(id, mp[1], mp[2], nomePista, paisSec);
+          if (hora && !c.hora) { c.hora = hora; c.inicio = inicioDe(c.data, c.hora); }
+          if (c.numero === null) c.numero = idx + 1;
+          c.statusTxt = href.indexOf('/results/') === 0 ? 'R' : (c.statusTxt || 'O');
+        });
+      });
+    });
+
+    // 2. Seção por horário (by-time) — traz grade, distância, prêmio e número de cada corrida
+    var secTempo = acharElementos(mapa, function (el) { return el[1] === 'section' && el[3]['aria-labelledby'] === 'by-time'; })[0];
+    if (secTempo) {
+      var lis = acharElementosEm(secTempo, mapa, function (el) { return el[1] === 'li' && lerId(el[2]) !== null; });
+      lis.forEach(function (li) {
+        var id = lerId(li[2]);
+        var aCorrida = acharElementosEm(li, mapa, function (el) { return typeof el[3].href === 'string' && /^\/(racecards|results)\/\d{4}-\d{2}-\d{2}\/[^\/?#]+\/\d+/.test(el[3].href); })[0];
+        if (!aCorrida) return;
+        var mc = /^\/(racecards|results)\/(\d{4}-\d{2}-\d{2})\/([^\/?#]+)\/(\d+)/.exec(aCorrida[3].href);
+        if (!mc) return;
+        var aPista = acharElementosEm(li, mapa, function (el) { return typeof el[3].href === 'string' && /^\/racecards\/\d{4}-\d{2}-\d{2}\/[^\/?#]+$/.test(el[3].href); })[0];
+        var nomePista = aPista ? texto(extrairTexto(aPista, mapa, 0)) : null;
+        var c = obter(id, mc[2], mc[3], nomePista, null);
+        var strong = acharElementosEm(li, mapa, function (el) { return el[1] === 'strong'; })[0];
+        var hora = strong ? lerHora(extrairTexto(strong, mapa, 0)) : null;
+        if (hora) { c.hora = hora; c.inicio = inicioDe(c.data, c.hora); }
+        var txtLi = extrairTexto(li, mapa, 0);
+        var mNum = /Race\s+(\d+)/i.exec(txtLi);
+        if (mNum) c.numero = Number(mNum[1]);
+        var ms = extrairMetaSpans(li, mapa);
+        if (ms.grade) { c.grade = ms.grade; c.handicap = ehHandicap(c.grade); }
+        if (ms.distancia) c.distancia = ms.distancia;
+        if (ms.premio !== null) c.premio = ms.premio;
+        c.tipo = ms.tipo || (c.grade && /^H\d/i.test(c.grade) ? 'H' : 'F');
+        c.statusTxt = mc[1] === 'results' ? 'R' : (c.statusTxt || 'O');
+      });
+    }
+
+    ordem.forEach(function (id) { lote.corridas.push(porId[id]); });
+  }
+
+  // ---------- (N2) /racecards/YYYY-MM-DD/<slug> ----------
+  function lerNextRacecardsReuniao(mapa, dataRota, slugRota, ts, lote) {
+    var h1 = acharElementos(mapa, function (el) { return el[1] === 'h1'; })[0];
+    var nomePista = h1 ? texto(extrairTexto(h1, mapa, 0).replace(/\s*Racecards\s*$/i, '')) : null;
+    var pista = resolverPistaNext(nomePista, slugRota, null, null);
+    var listaObj = null;
+    Object.keys(mapa).forEach(function (k) {
+      if (listaObj) return;
+      andarArvore(mapa[k], mapa, function (el) {
+        if (listaObj) return false;
+        if (Array.isArray(el[3].races) && el[3].races.length && ehObjeto(el[3].races[0]) && el[3].races[0].raceId !== undefined) {
+          listaObj = el[3];
+        }
+      }, 0, Object.create(null));
+    });
+    if (!listaObj) return;
+    if (pista) lote.pistas.push(pista);
+    var dataBase = lerData(listaObj.date) || dataRota;
+    listaObj.races.forEach(function (r, idx) {
+      if (!ehObjeto(r)) return;
+      var id = lerId(r.raceId);
+      if (!id) return;
+      var c = moldeCorrida(id);
+      if (pista) { c.pistaId = pista.id; c.pista = pista.nome; c.pais = pista.pais; }
+      c.data = dataBase;
+      c.hora = lerHora(r.time);
+      c.inicio = inicioDe(c.data, c.hora);
+      c.numero = positivo(r.number) || (idx + 1);
+      c.titulo = texto(r.title);
+      c.grade = texto(r.grade);
+      c.distancia = lerDist(r.distance);
+      c.tipo = c.grade && /^H\d/i.test(c.grade) ? 'H' : 'F';
+      c.handicap = c.grade ? ehHandicap(c.grade) : null;
+      c.premio = lerPremioNext(r.prize);
+      c.statusTxt = r.state === 'result' ? 'R' : 'O';
+      if (ehObjeto(r.postPick) && Array.isArray(r.postPick.forecast)) {
+        var traps = r.postPick.forecast.map(lerTrap).filter(function (t) { return t !== null; });
+        if (traps.length) { c.postPick = traps; c.nap = r.postPick.nap === true; }
+      }
+      c.fontes.lista = ts;
+      lote.corridas.push(c);
+    });
+  }
+
+  // ---------- (N3) /racecards/YYYY-MM-DD/<slug>/<raceId> (Card) ----------
+  function lerNextCard(mapa, dataRota, slugRota, raceId, ts, lote) {
+    var info = extrairCabecalhoCorridaNext(mapa, dataRota, slugRota, raceId);
+    var cardProps = null;
+    Object.keys(mapa).forEach(function (k) {
+      if (cardProps) return;
+      andarArvore(mapa[k], mapa, function (el) {
+        if (cardProps) return false;
+        if (Array.isArray(el[3].runners) && el[3].runners.length && ehObjeto(el[3].runners[0]) && el[3].runners[0].trap !== undefined) {
+          cardProps = el[3];
+        }
+      }, 0, Object.create(null));
+    });
+    if (!cardProps) return;
+    if (texto(cardProps.trackName)) info.pistaNome = texto(cardProps.trackName);
+    var c = montarCorridaCabNext(raceId, info, lote);
+    var porTrap = {}, comHandicap = false, nCaes = 0;
+    cardProps.runners.forEach(function (d) {
+      if (!ehObjeto(d)) return;
+      var trap = lerTrap(d.trap);
+      if (trap === null) return;
+      var dogId = lerId(d.dogId);
+      if (verdade(d.vacant) || !dogId) {
+        porTrap[trap] = corredorVago(trap);
+        return;
+      }
+      var cr = moldeCorredor(trap), spTxt = texto(d.forecast), od = spTxt ? u.odds(spTxt) : null;
+      var sem = (texto(d.seeding) || '').toUpperCase();
+      cr.dogId = dogId;
+      cr.nome = texto(d.dogName);
+      cr.reserva = verdade(d.reserve);
+      cr.naoCorre = verdade(d.nonRunner);
+      cr.spPrev = spTxt; cr.spPrevDec = od ? od.dec : null;
+      cr.comentario = texto(d.spotlight);
+      cr.topSpeed = positivo(d.topspeed);
+      cr.formaCurta = texto(d.form);
+      cr.treinador = texto(d.trainer);
+      cr.semente = sem === 'W' || sem === 'WIDE' ? 'W' : sem === 'M' || sem === 'MIDDLE' ? 'M' : null;
+      cr.handicapM = lerHandicap(d.handicap);
+      cr.brt = positivo(d.bestTime);
+      if (cr.handicapM !== null && cr.handicapM > 0) comHandicap = true;
+      porTrap[trap] = cr;
+      nCaes++;
+      var cao = moldeCao(dogId);
+      cao.nome = cr.nome;
+      cao.cor = lerCorNext(d.colour);
+      cao.treinador = cr.treinador;
+      cao.atualizado = ts;
+      lote.caes.push(cao);
+    });
+    if (!nCaes) return;
+    for (var t = 1; t <= 6; t++) c.corredores.push(porTrap[t] || corredorVago(t));
+    if (comHandicap) c.handicap = true;
+    c.fontes.card = ts;
+    lote.corridas.push(c);
+  }
+
+  // ---------- (N4) /racecards/YYYY-MM-DD/<slug>/<raceId>/form (Form) ----------
+  function parsearLinhaCriacaoForm(s) {
+    var out = { cor: null, sexo: null, pai: null, mae: null, nascimento: null, treinador: null, cio: null };
+    var partes = String(s || '').split('·');
+    partes.forEach(function (parte, idx) {
+      var p = parte.trim();
+      if (!p) return;
+      var mTr = /^Trainer:\s*(.+)$/i.exec(p);
+      if (mTr) { out.treinador = texto(mTr[1]); return; }
+      var mCio = /(?:Season|Ssn)\s*\(?(\d{1,2}\s*[A-Za-z]{3}\s*\d{2,4})\)?/i.exec(p);
+      if (mCio) { out.cio = u.dataCurta(mCio[1]); return; }
+      if (idx === 0) {
+        var m = /^([a-z\s&]+?)\s+([bd])\s+(.+?)\s+([A-Z][a-z]{2}\d{2,4})$/i.exec(p);
+        if (m) {
+          out.cor = lerCorNext(m[1]);
+          out.sexo = m[2].toUpperCase();
+          out.nascimento = u.dataCurta(m[4]);
+          var sep = m[3].indexOf('-');
+          if (sep > 0) {
+            out.pai = texto(m[3].slice(0, sep));
+            out.mae = texto(m[3].slice(sep + 1));
+          }
+        }
+      }
+    });
+    return out;
+  }
+  function lerNextForm(mapa, dataRota, slugRota, raceId, ts, lote) {
+    var info = extrairCabecalhoCorridaNext(mapa, dataRota, slugRota, raceId);
+    var secoes = acharElementos(mapa, function (el) {
+      return el[1] === 'section' && typeof el[2] === 'string' && /^dog-\d+$/.test(el[2]);
+    });
+    if (!secoes.length) return;
+    var c = montarCorridaCabNext(raceId, info, lote);
+    var porTrap = {}, nCaes = 0;
+    secoes.forEach(function (sec) {
+      var dogId = lerId(sec[2].slice(4));
+      if (!dogId) return;
+      var h2 = acharElementosEm(sec, mapa, function (el) { return el[1] === 'h2'; })[0];
+      if (!h2) return;
+      var trap = extrairTrapEl(h2, mapa);
+      if (trap === null) return;
+      var aDog = acharElementosEm(h2, mapa, function (el) { return typeof el[3].href === 'string' && el[3].href.indexOf('/dogs/') === 0; })[0];
+      var nome = aDog ? texto(extrairTexto(aDog, mapa, 0)) : null;
+      var semente = null;
+      acharElementosEm(h2, mapa, function (el) {
+        var t = typeof el[3].title === 'string' ? el[3].title : '';
+        if (/wide\s+seed/i.test(t)) semente = 'W';
+        else if (/middle\s+seed/i.test(t)) semente = 'M';
+      });
+      var cr = moldeCorredor(trap);
+      cr.dogId = dogId; cr.nome = nome; cr.semente = semente;
+      var cao = moldeCao(dogId);
+      cao.nome = nome; cao.atualizado = ts;
+
+      var ps = acharElementosEm(sec, mapa, function (el) { return el[1] === 'p'; });
+      ps.forEach(function (pEl) {
+        var tp = extrairTexto(pEl, mapa, 0).trim();
+        if (!tp) return;
+        if (tp.indexOf('Best recent:') === 0) {
+          var mb = /^Best recent:\s*(\d+\.\d+)(?:\s+on\s+(\d{1,2}\s+[A-Za-z]{3}\s+\d{2,4}))?(?:\s+\(([^)]+)\))?/i.exec(tp);
+          if (mb) {
+            cr.brt = positivo(mb[1]);
+            if (mb[2]) cr.brtData = u.dataCurta(mb[2]);
+            if (mb[3]) cr.brtGrade = texto(mb[3]);
+          }
+        } else if (tp.indexOf('Trainer:') >= 0 || /\s+[bd]\s+.+-[^·]+\s+[A-Z][a-z]{2}\d{2}/i.test(tp)) {
+          var cri = parsearLinhaCriacaoForm(tp);
+          if (cri.cor) cao.cor = cri.cor;
+          if (cri.sexo) cao.sexo = cri.sexo;
+          if (cri.pai) cao.pai = cri.pai;
+          if (cri.mae) cao.mae = cri.mae;
+          if (cri.nascimento) cao.nascimento = cri.nascimento;
+          if (cri.cio) cao.cio = cri.cio;
+          if (cri.treinador) { cao.treinador = cri.treinador; cr.treinador = cri.treinador; }
+        }
+      });
+
+      var tab = acharElementosEm(sec, mapa, function (el) { return el[1] === 'table'; })[0];
+      if (tab) lerTabelaFormaNext(tab, mapa, 'form', dogId, lote);
+      porTrap[trap] = cr;
+      lote.caes.push(cao);
+      nCaes++;
+    });
+    if (!nCaes) return;
+    for (var t = 1; t <= 6; t++) c.corredores.push(porTrap[t] || corredorVago(t));
+    c.fontes.form = ts;
+    lote.corridas.push(c);
+  }
+
+  // ---------- (N5) /racecards/YYYY-MM-DD/<slug>/<raceId>/stats (Stats) ----------
+  function lerNextStats(mapa, dataRota, slugRota, raceId, ts, lote) {
+    var MAPA_SEC = {
+      dog_records: 'pista',
+      trap_track_records: 'trap',
+      class_records: 'grade',
+      trap_class_records: 'trapGrade',
+      recent_trap_stats: 'recentes'
+    };
+    var porCao = {}, recentes = {}, tem = false;
+    var secoes = acharElementos(mapa, function (el) {
+      return el[1] === 'section' && typeof el[2] === 'string' && proprio(MAPA_SEC, el[2]);
+    });
+    secoes.forEach(function (sec) {
+      var alvo = MAPA_SEC[sec[2]];
+      var trs = acharElementosEm(sec, mapa, function (el) { return el[1] === 'tr' && typeof el[2] === 'string' && /^\d-/.test(el[2]); });
+      trs.forEach(function (tr) {
+        var partes = tr[2].split('-');
+        var trap = lerTrap(partes[0]);
+        if (trap === null) return;
+        var dogId = lerId(partes[1]);
+        var tds = acharElementosEm(tr, mapa, function (el) { return el[1] === 'td'; });
+        var mvc = null, j;
+        for (j = 0; j < tds.length && !mvc; j++) {
+          mvc = /^(\d+)\s*\/\s*(\d+)$/.exec(extrairTexto(tds[j], mapa, 0).trim());
+        }
+        if (!mvc) return;
+        var vc = { v: Number(mvc[1]), c: Number(mvc[2]) };
+        if (alvo === 'recentes') {
+          recentes[trap] = vc;
+          tem = true;
+        } else {
+          if (!porCao[trap]) porCao[trap] = { dogId: null, pista: null, trap: null, grade: null, trapGrade: null };
+          porCao[trap][alvo] = vc;
+          if (dogId) porCao[trap].dogId = dogId;
+          tem = true;
+        }
+      });
+    });
+    if (!tem) return;
+    var info = extrairCabecalhoCorridaNext(mapa, dataRota, slugRota, raceId);
+    var c = montarCorridaCabNext(raceId, info, lote);
+    c.stats = { porCao: porCao, trapsRecentes: recentes };
+    c.fontes.stats = ts;
+    lote.corridas.push(c);
+  }
+
+  // ---------- (N6) /racecards/YYYY-MM-DD/<slug>/<raceId>/predictor ----------
+  function lerNextPredictor(mapa, dataRota, slugRota, raceId, ts, lote) {
+    var rows = null;
+    Object.keys(mapa).forEach(function (k) {
+      if (rows) return;
+      andarArvore(mapa[k], mapa, function (el) {
+        if (rows) return false;
+        if (Array.isArray(el[3].rows) && el[3].rows.length && ehObjeto(el[3].rows[0]) && el[3].rows[0].projectedSecs !== undefined) {
+          rows = el[3].rows;
+        }
+      }, 0, Object.create(null));
+    });
+    if (!rows) return;
+    var info = extrairCabecalhoCorridaNext(mapa, dataRota, slugRota, raceId);
+    var c = montarCorridaCabNext(raceId, info, lote);
+    var porTrap = {}, nCaes = 0;
+    rows.forEach(function (r) {
+      if (!ehObjeto(r)) return;
+      var trap = lerTrap(r.trap), dogId = lerId(r.dogId);
+      if (trap === null || !dogId) return;
+      var cr = moldeCorredor(trap);
+      cr.dogId = dogId; cr.nome = texto(r.dogName);
+      cr.previsaoRP = positivo(r.projectedSecs) || positivo(r.projected);
+      porTrap[trap] = cr;
+      nCaes++;
+      var cao = moldeCao(dogId);
+      cao.nome = cr.nome; cao.cor = lerCorNext(r.colour); cao.atualizado = ts;
+      lote.caes.push(cao);
+    });
+    if (!nCaes) return;
+    for (var t = 1; t <= 6; t++) c.corredores.push(porTrap[t] || corredorVago(t));
+    lote.corridas.push(c);
+  }
+
+  // ---------- (N7) /dogs/<dogId>/<slug> (Ficha vitalícia do galgo) ----------
+  function lerNextDog(mapa, dogId, ts, lote) {
+    var h1 = acharElementos(mapa, function (el) { return el[1] === 'h1'; })[0];
+    var nome = h1 ? texto(extrairTexto(h1, mapa, 0)) : null;
+    var dl = acharElementos(mapa, function (el) { return el[1] === 'dl' && extrairTexto(el, mapa, 0).indexOf('Sex') >= 0; })[0];
+    var tab = acharElementos(mapa, function (el) {
+      return el[1] === 'table' && extrairTexto(el, mapa, 0).indexOf('Career form') >= 0;
+    })[0];
+    if (!nome && !tab) return;
+    var cao = moldeCao(dogId);
+    cao.nome = nome;
+    if (dl) {
+      var divs = acharElementosEm(dl, mapa, function (el) { return el[1] === 'div'; });
+      divs.forEach(function (dv) {
+        var dt = acharElementosEm(dv, mapa, function (el) { return el[1] === 'dt'; })[0];
+        var dd = acharElementosEm(dv, mapa, function (el) { return el[1] === 'dd'; })[0];
+        if (!dt || !dd) return;
+        var k = extrairTexto(dt, mapa, 0).trim().toLowerCase();
+        var v = extrairTexto(dd, mapa, 0).trim();
+        if (!v) return;
+        if (k === 'sex') cao.sexo = lerSexo(v);
+        else if (k === 'colour' || k === 'color') cao.cor = lerCorNext(v);
+        else if (k === 'born') cao.nascimento = u.dataCurta(v) || lerData(v);
+        else if (k === 'sire') cao.pai = texto(v);
+        else if (k === 'dam') cao.mae = texto(v);
+        else if (k === 'trainer') cao.treinador = texto(v);
+      });
+    }
+    var lis = acharElementos(mapa, function (el) { return el[1] === 'li' && /Season\s*\(/i.test(extrairTexto(el, mapa, 0)); });
+    if (lis[0]) {
+      var mCio = /Season\s*\((\d{1,2}\s+[A-Za-z]{3}\s+\d{2,4})\)/i.exec(extrairTexto(lis[0], mapa, 0));
+      if (mCio) cao.cio = u.dataCurta(mCio[1]);
+    }
+    cao.completo = !!tab;
+    cao.atualizado = ts;
+    lote.caes.push(cao);
+    if (tab) lerTabelaFormaNext(tab, mapa, 'dog', dogId, lote);
+  }
+
+  // ---------- (N8) /results/YYYY-MM-DD (Lista de resultados do dia) ----------
+  function lerNextResultadosDia(mapa, dataRota, lote) {
+    var pistasVistas = Object.create(null);
+    var lis = acharElementos(mapa, function (el) { return el[1] === 'li' && lerId(el[2]) !== null; });
+    var vistos = Object.create(null);
+    lis.forEach(function (li) {
+      var id = lerId(li[2]);
+      if (!id || vistos[id]) return;
+      var aRes = acharElementosEm(li, mapa, function (el) { return typeof el[3].href === 'string' && /^\/results\/\d{4}-\d{2}-\d{2}\/[^\/?#]+\/\d+/.test(el[3].href); })[0];
+      if (!aRes) return;
+      var mr = /^\/results\/(\d{4}-\d{2}-\d{2})\/([^\/?#]+)\/(\d+)/.exec(aRes[3].href);
+      if (!mr || mr[3] !== id) return;
+      vistos[id] = 1;
+      var aPista = acharElementosEm(li, mapa, function (el) { return typeof el[3].href === 'string' && /^\/results\/\d{4}-\d{2}-\d{2}\/[^\/?#]+$/.test(el[3].href); })[0];
+      var nomePista = aPista ? texto(extrairTexto(aPista, mapa, 0)) : null;
+      var pista = resolverPistaNext(nomePista, mr[2], null, null);
+      var c = moldeCorrida(id);
+      if (pista) {
+        c.pistaId = pista.id; c.pista = pista.nome; c.pais = pista.pais;
+        if (!pistasVistas[pista.id]) { pistasVistas[pista.id] = 1; lote.pistas.push(pista); }
+      }
+      c.data = lerData(mr[1]) || dataRota;
+      var strong = acharElementosEm(li, mapa, function (el) { return el[1] === 'strong'; })[0];
+      c.hora = strong ? lerHora(extrairTexto(strong, mapa, 0)) : null;
+      c.inicio = inicioDe(c.data, c.hora);
+      var mNum = /Race\s+(\d+)/i.exec(extrairTexto(li, mapa, 0));
+      if (mNum) c.numero = Number(mNum[1]);
+      var ms = extrairMetaSpans(li, mapa);
+      if (ms.grade) { c.grade = ms.grade; c.handicap = ehHandicap(c.grade); }
+      if (ms.distancia) c.distancia = ms.distancia;
+      if (ms.premio !== null) c.premio = ms.premio;
+      c.tipo = ms.tipo || (c.grade && /^H\d/i.test(c.grade) ? 'H' : 'F');
+      c.statusTxt = 'R';
+      lote.corridas.push(c);
+    });
+  }
+
+  // ---------- (N9) /results/YYYY-MM-DD/<slug> (Resultados da reunião — top 3 de cada corrida) ----------
+  function lerNextResultadosReuniao(mapa, dataRota, slugRota, lote) {
+    var h1 = acharElementos(mapa, function (el) { return el[1] === 'h1'; })[0];
+    var nomePista = h1 ? texto(extrairTexto(h1, mapa, 0).replace(/\s*Results\s*$/i, '')) : null;
+    var pista = resolverPistaNext(nomePista, slugRota, null, null);
+    if (pista) lote.pistas.push(pista);
+    var lis = acharElementos(mapa, function (el) { return el[1] === 'li' && lerId(el[2]) !== null; });
+    lis.forEach(function (li, idx) {
+      var id = lerId(li[2]);
+      var aRes = acharElementosEm(li, mapa, function (el) { return typeof el[3].href === 'string' && /^\/results\/\d{4}-\d{2}-\d{2}\/[^\/?#]+\/\d+$/.test(el[3].href); })[0];
+      if (!aRes) return;
+      var mr = /^\/results\/(\d{4}-\d{2}-\d{2})\/([^\/?#]+)\/(\d+)$/.exec(aRes[3].href);
+      if (!mr || mr[3] !== id) return;
+      var aria = typeof aRes[3]['aria-label'] === 'string' ? aRes[3]['aria-label'] : '';
+      var strong = acharElementosEm(li, mapa, function (el) { return el[1] === 'strong'; })[0];
+      var hora = (strong && lerHora(extrairTexto(strong, mapa, 0))) || (/^(\d{2}:\d{2})/.test(aria) ? lerHora(aria.slice(0, 5)) : null);
+      var mNum = /race\s+(\d+)/i.exec(aria);
+      var ms = extrairMetaSpans(li, mapa);
+      var c = moldeCorrida(id);
+      if (pista) { c.pistaId = pista.id; c.pista = pista.nome; c.pais = pista.pais; }
+      c.data = lerData(mr[1]) || dataRota;
+      c.hora = hora; c.inicio = inicioDe(c.data, c.hora);
+      c.numero = mNum ? Number(mNum[1]) : (idx + 1);
+      c.grade = ms.grade; c.distancia = ms.distancia; c.premio = ms.premio;
+      c.tipo = ms.tipo || (c.grade && /^H\d/i.test(c.grade) ? 'H' : 'F');
+      c.handicap = c.grade ? ehHandicap(c.grade) : null;
+      c.statusTxt = 'R';
+      lote.corridas.push(c);
+
+      var ol = acharElementosEm(li, mapa, function (el) { return el[1] === 'ol'; })[0];
+      if (!ol) return;
+      var r = moldeResultado(id);
+      ['pistaId', 'pista', 'pais', 'data', 'hora', 'inicio', 'numero', 'grade', 'distancia', 'premio', 'titulo'].forEach(function (k) { r[k] = c[k]; });
+      var itens = acharElementosEm(ol, mapa, function (el) { return el[1] === 'li'; });
+      itens.forEach(function (it) {
+        var dogId = lerId(it[2]);
+        var aDog = acharElementosEm(it, mapa, function (el) { return typeof el[3].href === 'string' && el[3].href.indexOf('/dogs/') === 0; })[0];
+        if (!dogId && aDog) { var md = /^\/dogs\/(\d+)/.exec(aDog[3].href); if (md) dogId = lerId(md[1]); }
+        var trap = extrairTrapEl(it, mapa);
+        var txtIt = extrairTexto(it, mapa, 0);
+        var mPos = /^=?([1-6])(?:st|nd|rd|th)/i.exec(txtIt.trim());
+        if (!mPos) return;
+        var l = moldeLinha();
+        l.pos = Number(mPos[1]); l.trap = trap; l.dogId = dogId;
+        l.nome = aDog ? texto(extrairTexto(aDog, mapa, 0)) : null;
+        var oddsEl = acharElementosEm(it, mapa, function (el) { return typeof el[3].value === 'string' && el[3].children === undefined; })[0];
+        if (oddsEl) {
+          var spTxt = texto(oddsEl[3].value), od = spTxt ? u.odds(spTxt) : null;
+          l.sp = spTxt; l.spDec = od ? od.dec : null; l.fav = od ? od.fav === true : false;
+        }
+        r.ordem.push(l);
+      });
+      if (r.ordem.length) {
+        r.ordem.sort(porColocacao);
+        r.completo = r.ordem.length > 3;
+        lote.resultados.push(r);
+      }
+    });
+  }
+
+  // ---------- (N10) /results/YYYY-MM-DD/<slug>/<raceId> (Resultado completo de uma corrida) ----------
+  function parsearApostaNext(txt) {
+    var m = /([1-6](?:-[1-6]){1,2})\s+[£€$]?\s*(\d[\d,]*(?:\.\d+)?)/.exec(String(txt || ''));
+    if (!m) return null;
+    var traps = m[1].split('-').map(lerTrap), val = u.num(m[2].replace(/,/g, ''));
+    return val === null || traps.indexOf(null) >= 0 ? null : { traps: traps, valor: val };
+  }
+  function lerNextResultadoCorrida(mapa, dataRota, slugRota, raceId, ts, lote) {
+    var tab = acharElementos(mapa, function (el) {
+      return el[1] === 'table' && extrairTexto(el, mapa, 0).indexOf('Finishing order') >= 0;
+    })[0];
+    if (!tab) return;
+    var info = extrairCabecalhoCorridaNext(mapa, dataRota, slugRota, raceId);
+    info.statusTxt = 'R';
+    var c = montarCorridaCabNext(raceId, info, lote);
+    lote.corridas.push(c);
+
+    var r = moldeResultado(raceId);
+    ['pistaId', 'pista', 'pais', 'data', 'hora', 'inicio', 'numero', 'grade', 'distancia', 'premio', 'titulo'].forEach(function (k) { r[k] = c[k]; });
+
+    var dl = acharElementos(mapa, function (el) { return el[1] === 'dl' && extrairTexto(el, mapa, 0).indexOf('Win Time') >= 0; })[0];
+    if (dl) {
+      acharElementosEm(dl, mapa, function (el) { return el[1] === 'div'; }).forEach(function (dv) {
+        var dt = acharElementosEm(dv, mapa, function (el) { return el[1] === 'dt'; })[0];
+        var dd = acharElementosEm(dv, mapa, function (el) { return el[1] === 'dd'; })[0];
+        if (!dt || !dd) return;
+        var k = extrairTexto(dt, mapa, 0).trim().toLowerCase();
+        var v = extrairTexto(dd, mapa, 0).trim();
+        if (k === 'win time') r.tempoVenc = positivo(v.replace(/s$/i, ''));
+        else if (k === 'going') r.going = lerGoing(v);
+        else if (k === 'forecast') r.forecast = parsearApostaNext(v);
+        else if (k === 'tricast') r.tricast = parsearApostaNext(v);
+      });
+    }
+
+    var tbodies = acharElementosEm(tab, mapa, function (el) { return el[1] === 'tbody'; });
+    var colocados = [];
+    tbodies.forEach(function (tb) {
+      var trs = acharElementosEm(tb, mapa, function (el) { return el[1] === 'tr'; });
+      if (!trs.length) return;
+      var tds = acharElementosEm(trs[0], mapa, function (el) { return el[1] === 'td'; });
+      if (tds.length < 4) return;
+      var posTxt = extrairTexto(tds[0], mapa, 0).trim();
+      var trap = extrairTrapEl(tds[1], mapa) || lerTrap(extrairTexto(tds[1], mapa, 0));
+      var aDog = acharElementosEm(tds[2], mapa, function (el) { return typeof el[3].href === 'string' && el[3].href.indexOf('/dogs/') === 0; })[0];
+      var dogId = lerId(tb[2]);
+      if (!dogId && aDog) { var md = /^\/dogs\/(\d+)/.exec(aDog[3].href); if (md) dogId = lerId(md[1]); }
+      var nome = aDog ? texto(extrairTexto(aDog, mapa, 0)) : texto(extrairTexto(tds[2], mapa, 0));
+      if (trap === null && !dogId) return;
+      if (/^(n|nr)$/i.test(posTxt)) {
+        r.naoCorreram.push({ trap: trap, dogId: dogId, nome: nome });
+        return;
+      }
+      var mPos = /^(=)?([1-6])(?:st|nd|rd|th)?$/i.exec(posTxt);
+      if (!mPos) return;
+      var x = moldeLinha();
+      x.pos = Number(mPos[2]); x.trap = trap; x.dogId = dogId; x.nome = nome;
+      var spTxt = texto(extrairTexto(tds[3], mapa, 0)), od = spTxt ? u.odds(spTxt) : null;
+      x.sp = spTxt; x.spDec = od ? od.dec : null; x.fav = od ? od.fav === true : false;
+      var distTxt = tds[4] ? extrairTexto(tds[4], mapa, 0).trim() : '';
+      x.corposTxt = lerBy(distTxt).txt;
+      x.calc = tds[5] ? positivo(extrairTexto(tds[5], mapa, 0)) : null;
+      var split = tds[6] ? positivo(extrairTexto(tds[6], mapa, 0)) : null;
+      if (trs[1]) {
+        var td2 = acharElementosEm(trs[1], mapa, function (el) { return el[1] === 'td'; });
+        var det = td2[td2.length - 1];
+        if (det) {
+          var divs = acharElementosEm(det, mapa, function (el) { return el[1] === 'div'; });
+          if (divs[0]) {
+            var sp0 = acharElementosEm(divs[0], mapa, function (el) { return el[1] === 'span'; })[0];
+            if (sp0) x.treinador = texto(extrairTexto(sp0, mapa, 0));
+          }
+          if (divs[1]) x.obs = texto(extrairTexto(divs[1], mapa, 0));
+        }
+      }
+      colocados.push({ x: x, distTxt: distTxt, split: split, empate: !!mPos[1] });
+    });
+    if (!colocados.length && !r.naoCorreram.length) return;
+    colocados.sort(function (a, b) { return a.x.pos - b.x.pos || (a.x.trap || 0) - (b.x.trap || 0); });
+    r.naoCorreram.sort(function (a, b) { return (a.trap || 0) - (b.trap || 0); });
+    r.ordem = colocados.map(function (o) { return o.x; });
+    r.completo = true;
+    lote.resultados.push(r);
+
+    var nomeVenc = null, segundo = null, acum = 0, sabe = true, contPos = {};
+    colocados.forEach(function (o) {
+      contPos[o.x.pos] = (contPos[o.x.pos] || 0) + 1;
+      if (o.x.pos === 1 && nomeVenc === null) nomeVenc = o.x.nome;
+      if (o.x.pos === 2 && segundo === null) segundo = o;
+    });
+    colocados.forEach(function (o) {
+      var x = o.x, by, m, emp = o.empate || contPos[x.pos] > 1;
+      if (x.pos === 1) by = !emp && segundo ? lerBy(segundo.distTxt) : { txt: null, corpos: null };
+      else {
+        m = lerBy(o.distTxt);
+        if (sabe && m.corpos !== null) acum += m.corpos; else if (!emp || m.corpos !== null) sabe = false;
+        by = sabe ? { corpos: acum, txt: x.pos === 2 ? m.txt : textoCorpos(acum) } : { txt: null, corpos: null };
+      }
+      if (!x.dogId || !r.data || !r.hora || !r.pistaId) return;
+      var run = montarRun({
+        quando: r.data + ' ' + r.hora, pistaId: r.pistaId, pista: r.pista,
+        dist: r.distancia, raceId: r.id, trialFlag: 'NT', tipo: c.tipo, trap: x.trap, split: o.split, curvas: null,
+        posTxt: (emp ? '=' : '') + ordinal(x.pos), byPronto: by, outro: x.pos === 1 ? (!emp && segundo ? segundo.x.nome : null) : nomeVenc,
+        tempoVenc: r.tempoVenc, going: r.going, peso: null, sp: x.sp, grade: r.grade, calc: x.calc, obs: x.obs,
+        titulo: r.titulo && !GENERICO.test(r.titulo) ? r.titulo : null
+      }, 'resultado');
+      if (run) lote.runs.push({ dogId: x.dogId, run: run });
+      var cao = moldeCao(x.dogId);
+      cao.nome = x.nome; cao.treinador = x.treinador; cao.atualizado = ts;
+      lote.caes.push(cao);
+    });
+  }
+
+  function normalizarNextRsc(item, rotaBruta, ts) {
+    if (typeof item.corpo !== 'string' || item.corpo.length < 200) return { vazio: true };
+    var mapa = parsearRsc(item.corpo);
+    if (!mapa) return { vazio: true };
+    // Usa o caminho canônico do próprio RSC quando disponível (protege contra rota divergente)
+    var cam = rotaDoRsc(mapa) || String(rotaBruta || '').replace(/^https?:\/\/[^\/]+/i, '').split('?')[0].split('#')[0];
+    cam = cam.replace(/\/+$/, '');
+    var lote = { corridas: [], caes: [], runs: [], resultados: [], pistas: [] };
+    var m;
+    if ((m = /^\/racecards\/(\d{4}-\d{2}-\d{2})$/.exec(cam))) {
+      lerNextRacecardsDia(mapa, m[1], ts, lote);
+    } else if ((m = /^\/racecards\/(\d{4}-\d{2}-\d{2})\/([^\/]+)$/.exec(cam))) {
+      lerNextRacecardsReuniao(mapa, m[1], m[2], ts, lote);
+    } else if ((m = /^\/racecards\/(\d{4}-\d{2}-\d{2})\/([^\/]+)\/(\d+)$/.exec(cam))) {
+      lerNextCard(mapa, m[1], m[2], m[3], ts, lote);
+    } else if ((m = /^\/racecards\/(\d{4}-\d{2}-\d{2})\/([^\/]+)\/(\d+)\/form$/i.exec(cam))) {
+      lerNextForm(mapa, m[1], m[2], m[3], ts, lote);
+    } else if ((m = /^\/racecards\/(\d{4}-\d{2}-\d{2})\/([^\/]+)\/(\d+)\/stats$/i.exec(cam))) {
+      lerNextStats(mapa, m[1], m[2], m[3], ts, lote);
+    } else if ((m = /^\/racecards\/(\d{4}-\d{2}-\d{2})\/([^\/]+)\/(\d+)\/predictor$/i.exec(cam))) {
+      lerNextPredictor(mapa, m[1], m[2], m[3], ts, lote);
+    } else if ((m = /^\/dogs\/(\d+)(?:\/[^\/]+)?$/i.exec(cam))) {
+      lerNextDog(mapa, m[1], ts, lote);
+    } else if ((m = /^\/results\/(\d{4}-\d{2}-\d{2})$/.exec(cam))) {
+      lerNextResultadosDia(mapa, m[1], lote);
+    } else if (/^\/results\/latest$/i.test(cam)) {
+      lerNextResultadosDia(mapa, null, lote);
+    } else if ((m = /^\/results\/(\d{4}-\d{2}-\d{2})\/([^\/]+)$/.exec(cam))) {
+      lerNextResultadosReuniao(mapa, m[1], m[2], lote);
+    } else if ((m = /^\/results\/(\d{4}-\d{2}-\d{2})\/([^\/]+)\/(\d+)$/.exec(cam))) {
+      lerNextResultadoCorrida(mapa, m[1], m[2], m[3], ts, lote);
+    }
+    if (!lote.corridas.length && !lote.caes.length && !lote.runs.length && !lote.resultados.length && !lote.pistas.length) return { vazio: true };
+    return lote;
+  }
+
+  /** item = { rota, params, corpo (string JSON ou RSC Next.js), ts } -> lote, ou { vazio: true } quando não há nada aproveitável. */
   function normalizar(item) {
     try {
       if (!ehObjeto(item)) return { vazio: true };
-      var rota = /\/(meeting|card|dog|results)\/blocks\.sd/i.exec(typeof item.rota === 'string' ? item.rota : '');
-      if (!rota) return { vazio: true };
+      var rotaStr = typeof item.rota === 'string' ? item.rota : '';
+      var ts = positivo(item.ts) === null ? 1 : Math.floor(positivo(item.ts));
+      var rota = /\/(meeting|card|dog|results)\/blocks\.sd/i.exec(rotaStr);
+      if (!rota) {
+        if (/\/(racecards|results|dogs)(\/|$)/i.test(rotaStr)) return normalizarNextRsc(item, rotaStr, ts);
+        return { vazio: true };
+      }
       var corpo = item.corpo;
       if (typeof corpo === 'string') {
         if (corpo.trim() === '') return { vazio: true };       // o site responde 200 com corpo vazio em algumas páginas
@@ -668,8 +1771,6 @@
       }
       if (!ehObjeto(corpo)) return { vazio: true };
       var p = ehObjeto(item.params) ? item.params : {};
-      // captura sem carimbo de hora ainda precisa marcar "esta página já foi capturada" em fontes (0 = não capturada)
-      var ts = positivo(item.ts) === null ? 1 : Math.floor(positivo(item.ts));
       var lote = { corridas: [], caes: [], runs: [], resultados: [], pistas: [] };
       // o tipo sai da rota E da forma do corpo: blocos pedidos nem sempre voltam, e voltam com nomes diferentes
       switch (rota[1].toLowerCase()) {
@@ -813,7 +1914,13 @@
   var CAMPOS_CAO = ['nome', 'sexo', 'cor', 'nascimento', 'pai', 'mae', 'treinador', 'cio'];
   function juntarCao(st, inc) {
     var tsS = limpo(st.atualizado, 'n') || 0, tsI = inc.atualizado || 0;
-    CAMPOS_CAO.forEach(function (k) { if (entra(st[k], inc[k], tsS, tsI)) st[k] = inc[k]; });      // campo não nulo mais novo vence
+    CAMPOS_CAO.forEach(function (k) {
+      if (k === 'nascimento' && st.nascimento && inc.nascimento && st.nascimento.slice(0, 7) === inc.nascimento.slice(0, 7)) {
+        var stAprox = st.nascimento.slice(8) === '15', incAprox = inc.nascimento.slice(8) === '15';
+        if (stAprox !== incAprox) { if (!incAprox) st.nascimento = inc.nascimento; return; }
+      }
+      if (entra(st[k], inc[k], tsS, tsI)) st[k] = inc[k];
+    });      // campo não nulo mais novo vence
     st.completo = st.completo === true || inc.completo === true;       // ficha vitalícia capturada uma vez vale para sempre
     st.atualizado = Math.max(tsS, tsI);
     extras(st, inc);
@@ -946,6 +2053,8 @@
     CAMPOS_RUN.forEach(function (k) {
       var vi = inc[k];
       if (vi === null) return;
+      // Em páginas Form/Dog do novo site sem horário, hora='00:00' é espaço reservado e nunca apaga uma hora real.
+      if ((k === 'hora' || k === 'inicio') && !inc.trial && inc.hora === '00:00' && st.hora && st.hora !== '00:00') return;
       if (vazio(st[k]) || (manda && st[k] !== vi)) st[k] = vi;
     });
     // posição: número, empate e texto andam juntos
@@ -1093,9 +2202,28 @@
       if (dogId === null || ch === null) return;
       if (!proprio(banco.runs, dogId) || !ehObjeto(banco.runs[dogId])) banco.runs[dogId] = {};
       var mapa = banco.runs[dogId], st = proprio(mapa, ch) && ehObjeto(mapa[ch]) ? mapa[ch] : null, antes = null;
+      if (!st && !inc.trial && inc.raceId) {
+        // Mesma corrida oficial vinda de Form/Dog (hora '00:00' no novo site) e de Resultado/GBGB (hora real): unifica por raceId.
+        var ks = Object.keys(mapa), j, ex;
+        for (j = 0; j < ks.length; j++) {
+          ex = mapa[ks[j]];
+          if (ehObjeto(ex) && !ex.trial && ex.raceId === inc.raceId && ex.data === inc.data && String(ex.pistaId) === String(inc.pistaId)) {
+            st = ex;
+            if (inc.hora && inc.hora !== '00:00' && (!ex.hora || ex.hora === '00:00')) {
+              antes = JSON.stringify(ex);
+              delete mapa[ks[j]];
+              ex.hora = inc.hora; ex.inicio = inc.inicio; ex.chave = ch;
+              mapa[ch] = ex;
+            } else {
+              ch = ks[j];
+            }
+            break;
+          }
+        }
+      }
       if (st === it.run) return;
-      if (st) antes = JSON.stringify(st);
-      else { st = moldeRun(); mapa[ch] = st; }
+      if (st && antes === null) antes = JSON.stringify(st);
+      if (!st) { st = moldeRun(); mapa[ch] = st; }
       juntarRun(st, inc);
       st.chave = ch;                                           // deduplicação: uma linha por (cão, data e hora, pista)
       if (antes === null || JSON.stringify(st) !== antes) m.runs[dogId] = true;

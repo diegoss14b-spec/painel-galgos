@@ -37,13 +37,14 @@
 
   function oQueAlimenta() {
     var linhas = [
-      ['Cards → Today (lista de reuniões)', 'A programação do dia: todas as corridas, com horário, grade e distância.'],
-      ['Corrida → aba Card', 'Os seis galgos, treinador, comentário, SP previsto e o tempo previsto pelo Racing Post.'],
+      ['Racecards → Today (ou página da pista)', 'A programação do dia: todas as corridas UK e Irlanda, com horário, grade, distância e prêmio.'],
+      ['Corrida → aba Card', 'Os seis galgos, treinador, comentário, SP previsto, Top Speed e Post Pick do Racing Post.'],
       ['Corrida → aba Form', 'O principal: as últimas corridas de cada galgo (tempos, curvas, observações, peso, grade). É com isso que o painel classifica e compara.'],
       ['Corrida → aba Stats', 'Vitórias/corridas de cada galgo na pista, no trap e na categoria; e o retrospecto recente de cada trap.'],
+      ['Corrida → aba Predictor', 'O tempo previsto pelo Racing Post para cada galgo da corrida (opcional).'],
       ['Ficha do galgo (clique no nome)', 'O histórico de vida completo do galgo, para gráficos e análises mais firmes.'],
-      ['Results → pista → "full meeting results"', 'Os três primeiros de todas as corridas daquela reunião de uma vez. Já alimenta a tela Resultados e o placar de acertos do modelo.'],
-      ['Results → uma corrida da reunião', 'A ordem de chegada completa daquela corrida, com tempos, odds e como cada galgo correu.']
+      ['Results → pista (resultados da reunião)', 'Os três primeiros de todas as corridas já encerradas daquela pista de uma vez. Já alimenta Resultados e o placar.'],
+      ['Results → uma corrida encerrada', 'A ordem de chegada completa daquela corrida, com tempos, splits, odds e comentários.']
     ];
     return h('div', { class: 'rolagem-x' }, h('table', { class: 'tabela' },
       h('thead', null, h('tr', null, h('th', null, 'Página que você abre no site'), h('th', null, 'O que entra no painel'))),
@@ -128,7 +129,7 @@
             /^https?:/i.test(location.protocol)
               ? h('a', { class: 'btn', href: './captura-galgos.user.js', target: '_blank', rel: 'noopener' }, 'Instalar script Tampermonkey')
               : c.botao('Baixar script Tampermonkey', function () {
-                  var cab = ['// ==UserScript==', '// @name         Captura Galgos (Painel Galgos)', '// @description  Copia para o Painel Galgos o que o próprio site carrega enquanto você navega. Não faz requisições.', '// @version      1.0', '// @match        https://greyhoundbet.racingpost.com/*', '// @run-at       document-start', '// @grant        none', '// ==/UserScript==', '', G.CAPTURA_FONTE || '', ''].join('\n');
+                  var cab = ['// ==UserScript==', '// @name         Captura Galgos (Painel Galgos)', '// @description  Copia para o Painel Galgos o que o próprio site carrega enquanto você navega. Não faz requisições.', '// @version      2.0', '// @match        https://greyhoundbet.racingpost.com/*', '// @run-at       document-start', '// @grant        none', '// ==/UserScript==', '', G.CAPTURA_FONTE || '', ''].join('\n');
                   G.ponte.salvarArquivo('captura-galgos.user.js', cab);
                 }, { id: 'baixar-userscript' })))),
       c.secao('O que cada página do site alimenta', null, oQueAlimenta()),

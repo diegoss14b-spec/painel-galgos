@@ -1315,6 +1315,252 @@ teste('13b. segurança de chaves, datas impossíveis, fuso de verão (BST), 2º 
   assert.strictEqual(be.runs['780003']['2026-12-04 20:00|4'].empate, true);
 });
 
+teste('14. novo site Racing Post (Next.js RSC): programação, reunião, card, form, stats, predictor, galgo, resultados e deduplicação', () => {
+  function rscDoc(rotaArr, linhas) {
+    return ['0:' + JSON.stringify({ P: null, c: rotaArr })].concat(linhas).join('\n');
+  }
+  const cabRomford = [
+    '10:' + JSON.stringify(['$', 'div', null, {
+      children: ['$', '$L5a', null, {
+        date: '2026-12-14', track: 'ROMFORD', time: '13:42', startsAt: '2026-12-14T13:42:00+00:00',
+        children: [['$', 'header', null, {
+          children: [
+            ['$', 'h1', null, { children: [['$', 'span', null, { children: '13:42' }], ' ', ['$', '$L5d', null, { href: '/racecards/2026-12-14/romford', children: 'Romford' }]] }],
+            ['$', 'p', null, { children: [['$', 'span', 'race', { children: ['Race ', '10'] }], ['$', 'span', 'grade', { title: 'Grade', children: ['Grade ', 'A6'] }], ['$', 'span', 'distance', { title: 'Distance', children: ['Distance ', '400m'] }], ['$', 'span', 'prize', { title: 'Winner prize', children: ['Winner prize ', '£135'] }]] }],
+            ['$', 'p', null, { children: ['Monday 14 December 2026', ' · Post Pick: 1-2-5'] }]
+          ]
+        }]]
+      }]
+    }])
+  ];
+
+  // (a) Programação do dia (UK + Irlanda + by-time)
+  const rscDia = rscDoc(['', 'racecards', '2026-12-14'], [
+    '10:' + JSON.stringify(['$', 'div', null, {
+      children: [
+        ['$', 'section', 'irish', { children: ['$', 'li', '119965-irish', { children: [['$', '$L50', null, { href: '/racecards/2026-12-14/youghal', children: 'Youghal' }], ['$', 'ul', null, { children: [['$', 'li', '2240140', { children: ['$', '$L50', null, { href: '/racecards/2026-12-14/youghal/2240140', children: ['13:40'] }] }]] }]] }] }],
+        ['$', 'section', null, { 'aria-labelledby': 'by-time', children: ['$', 'ul', null, { children: [
+          ['$', 'li', '2240381', { children: ['$', 'div', null, { children: [
+            ['$', '$L50', null, { href: '/racecards/2026-12-14/romford/2240381' }],
+            ['$', 'strong', null, { children: '13:42' }], ['$', 'span', null, { children: ['Race ', 10] }],
+            ['$', '$L50', null, { href: '/racecards/2026-12-14/romford', children: 'Romford' }],
+            ['$', 'span', 'grade', { title: 'Grade', children: ['Grade ', 'A6'] }],
+            ['$', 'span', 'distance', { title: 'Distance', children: ['Distance ', '400m'] }],
+            ['$', 'span', 'prize', { title: 'Winner prize', children: ['Winner prize ', '£135'] }]
+          ] }] }]
+        ] }] }]
+      ]
+    }])
+  ]);
+
+  // (b) Reunião (/racecards/YYYY-MM-DD/romford)
+  const rscReuniao = rscDoc(['', 'racecards', '2026-12-14', 'romford'], [
+    '10:' + JSON.stringify(['$', 'h1', null, { children: ['Romford', ' Racecards'] }]),
+    '11:' + JSON.stringify(['$', '$L4f', null, {
+      date: '2026-12-14', races: [
+        { raceId: 2240381, time: '13:42', title: 'Every Sofa Deserves A Greyhound', grade: 'A6', distance: '400m', prize: '£135', state: 'open', number: 10, postPick: { forecast: [1, 2, 5], nap: true } }
+      ]
+    }])
+  ]);
+
+  // (c) Card + Form + Stats + Predictor
+  const rscCard = rscDoc(['', 'racecards', '2026-12-14', 'romford', '2240381'], cabRomford.concat([
+    '12:' + JSON.stringify(['$', '$L5a', null, {
+      trackName: 'Romford',
+      runners: [
+        { trap: 1, dogId: 595054, dogName: 'Zazzeras Iris', vacant: false, reserve: false, trainer: 'P Young', form: '22134', colour: 'White & Blue', bestTime: '24.30', topspeed: 97, forecast: '5/4', seeding: null, spotlight: 'Strong claims' },
+        { trap: 2, dogId: 596223, dogName: 'Bacon Hotpot', vacant: false, reserve: false, trainer: 'P Burr', form: '13422', colour: 'Brindled', bestTime: '24.34', topspeed: 100, forecast: '7/2', seeding: 'W', spotlight: 'May lead' },
+        { trap: 6, dogId: null, dogName: 'Vacant', vacant: true, reserve: false }
+      ]
+    }])
+  ]));
+
+  const cabTabForma = ['$', 'thead', null, { children: ['$', 'tr', null, { children: ['Date', 'Track', 'Dist', 'Trp', 'Split', 'Bends', 'Pos', 'By', '1st/2nd', 'Remarks', 'WnTm', 'Gng', 'Wght', 'SP', 'Grade', 'CalTm'].map((h) => ['$', 'th', null, { children: h }]) }] }];
+  const rscForm = rscDoc(['', 'racecards', '2026-12-14', 'romford', '2240381', 'form'], cabRomford.concat([
+    '12:' + JSON.stringify(['$', 'section', 'dog-595054', {
+      children: [
+        ['$', 'h2', null, { children: [['$', 'span', null, { role: 'img', 'aria-label': 'Trap 1', children: 1 }], ['$', '$L5d', null, { href: '/dogs/595054/zazzeras-iris', children: 'Zazzeras Iris' }]] }],
+        ['$', 'p', null, { children: ['w be b Bubbly Apache-Good April Jun24', ' · ', 'Trainer: P Young'] }],
+        ['$', 'p', null, { children: ['Best recent: ', ['$', 'span', null, { children: '24.30' }], ' on 21 Oct 26', ' (T4)'] }],
+        ['$', 'table', null, { children: [cabTabForma, ['$', 'tbody', null, { children: [
+          ['$', 'tr', '2237689-0', { children: [
+            ['$', 'td', null, { children: ['$', '$L5d', null, { href: '/results/2026-11-30/romford/2237689', children: '30 Nov 26' }] }],
+            ['$', 'td', null, { title: 'Romford', children: ['Romfd', ''] }],
+            ['$', 'td', null, { children: '400m' }], ['$', 'td', null, { children: 1 }],
+            ['$', 'td', null, { children: '3.83' }], ['$', 'td', null, { children: '1222' }],
+            ['$', 'td', null, { children: '2nd' }], ['$', 'td', null, { children: '½' }],
+            ['$', 'td', null, { children: 'Deelish Lenny' }],
+            ['$', 'td', null, { children: ['QAw,', 'Rls,', 'RnOn'] }],
+            ['$', 'td', null, { children: '24.63' }], ['$', 'td', null, { children: 'N' }],
+            ['$', 'td', null, { children: '27.4' }], ['$', 'td', null, { children: ['$', '$L71', null, { value: '7/4F' }] }],
+            ['$', 'td', null, { children: 'A6' }], ['$', 'td', null, { children: '24.67' }]
+          ] }],
+          ['$', 'tr', 'trial-1', { children: [
+            ['$', 'td', null, { children: '23 Oct 26' }],
+            ['$', 'td', null, { title: 'Romford', children: ['Romfd', ' (T)'] }],
+            ['$', 'td', null, { children: '400m' }], ['$', 'td', null, { children: 2 }],
+            ['$', 'td', null, { children: '4.10' }], ['$', 'td', null, { children: '' }],
+            ['$', 'td', null, { children: '' }], ['$', 'td', null, { children: '' }],
+            ['$', 'td', null, { children: 'Solo' }], ['$', 'td', null, { children: 'Mid' }],
+            ['$', 'td', null, { children: '25.10' }], ['$', 'td', null, { children: '-10' }],
+            ['$', 'td', null, { children: '27.2' }], ['$', 'td', null, { children: '' }],
+            ['$', 'td', null, { children: 'T1' }], ['$', 'td', null, { children: '25.00' }]
+          ] }]
+        ] }]] }]
+      ]
+    }]),
+    '13:' + JSON.stringify(['$', 'section', 'dog-596223', {
+      children: [
+        ['$', 'h2', null, { children: [['$', 'span', null, { role: 'img', 'aria-label': 'Trap 2', children: 2 }], ['$', '$L5d', null, { href: '/dogs/596223/bacon-hotpot', children: 'Bacon Hotpot' }], ['$', 'span', null, { title: 'Wide seed', children: '(W)' }]] }],
+        ['$', 'p', null, { children: ['bd d Dromana Bucko-Coolavanny Kitty Jun24', ' · ', 'Trainer: P Burr'] }]
+      ]
+    }])
+  ]));
+
+  const rscStats = rscDoc(['', 'racecards', '2026-12-14', 'romford', '2240381', 'stats'], cabRomford.concat([
+    '12:' + JSON.stringify(['$', 'section', 'dog_records', { children: ['$', 'table', null, { children: ['$', 'tbody', null, { children: [['$', 'tr', '1-595054', { children: [['$', 'td', null, { children: '1' }], ['$', 'td', null, { children: 'Zazzeras Iris' }], ['$', 'td', null, { children: [5, '/', 22] }], ['$', 'td', null, { children: '22.7%' }]] }]] }] }] }]),
+    '13:' + JSON.stringify(['$', 'section', 'recent_trap_stats', { children: ['$', 'table', null, { children: ['$', 'tbody', null, { children: [['$', 'tr', '1-595054', { children: [['$', 'td', null, { children: 'Trap 1' }], ['$', 'td', null, { children: [16, '/', 71] }], ['$', 'td', null, { children: '22.5%' }]] }]] }] }] }])
+  ]));
+
+  const rscPred = rscDoc(['', 'racecards', '2026-12-14', 'romford', '2240381', 'predictor'], cabRomford.concat([
+    '12:' + JSON.stringify(['$', '$L59', null, { rows: [{ rank: 1, trap: 1, dogId: 595054, dogName: 'Zazzeras Iris', colour: 'White & Blue', projectedSecs: 24.50 }] }])
+  ]));
+
+  // (d) Ficha do galgo (com data de nascimento exata e cio)
+  const rscDog = rscDoc(['', 'dogs', '595054', 'zazzeras-iris'], [
+    '10:' + JSON.stringify(['$', 'div', null, {
+      children: [
+        ['$', 'h1', null, { children: 'Zazzeras Iris' }],
+        ['$', 'dl', null, { children: [
+          ['$', 'div', null, { children: [['$', 'dt', null, { children: 'Sex' }], ['$', 'dd', null, { children: 'Bitch' }]] }],
+          ['$', 'div', null, { children: [['$', 'dt', null, { children: 'Colour' }], ['$', 'dd', null, { children: 'White & Blue' }]] }],
+          ['$', 'div', null, { children: [['$', 'dt', null, { children: 'Born' }], ['$', 'dd', null, { children: '7 Jun 2024' }]] }],
+          ['$', 'div', null, { children: [['$', 'dt', null, { children: 'Sire' }], ['$', 'dd', null, { children: 'Bubbly Apache' }]] }],
+          ['$', 'div', null, { children: [['$', 'dt', null, { children: 'Dam' }], ['$', 'dd', null, { children: 'Good April' }]] }]
+        ] }],
+        ['$', 'li', '0', { children: ['Season', ' (27 Apr 2026)'] }],
+        ['$', 'table', null, { children: [['$', 'caption', null, { children: 'Career form for Zazzeras Iris' }], cabTabForma, ['$', 'tbody', null, { children: [
+          ['$', 'tr', '2237689-0', { children: [
+            ['$', 'td', null, { children: ['$', '$L52', null, { href: '/results/2026-11-30/romford/2237689', children: '30 Nov 2026' }] }],
+            ['$', 'td', null, { children: ['Romfd', ''] }],
+            ['$', 'td', null, { children: '400m' }], ['$', 'td', null, { children: 1 }],
+            ['$', 'td', null, { children: '3.83' }], ['$', 'td', null, { children: '1222' }],
+            ['$', 'td', null, { children: '2nd' }], ['$', 'td', null, { children: '½' }],
+            ['$', 'td', null, { children: 'Deelish Lenny' }], ['$', 'td', null, { children: ['QAw,', 'Rls,', 'RnOn'] }],
+            ['$', 'td', null, { children: '24.63' }], ['$', 'td', null, { children: 'N' }],
+            ['$', 'td', null, { children: '27.4' }], ['$', 'td', null, { children: ['$', '$L71', null, { value: '7/4F' }] }],
+            ['$', 'td', null, { children: 'A6' }], ['$', 'td', null, { children: '24.67' }]
+          ] }]
+        ] }]] }]
+      ]
+    }])
+  ]);
+
+  // (e) Resultado completo da corrida 2237689 (mesmo raceId do Form/Dog acima, agora com hora real 12:15!)
+  const rscRes = rscDoc(['', 'results', '2026-11-30', 'romford', '2237689'], [
+    '10:' + JSON.stringify(['$', 'div', null, {
+      children: [
+        ['$', 'header', null, { children: [
+          ['$', 'h1', null, { children: [['$', 'span', null, { children: '12:15' }], ' ', ['$', '$L58', null, { href: '/results/2026-11-30/romford', children: 'Romford' }]] }],
+          ['$', 'p', null, { children: [['$', 'span', 'race', { children: ['Race ', '5'] }], ['$', 'span', 'grade', { title: 'Grade', children: ['Grade ', 'A6'] }], ['$', 'span', 'distance', { title: 'Distance', children: ['Distance ', '400m'] }], ['$', 'span', 'prize', { title: 'Winner prize', children: ['Winner prize ', '£135'] }]] }]
+        ] }],
+        ['$', 'dl', null, { children: [
+          ['$', 'div', null, { children: [['$', 'dt', null, { children: 'Win Time' }], ['$', 'dd', null, { children: ['24.63', 's'] }]] }],
+          ['$', 'div', null, { children: [['$', 'dt', null, { children: 'Forecast' }], ['$', 'dd', null, { children: ['4-1', ' ', ['$', 'span', null, { children: '£12.50' }]] }]] }],
+          ['$', 'div', null, { children: [['$', 'dt', null, { children: 'Tricast' }], ['$', 'dd', null, { children: ['4-1-3', ' ', ['$', 'span', null, { children: '£44.00' }]] }]] }]
+        ] }],
+        ['$', 'table', null, { children: [
+          ['$', 'caption', null, { children: 'Finishing order' }],
+          ['$', 'tbody', '596580', { children: [
+            ['$', 'tr', null, { children: [['$', 'td', null, { children: '1st' }], ['$', 'td', null, { children: ['$', 'span', null, { 'aria-label': 'Trap 4', children: 4 }] }], ['$', 'td', null, { children: ['$', '$L58', null, { href: '/dogs/596580/deelish-lenny', children: 'Deelish Lenny' }] }], ['$', 'td', null, { children: ['$', '$L5f', null, { value: '3/1' }] }], ['$', 'td', null, { children: '' }], ['$', 'td', null, { children: '24.63' }], ['$', 'td', null, { children: '3.80' }]] }],
+            ['$', 'tr', null, { children: [['$', 'td', null, { colSpan: 2 }], ['$', 'td', null, { colSpan: 5, children: [['$', 'div', null, { children: [['$', 'span', null, { children: 'M Wiley' }]] }], ['$', 'div', null, { children: 'quick away, always led' }]] }]] }]
+          ] }],
+          ['$', 'tbody', '595054', { children: [
+            ['$', 'tr', null, { children: [['$', 'td', null, { children: '2nd' }], ['$', 'td', null, { children: ['$', 'span', null, { 'aria-label': 'Trap 1', children: 1 }] }], ['$', 'td', null, { children: ['$', '$L58', null, { href: '/dogs/595054/zazzeras-iris', children: 'Zazzeras Iris' }] }], ['$', 'td', null, { children: ['$', '$L5f', null, { value: '7/4F' }] }], ['$', 'td', null, { children: '½' }], ['$', 'td', null, { children: '24.67' }], ['$', 'td', null, { children: '3.83' }]] }],
+            ['$', 'tr', null, { children: [['$', 'td', null, { colSpan: 2 }], ['$', 'td', null, { colSpan: 5, children: [['$', 'div', null, { children: [['$', 'span', null, { children: 'P Young' }]] }], ['$', 'div', null, { children: 'rails, ran on' }]] }]] }]
+          ] }]
+        ] }]
+      ]
+    }])
+  ]);
+
+  const itens = [
+    { rota: '/racecards/2026-12-14', params: {}, corpo: rscDia, ts: 1000 },
+    { rota: '/racecards/2026-12-14/romford', params: {}, corpo: rscReuniao, ts: 2000 },
+    { rota: '/racecards/2026-12-14/romford/2240381', params: {}, corpo: rscCard, ts: 3000 },
+    { rota: '/racecards/2026-12-14/romford/2240381/form', params: {}, corpo: rscForm, ts: 4000 },
+    { rota: '/racecards/2026-12-14/romford/2240381/stats', params: {}, corpo: rscStats, ts: 5000 },
+    { rota: '/racecards/2026-12-14/romford/2240381/predictor', params: {}, corpo: rscPred, ts: 6000 },
+    { rota: '/dogs/595054/zazzeras-iris', params: {}, corpo: rscDog, ts: 7000 },
+    { rota: '/results/2026-11-30/romford/2237689', params: {}, corpo: rscRes, ts: 8000 }
+  ];
+
+  const bn = M.bancoVazio();
+  itens.forEach((it) => normalizarEMesclar(bn, it));
+
+  assert.strictEqual(bn.corridas['2240140'].pais, 'IRE');
+  assert.strictEqual(bn.corridas['2240140'].pistaId, '59');
+  const c = bn.corridas['2240381'];
+  assert.strictEqual(c.pistaId, '11');
+  assert.strictEqual(c.pista, 'Romford');
+  assert.strictEqual(c.grade, 'A6');
+  assert.strictEqual(c.distancia, 400);
+  assert.strictEqual(c.premio, 135);
+  assert.strictEqual(c.titulo, 'Every Sofa Deserves A Greyhound');
+  assert.deepStrictEqual(c.postPick, [1, 2, 5]);
+  assert.strictEqual(c.corredores.length, 6);
+  assert.strictEqual(c.corredores[0].previsaoRP, 24.5);
+  assert.strictEqual(c.corredores[0].brt, 24.3);
+  assert.strictEqual(c.corredores[0].brtGrade, 'T4');
+  assert.strictEqual(c.corredores[0].brtData, '2026-10-21');
+  assert.strictEqual(c.corredores[1].semente, 'W');
+  assert.strictEqual(c.corredores[5].vago, true);
+  assert.deepStrictEqual(c.stats.porCao[1].pista, { v: 5, c: 22 });
+  assert.deepStrictEqual(c.stats.trapsRecentes[1], { v: 16, c: 71 });
+
+  const cao = bn.caes['595054'];
+  assert.strictEqual(cao.completo, true);
+  assert.strictEqual(cao.cor, 'WBE');
+  assert.strictEqual(cao.sexo, 'B');
+  assert.strictEqual(cao.nascimento, '2024-06-07'); // dia exato da ficha vence Jun24 (dia 15) do Form
+  assert.strictEqual(cao.cio, '2026-04-27');
+
+  // Deduplicação por raceId: Form/Dog (00:00) + Resultado (12:15) viram UM único run em 12:15, mantendo curvas/peso/fonte='dog'
+  const runsIris = Object.values(bn.runs['595054']);
+  assert.strictEqual(runsIris.length, 2, 'esperado 1 corrida oficial unificada + 1 trial solo');
+  const rOficial = runsIris.find((r) => !r.trial);
+  assert.strictEqual(rOficial.chave, '2026-11-30 12:15|11');
+  assert.strictEqual(rOficial.curvas, '1222');
+  assert.strictEqual(rOficial.peso, 27.4);
+  assert.strictEqual(rOficial.sp, '7/4F');
+  assert.strictEqual(rOficial.fav, true);
+  assert.strictEqual(rOficial.fonte, 'dog');
+  const rTrial = runsIris.find((r) => r.trial);
+  assert.strictEqual(rTrial.estado, 'solo');
+  assert.strictEqual(rTrial.grade, 'T1');
+
+  const res = bn.resultados['2237689'];
+  assert.strictEqual(res.completo, true);
+  assert.strictEqual(res.tempoVenc, 24.63);
+  assert.deepStrictEqual(res.forecast, { traps: [4, 1], valor: 12.5 });
+  assert.deepStrictEqual(res.tricast, { traps: [4, 1, 3], valor: 44 });
+  assert.strictEqual(res.ordem[0].nome, 'Deelish Lenny');
+  assert.strictEqual(res.ordem[1].treinador, 'P Young');
+
+  // Ordem inversa com mesmo ts produz exatamente o mesmo banco (comutatividade)
+  const bF = M.bancoVazio(), bR = M.bancoVazio();
+  itens.forEach((it) => normalizarEMesclar(bF, Object.assign({}, it, { ts: 5000 })));
+  itens.slice().reverse().forEach((it) => normalizarEMesclar(bR, Object.assign({}, it, { ts: 5000 })));
+  mesmoBanco(bF, bR, true, 'Next.js RSC ordem direta x inversa');
+
+  // Idempotência: reingerir todos os itens com ts novo produz zero mudanças
+  const mud2 = itens.map((it, idx) => ({ nome: it.rota, m: normalizarEMesclar(bn, Object.assign({}, it, { ts: 20000 + idx })) }));
+  semMudancas(mud2, 'Next.js RSC 2a passagem');
+
+  // Prefetch / RSC malformado vira { vazio: true }
+  assert.deepStrictEqual(M.normalizar({ rota: '/racecards/2026-12-14/romford/2240381/form', params: {}, corpo: '0:{"b":"abc"}\n1:[["children",{"s":"form"}]]', ts: 1 }), { vazio: true });
+});
+
 // ---------- resumo ----------
 const tamanho = Buffer.byteLength(REF_JSON, 'utf8');
 console.log('');

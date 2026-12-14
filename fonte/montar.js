@@ -123,7 +123,7 @@ function montar() {
     '// ==UserScript==',
     '// @name         Captura Galgos (Painel Galgos)',
     '// @description  Copia para o Painel Galgos o que o próprio site carrega enquanto você navega. Não faz requisições.',
-    '// @version      1.0',
+    '// @version      2.0',
     '// @match        https://greyhoundbet.racingpost.com/*',
     '// @run-at       document-start',
     '// @grant        none',

@@ -66,10 +66,32 @@
     return w;
   }
 
-  /** Endereço de uma corrida no site (aba 'card' | 'form' | 'stats', ou URL direta em `urlFonte` para Austrália). */
+  /** Slug da pista para as URLs do novo site do Racing Post (com fallback '_' que o próprio site redireciona). */
+  function slugPista(corrida) {
+    if (!corrida) return '_';
+    var p = G.banco && G.banco.pista && corrida.pistaId ? G.banco.pista(corrida.pistaId) : null;
+    if (p && typeof p.slug === 'string' && p.slug) return p.slug;
+    var nome = String(corrida.pista || (p && p.nome) || '').trim();
+    if (!nome) return '_';
+    if (/^curraheen/i.test(nome)) return 'cork';
+    if (/^brighton/i.test(nome)) return 'hove';
+    var s = nome.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    return s || '_';
+  }
+
+  /** Endereço de uma corrida no site (aba 'card' | 'form' | 'stats' | 'predictor', ou URL direta em `urlFonte` para Austrália). */
   function urlCorrida(corrida, aba) {
     if (corrida && typeof corrida.urlFonte === 'string' && /^https?:\/\//i.test(corrida.urlFonte)) return corrida.urlFonte;
-    return ORIGEM_SITE + '/#card/track_id=' + encodeURIComponent(String(corrida.pistaId || '')) + '&race_id=' + encodeURIComponent(String(corrida.id || '')) + '&r_date=' + encodeURIComponent(String(corrida.data || '')) + '&tab=' + encodeURIComponent(String(aba || 'form'));
+    if (!corrida || !corrida.data || !corrida.id) return ORIGEM_SITE + '/racecards';
+    var tab = String(aba || 'form').toLowerCase();
+    var sufixo = (tab === 'form' || tab === 'stats' || tab === 'predictor' || tab === 'smart-view') ? ('/' + tab) : '';
+    return ORIGEM_SITE + '/racecards/' + encodeURIComponent(String(corrida.data)) + '/' + encodeURIComponent(slugPista(corrida)) + '/' + encodeURIComponent(String(corrida.id)) + sufixo;
+  }
+  /** Endereço do resultado de uma corrida no site. */
+  function urlResultado(corrida) {
+    if (corrida && typeof corrida.urlFonte === 'string' && /^https?:\/\//i.test(corrida.urlFonte)) return corrida.urlFonte;
+    if (!corrida || !corrida.data || !corrida.id) return ORIGEM_SITE + '/results';
+    return ORIGEM_SITE + '/results/' + encodeURIComponent(String(corrida.data)) + '/' + encodeURIComponent(slugPista(corrida)) + '/' + encodeURIComponent(String(corrida.id));
   }
   /** Link que leva a aba do site (a mesma já ligada ao painel) para uma corrida. Com a captura ligada, ela entra no painel na hora. */
   function linkCorrida(corrida, aba, rotulo, classe) {
@@ -146,6 +168,7 @@
   P.abrirSite = abrirSite;
   P.favorito = favorito;
   P.urlCorrida = urlCorrida;
+  P.urlResultado = urlResultado;
   P.linkCorrida = linkCorrida;
   P.lerArquivo = lerArquivo;
   P.importarObjeto = importarObjeto;
