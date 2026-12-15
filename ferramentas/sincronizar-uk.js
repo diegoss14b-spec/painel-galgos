@@ -376,6 +376,7 @@ function enxugarResultadoCorrida(race) {
   if (!dh.dt || !dh.h) return null;
 
   const info = analisarPosicoesCorrida(res.positions);
+  const maxTrapRes = (race.region === 'AU' || (race.track && race.track.region === 'AU')) ? 8 : 6;
   const posOut = [];
   const nrOut = [];
 
@@ -383,7 +384,7 @@ function enxugarResultadoCorrida(race) {
     if (!p || !p.dog_name) continue;
     const posN = numVal(p.position);
     const trapN = numVal(p.trap);
-    if (!trapN || trapN < 1 || trapN > 6) continue;
+    if (!trapN || trapN < 1 || trapN > maxTrapRes) continue;
     if (posN === null || posN <= 0) {
       nrOut.push({ t: Math.round(trapN), did: p.dog_id || null, n: String(p.dog_name).trim() });
       continue;
@@ -536,6 +537,314 @@ function calcularH2HCorrida(rc, mapaCorridasPassadas, caesMap) {
   return h2h;
 }
 
+const APELIDOS_PISTA_SYNC = {
+  pelawgrange: 'starpelaw',
+  pelaw: 'starpelaw',
+  wolverhampton: 'dunstallpark',
+  curraheenpark: 'cork',
+  curraheen: 'cork',
+  kilcohanpark: 'waterford',
+  brightonhove: 'hove',
+  brighton: 'hove',
+  greatyarmouth: 'yarmouth',
+  monmoregreen: 'monmore',
+  thevalley: 'valley',
+  kingdomgreyhoundstadium: 'tralee'
+};
+
+function chavePistaSync(s) {
+  const k = String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  return APELIDOS_PISTA_SYNC[k] || k;
+}
+
+function slugRpDePista(nome) {
+  const s = String(nome || '').trim();
+  if (/^curraheen/i.test(s)) return 'cork';
+  if (/^brighton/i.test(s)) return 'hove';
+  if (/^wolverhampton/i.test(s)) return 'dunstall-park';
+  if (/^pelaw/i.test(s)) return 'star-pelaw';
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || '_';
+}
+
+let _motorRpCarregado = null;
+function obterMotorRp() {
+  if (_motorRpCarregado) return _motorRpCarregado;
+  globalThis.G = globalThis.G || {};
+  for (const arq of ['util.js', 'dominio.js', 'remarks.js', 'normalizar.js']) {
+    require(path.join(RAIZ, 'fonte', 'motor', arq));
+  }
+  _motorRpCarregado = globalThis.G.motor;
+  return _motorRpCarregado;
+}
+
+const UA_RP = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+async function buscarRscRp(caminho, fnFetch) {
+  const fetchImpl = fnFetch || globalThis.fetch;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 16000);
+  try {
+    const resp = await fetchImpl('https://greyhoundbet.racingpost.com' + caminho, {
+      headers: { 'User-Agent': UA_RP, 'RSC': '1', 'Accept': 'text/x-component,*/*' },
+      signal: ctrl.signal
+    });
+    clearTimeout(timer);
+    if (!resp.ok) return null;
+    return await resp.text();
+  } catch (e) {
+    clearTimeout(timer);
+    return null;
+  }
+}
+
+/** Mescla runs vindos do Racing Post (com `curvas`, `obs`, `rpRid` e trials) no histórico do cão. */
+function mesclarRunsRpNoCao(caoObj, rpRuns, regPadrao) {
+  if (!caoObj || !Array.isArray(rpRuns) || !rpRuns.length) return 0;
+  const atuais = Array.isArray(caoObj.runs) ? caoObj.runs.slice() : [];
+  let enriquecidos = 0;
+
+  for (const rRp of rpRuns) {
+    if (!rRp || !rRp.data || !rRp.pista) continue;
+    const knRp = chavePistaSync(rRp.pista);
+    // Tenta casar com run existente da GreyhoundAPI pela mesma data + pista (+ trap quando não ambíguo)
+    let alvo = atuais.find((x) => x && x.dt === rRp.data && chavePistaSync(x.p) === knRp && (!rRp.trap || !x.t || x.t === rRp.trap));
+    if (!alvo) {
+      alvo = atuais.find((x) => x && x.dt === rRp.data && chavePistaSync(x.p) === knRp);
+    }
+    if (alvo) {
+      if (rRp.curvas) { alvo.cur = rRp.curvas; enriquecidos++; }
+      if (rRp.obs) { alvo.obs = rRp.obs; enriquecidos++; }
+      if (rRp.raceId && /^\d+$/.test(String(rRp.raceId))) alvo.rpRid = String(rRp.raceId);
+      if (rRp.trial) alvo.tr = 1;
+      if (!(alvo.sec > 0) && rRp.split > 0) alvo.sec = arred2(rRp.split);
+      if (!alvo.by && rRp.byTxt) alvo.by = rRp.byTxt;
+      if (alvo.cp === null && typeof rRp.corpos === 'number') alvo.cp = arred2(rRp.corpos);
+      if (!alvo.out && rRp.outro) alvo.out = rRp.outro;
+      if (!(alvo.wt > 0) && rRp.peso > 0) alvo.wt = Math.round(rRp.peso * 10) / 10;
+      if (!alvo.sp && rRp.sp) alvo.sp = rRp.sp;
+      if (!(alvo.spD > 1.05) && rRp.spDec > 1.05) alvo.spD = arred2(rRp.spDec);
+      if (!alvo.gr && rRp.grade) alvo.gr = rRp.grade;
+      if (!(alvo.c > 0) && rRp.calc > 0) alvo.c = arred2(rRp.calc);
+    } else {
+      // Run presente no RP mas ausente na GreyhoundAPI (ex.: Trials T1..T4 ou corridas irlandesas extras)
+      atuais.push({
+        rid: null,
+        rpRid: rRp.raceId && /^\d+$/.test(String(rRp.raceId)) ? String(rRp.raceId) : null,
+        dt: rRp.data,
+        h: rRp.hora || '00:00',
+        p: rRp.pista,
+        reg: regPadrao || 'GB',
+        d: rRp.dist || null,
+        gr: rRp.grade || (rRp.trial ? 'T' : null),
+        tp: rRp.tipo === 'H' ? 'H' : 'F',
+        t: rRp.trap || null,
+        pos: rRp.pos || null,
+        emp: rRp.empate ? 1 : 0,
+        gng: rRp.going !== null && rRp.going !== undefined ? String(rRp.going) : null,
+        rt: null,
+        c: rRp.calc > 0 ? arred2(rRp.calc) : null,
+        sec: rRp.split > 0 ? arred2(rRp.split) : null,
+        ps: null,
+        cur: rRp.curvas || '',
+        obs: rRp.obs || '',
+        tr: rRp.trial ? 1 : 0,
+        wt: rRp.peso > 0 ? Math.round(rRp.peso * 10) / 10 : null,
+        sp: rRp.sp || null,
+        spD: rRp.spDec > 1.05 ? arred2(rRp.spDec) : null,
+        fav: rRp.fav ? 1 : 0,
+        bfB: null,
+        bfL: null,
+        kmh: null,
+        tv: rRp.tempoVenc > 0 ? arred2(rRp.tempoVenc) : null,
+        by: rRp.byTxt || null,
+        cp: typeof rRp.corpos === 'number' ? arred2(rRp.corpos) : null,
+        out: rRp.outro || null
+      });
+      enriquecidos++;
+    }
+  }
+
+  atuais.sort((a, b) => String(b.dt || '').localeCompare(String(a.dt || '')) || String(b.h || '').localeCompare(String(a.h || '')));
+  caoObj.runs = atuais.slice(0, MAX_RUNS_POR_CAO);
+  return enriquecidos;
+}
+
+/** Enriquecimento automático via Racing Post Next.js RSC (`curvas`, `Rec`, `Observações`, `Post Pick`, `Comentários` e `Trials`). */
+async function enriquecerComRacingPost(corridasLista, caesCache, datasAlvo, agora, fnFetch) {
+  const motor = obterMotorRp();
+  const corridasUkIe = corridasLista.filter((c) => c && (c.reg === 'GB' || c.reg === 'IE') && datasAlvo.has(c.dt));
+  if (!corridasUkIe.length) return { corridasRp: 0, caesRp: 0 };
+
+  // 1) Lista agenda do Racing Post para casar rpId e slug de cada pista
+  const rpPorChave = new Map();
+  const rotasAgenda = ['/racecards'];
+  for (const dt of datasAlvo) rotasAgenda.push(`/racecards/${dt}`);
+  const vistosAgenda = new Set();
+
+  for (const rota of rotasAgenda) {
+    if (vistosAgenda.has(rota)) continue;
+    vistosAgenda.add(rota);
+    const corpo = await buscarRscRp(rota, fnFetch);
+    if (!corpo) continue;
+    // Extrai slugs reais dos links `/racecards/YYYY-MM-DD/<slug>/<id>`
+    const slugPorId = Object.create(null);
+    for (const m of corpo.matchAll(/\/(racecards|results)\/(\d{4}-\d{2}-\d{2})\/([a-z0-9-]+)\/(\d{6,9})/g)) {
+      slugPorId[m[4]] = { dt: m[2], slug: m[3] };
+    }
+    const lote = motor.normalizar({ rota: 'next:' + rota, params: { caminho: rota }, corpo, ts: agora });
+    for (const cr of (lote.corridas || [])) {
+      if (!cr || !cr.id || !cr.data || !cr.pista) continue;
+      const kn = chavePistaSync(cr.pista);
+      const sl = (slugPorId[cr.id] && slugPorId[cr.id].slug) || slugRpDePista(cr.pista);
+      if (cr.hora) rpPorChave.set(`${kn}|${cr.data}|H:${cr.hora}`, { id: cr.id, slug: sl });
+      if (cr.numero) rpPorChave.set(`${kn}|${cr.data}|N:${cr.numero}`, { id: cr.id, slug: sl });
+    }
+  }
+
+  // Casa rpId nas corridas UK/IE
+  const paraBuscarCardForm = [];
+  for (const c of corridasUkIe) {
+    const kn = chavePistaSync(c.pista);
+    const achado = rpPorChave.get(`${kn}|${c.dt}|H:${c.h}`) || (c.num ? rpPorChave.get(`${kn}|${c.dt}|N:${c.num}`) : null);
+    if (achado) {
+      c.rpId = achado.id;
+      c._rpSlug = achado.slug;
+    }
+    if (c.rpId && !c._rpOk) {
+      paraBuscarCardForm.push(c);
+    }
+  }
+
+  // 2) Busca /card e /form no RP para corridas ainda não enriquecidas
+  const dogHrefsPorGapiDid = new Map(); // gapiDid -> { rpDid, href, reg }
+  let corridasRpOk = 0;
+
+  await executarPool(paraBuscarCardForm.map((c) => async () => {
+    const slug = c._rpSlug || slugRpDePista(c.pista);
+    const camCard = `/racecards/${c.dt}/${slug}/${c.rpId}`;
+    const camForm = `${camCard}/form`;
+
+    const [txtCard, txtForm] = await Promise.all([
+      buscarRscRp(camCard, fnFetch),
+      buscarRscRp(camForm, fnFetch)
+    ]);
+
+    const runnerPorTrap = Object.create(null);
+    for (const ru of (c.runners || [])) {
+      if (ru && ru.t) runnerPorTrap[ru.t] = ru;
+    }
+
+    if (txtCard) {
+      const lCard = motor.normalizar({ rota: 'next:' + camCard, params: { caminho: camCard }, corpo: txtCard, ts: agora });
+      const cc = lCard && lCard.corridas && lCard.corridas[0];
+      if (cc) {
+        if (Array.isArray(cc.postPick) && cc.postPick.length) { c.pp = cc.postPick; c.nap = cc.nap ? 1 : 0; }
+        for (const cr of (cc.corredores || [])) {
+          const alvo = cr && cr.trap ? runnerPorTrap[cr.trap] : null;
+          if (!alvo || cr.vago) continue;
+          if (cr.dogId && /^\d+$/.test(String(cr.dogId))) {
+            alvo.rpDid = String(cr.dogId);
+            if (alvo.did && caesCache[String(alvo.did)]) caesCache[String(alvo.did)].rpDid = String(cr.dogId);
+          }
+          if (cr.comentario) alvo.com = cr.comentario;
+          if (cr.semente) alvo.sem = cr.semente;
+          if (cr.topSpeed > 0) alvo.ts = cr.topSpeed;
+          if (cr.spPrev) alvo.spRp = cr.spPrev;
+          if (cr.spPrevDec > 1.05) alvo.spRpD = arred2(cr.spPrevDec);
+        }
+      }
+    }
+
+    if (txtForm) {
+      // Mapeia hrefs `/dogs/<rpDid>/<dogSlug>` encontrados no /form
+      const hrefPorRpDid = Object.create(null);
+      for (const m of txtForm.matchAll(/\/dogs\/(\d+)\/([a-z0-9-]+)/g)) {
+        hrefPorRpDid[m[1]] = `/dogs/${m[1]}/${m[2]}`;
+      }
+      const lForm = motor.normalizar({ rota: 'next:' + camForm, params: { caminho: camForm }, corpo: txtForm, ts: agora });
+      const cf = lForm && lForm.corridas && lForm.corridas[0];
+      const runsPorRpDid = Object.create(null);
+      for (const item of ((lForm && lForm.runs) || [])) {
+        if (!item || !item.dogId || !item.run) continue;
+        (runsPorRpDid[item.dogId] = runsPorRpDid[item.dogId] || []).push(item.run);
+      }
+
+      if (cf) {
+        if ((!c.pp || !c.pp.length) && Array.isArray(cf.postPick) && cf.postPick.length) {
+          c.pp = cf.postPick; c.nap = cf.nap ? 1 : 0;
+        }
+        for (const cr of (cf.corredores || [])) {
+          const alvo = cr && cr.trap ? runnerPorTrap[cr.trap] : null;
+          if (!alvo || !cr.dogId) continue;
+          const rpDid = String(cr.dogId);
+          alvo.rpDid = rpDid;
+          if (cr.semente && !alvo.sem) alvo.sem = cr.semente;
+          if (alvo.did) {
+            const gk = String(alvo.did);
+            if (caesCache[gk]) {
+              caesCache[gk].rpDid = rpDid;
+              if (hrefPorRpDid[rpDid]) caesCache[gk].rpHref = hrefPorRpDid[rpDid];
+              if (runsPorRpDid[rpDid]) mesclarRunsRpNoCao(caesCache[gk], runsPorRpDid[rpDid], c.reg);
+            }
+            if (hrefPorRpDid[rpDid]) {
+              dogHrefsPorGapiDid.set(gk, { rpDid, href: hrefPorRpDid[rpDid], reg: c.reg });
+            }
+          }
+        }
+        c._rpOk = 1;
+        corridasRpOk++;
+      }
+    }
+    delete c._rpSlug;
+  }), 5);
+
+  // Inclui também cães ativos que já tinham rpHref salvo no cache mas ainda precisam de histórico completo de curvas/remarks
+  for (const c of corridasUkIe) {
+    for (const ru of (c.runners || [])) {
+      if (!ru || !ru.did) continue;
+      const gk = String(ru.did);
+      const co = caesCache[gk];
+      if (co && co.rpHref && !dogHrefsPorGapiDid.has(gk)) {
+        dogHrefsPorGapiDid.set(gk, { rpDid: co.rpDid, href: co.rpHref, reg: c.reg });
+      }
+    }
+  }
+
+  // 3) Busca ficha completa `/dogs/<rpDid>/<slug>` para garantir `curvas` e `obs` em todas as até 25 corridas da carreira!
+  const tarefasDogRp = [];
+  let caesRpOk = 0;
+  for (const [gk, info] of dogHrefsPorGapiDid.entries()) {
+    const co = caesCache[gk];
+    if (!co) continue;
+    const runs = Array.isArray(co.runs) ? co.runs : [];
+    const comCurOuObs = runs.filter((r) => r && (r.cur || r.obs)).length;
+    const ultRunPerfil = co.car && co.car.ult ? co.car.ult : null;
+    const rpFresco = co.rpRunsTs && (agora - co.rpRunsTs) < TTL_RUNS_MS && (!ultRunPerfil || !co.rpUlt || co.rpUlt >= ultRunPerfil);
+    // Se já buscou a ficha completa RP recentemente e a maioria das runs já tem curvas/obs, reaproveita o cache!
+    if (rpFresco && (runs.length === 0 || comCurOuObs >= Math.min(runs.length, 6))) continue;
+
+    tarefasDogRp.push(async () => {
+      const txtDog = await buscarRscRp(info.href, fnFetch);
+      if (!txtDog) return;
+      const lDog = motor.normalizar({ rota: 'next:' + info.href, params: { caminho: info.href, dog_id: info.rpDid }, corpo: txtDog, ts: agora });
+      const listaRuns = ((lDog && lDog.runs) || []).map((x) => x && x.run).filter(Boolean);
+      if (listaRuns.length > 0) {
+        mesclarRunsRpNoCao(co, listaRuns, info.reg);
+        co.rpRunsTs = agora;
+        co.rpUlt = ultRunPerfil || (co.runs[0] && co.runs[0].dt) || null;
+        caesRpOk++;
+      }
+    });
+  }
+
+  if (tarefasDogRp.length > 0) {
+    console.log(`Enriquecendo curvas e observações (Racing Post) para ${tarefasDogRp.length} galgos...`);
+    await executarPool(tarefasDogRp, 6);
+  }
+
+  return { corridasRp: corridasRpOk, caesRp: caesRpOk };
+}
+
 async function executarSincronizacao(opc = {}) {
   const apiKey = (opc.apiKey || process.env.GREYHOUNDAPI_KEY || '').trim();
   if (!apiKey) {
@@ -579,10 +888,10 @@ async function executarSincronizacao(opc = {}) {
   const datasResultados = [d3Uk, d2Uk, ontemUk, hojeUk];
   const datasCorridasRetidas = new Set([ontemUk, hojeUk, amanhaUk]);
 
-  // 1) Racecards de hoje + próximos (GB e IE)
+  // 1) Racecards de hoje + próximos (GB, IE e AU)
   const rawCardsPorRid = new Map();
   const falhasCards = [];
-  for (const reg of ['GB', 'IE']) {
+  for (const reg of ['GB', 'IE', 'AU']) {
     for (const ep of [`/racecards/today?region=${reg}`, `/racecards/upcoming?region=${reg}`]) {
       try {
         const lista = await cliente.paginar(ep);
@@ -621,7 +930,8 @@ async function executarSincronizacao(opc = {}) {
       for (const r of cacheDia) resultadosPorRid.set(String(r.rid), r);
       continue;
     }
-    for (const reg of ['GB', 'IE']) {
+    const regsDia = dt === hojeUk ? ['GB', 'IE', 'AU'] : ['GB', 'IE'];
+    for (const reg of regsDia) {
       const ep = dt === hojeUk
         ? `/results/today?region=${reg}`
         : `/results?region=${reg}&date_from=${dt}&date_to=${dt}`;
@@ -652,15 +962,33 @@ async function executarSincronizacao(opc = {}) {
       corridasFinaisPorRid.set(rid, Object.assign({}, cAnt));
     }
   }
-  // Aplica todas as corridas frescas de hoje + próximos
+  // Aplica todas as corridas frescas de hoje + próximos (preservando enriquecimento RP do cache!)
   for (const [rid, rc] of rawCardsPorRid.entries()) {
     const dh = extrairDataHoraLocal(rc);
     if (!dh.dt || !dh.h || !datasCorridasRetidas.has(dh.dt)) continue;
     const ant = corridasAntPorRid[rid] || null;
-    const runners = Array.isArray(rc.runners) ? rc.runners.map(enxugarRunnerCard).filter(Boolean) : [];
+    const antRunnerPorTrap = Object.create(null);
+    if (ant && Array.isArray(ant.runners)) {
+      ant.runners.forEach((ar) => { if (ar && ar.t) antRunnerPorTrap[ar.t] = ar; });
+    }
+    const runners = Array.isArray(rc.runners) ? rc.runners.map((ru) => {
+      const enx = enxugarRunnerCard(ru);
+      if (!enx) return null;
+      const ar = antRunnerPorTrap[enx.t];
+      if (ar && (!ar.did || ar.did === enx.did)) {
+        if (ar.rpDid) enx.rpDid = ar.rpDid;
+        if (ar.com) enx.com = ar.com;
+        if (ar.sem) enx.sem = ar.sem;
+        if (ar.ts) enx.ts = ar.ts;
+        if (ar.spRp) enx.spRp = ar.spRp;
+        if (ar.spRpD) enx.spRpD = ar.spRpD;
+      }
+      return enx;
+    }).filter(Boolean) : [];
     const resCor = resultadosPorRid.get(rid) || null;
-    corridasFinaisPorRid.set(rid, {
+    const objCor = {
       rid: rc.race_id,
+      rpId: ant && ant.rpId ? ant.rpId : null,
       reg: rc.region || (rc.track && rc.track.region) || 'GB',
       trId: rc.track && rc.track.track_id ? rc.track.track_id : null,
       pista: rc.track && rc.track.name ? String(rc.track.name).trim() : '',
@@ -674,12 +1002,16 @@ async function executarSincronizacao(opc = {}) {
       hp: rc.is_handicap ? 1 : 0,
       gng: (typeof rc.going === 'string' && rc.going.trim()) ? rc.going.trim() : (resCor ? resCor.gng : null),
       pr: resCor ? resCor.pr : (ant ? ant.pr : null),
+      pp: ant && ant.pp ? ant.pp : null,
+      nap: ant && ant.nap ? ant.nap : 0,
+      _rpOk: ant && ant._rpOk ? 1 : 0,
       st: resCor ? 'complete' : (rc.status || 'scheduled'),
       w: enxugarClima(rc.weather) || (ant ? ant.w : null),
       mkt: ant && ant.mkt ? ant.mkt : null,
       h2h: [],
       runners: runners.length ? runners : (ant && ant.runners ? ant.runners : [])
-    });
+    };
+    corridasFinaisPorRid.set(rid, objCor);
   }
 
   // Se hoje falhou completamente em ambos GB e IE, preserva corridas de hoje do cache anterior
@@ -702,12 +1034,13 @@ async function executarSincronizacao(opc = {}) {
 
   for (const c of corridasLista) {
     if (c.trId && c.pista) trackIdsAtivos.set(String(c.trId), { nome: c.pista, reg: c.reg });
+    const ehUkIe = c.reg === 'GB' || c.reg === 'IE';
     for (const ru of (c.runners || [])) {
-      if (ru.did) {
+      if (ru.did && ehUkIe) {
         dogIdsAtivos.add(String(ru.did));
         if (c.dt >= hojeUk) dogIdsHoje.add(String(ru.did));
       }
-      if (ru.trId && c.dt >= hojeUk) trainerIdsAtivos.add(String(ru.trId));
+      if (ru.trId && c.dt >= hojeUk && ehUkIe) trainerIdsAtivos.add(String(ru.trId));
     }
   }
   for (const r of resultadosLista) {
@@ -726,12 +1059,13 @@ async function executarSincronizacao(opc = {}) {
         const j = await cliente.get(`/tracks/${tid}/stats`);
         const d = j && j.data ? j.data : null;
         if (!d || !Array.isArray(d.trap_stats)) return;
+        const maxTpPista = info.reg === 'AU' ? 8 : 6;
         const dists = d.trap_stats
           .filter((x) => x && x.distance_m > 0 && x.races >= 10 && Array.isArray(x.traps))
           .map((x) => ({
             d: Math.round(x.distance_m),
             n: Math.round(x.races),
-            t: x.traps.filter((tp) => tp && tp.trap >= 1 && tp.trap <= 6)
+            t: x.traps.filter((tp) => tp && tp.trap >= 1 && tp.trap <= maxTpPista)
               .map((tp) => [tp.trap, Math.round(tp.wins || 0), arred2(numVal(tp.win_pct) || 0)])
           }));
         pistasCache[tid] = {
@@ -866,8 +1200,9 @@ async function executarSincronizacao(opc = {}) {
     }
   }), CONCORRENCIA);
 
-  // Completa metadados básicos (dono, treinador) de cada runner no cache de cães
+  // Completa metadados básicos (dono, treinador) de cada runner UK/IE no cache de cães
   for (const c of corridasLista) {
+    if (c.reg === 'AU') continue;
     for (const ru of (c.runners || [])) {
       if (!ru.did) continue;
       const k = String(ru.did);
@@ -920,6 +1255,24 @@ async function executarSincronizacao(opc = {}) {
           if (rn) novosRuns.push(rn);
         }
         novosRuns.sort((a, b) => String(b.dt).localeCompare(String(a.dt)) || String(b.h).localeCompare(String(a.h)));
+        // Preserva curvas e observações já obtidas do Racing Post em runs anteriores
+        if (runsAnt.length > 0) {
+          for (const nr of novosRuns) {
+            const antR = runsAnt.find((ar) => ar && ar.dt === nr.dt && chavePistaSync(ar.p) === chavePistaSync(nr.p) && (!ar.t || !nr.t || ar.t === nr.t));
+            if (antR) {
+              if (antR.cur && !nr.cur) nr.cur = antR.cur;
+              if (antR.obs && !nr.obs) nr.obs = antR.obs;
+              if (antR.rpRid && !nr.rpRid) nr.rpRid = antR.rpRid;
+            }
+          }
+          // Mantém trials do RP que não vêm no endpoint /results da GreyhoundAPI
+          for (const ar of runsAnt) {
+            if (ar && ar.tr && !novosRuns.some((nr) => nr.dt === ar.dt && chavePistaSync(nr.p) === chavePistaSync(ar.p))) {
+              novosRuns.push(ar);
+            }
+          }
+          novosRuns.sort((a, b) => String(b.dt).localeCompare(String(a.dt)) || String(b.h).localeCompare(String(a.h)));
+        }
         if (!caesCache[did]) caesCache[did] = { id: Number(did) };
         if (novosRuns.length > 0 || !runsAnt.length) {
           caesCache[did].runs = novosRuns.slice(0, MAX_RUNS_POR_CAO);
@@ -938,6 +1291,16 @@ async function executarSincronizacao(opc = {}) {
     console.log(`Buscando históricos de carreira para ${tarefasRuns.length} galgos (${runsReaproveitados} em cache)...`);
   }
   await executarPool(tarefasRuns, CONCORRENCIA);
+
+  // 8.5) Enriquecimento automático de curvas, Rec, observações, Post Pick e trials via Racing Post RSC
+  let resumoRp = { corridasRp: 0, caesRp: 0 };
+  if (!opc.pularRp) {
+    try {
+      resumoRp = await enriquecerComRacingPost(corridasLista, caesCache, new Set([hojeUk, amanhaUk]), agora, opc.fetchRp || opc.fetch);
+    } catch (e) {
+      console.warn(`Aviso enriquecimento Racing Post: ${e && e.message || e}`);
+    }
+  }
 
   // 9) Calcula confrontos diretos reais (H2H) para cada corrida retida
   let totalH2H = 0;
@@ -978,7 +1341,7 @@ async function executarSincronizacao(opc = {}) {
   }
 
   function assinatura(obj) {
-    return JSON.stringify(obj, (k, v) => (k === 'ts' || k === 'profTs' || k === 'runsTs' || k === 'geradoEm' ? undefined : v));
+    return JSON.stringify(obj, (k, v) => (k === 'ts' || k === 'profTs' || k === 'runsTs' || k === 'rpRunsTs' || k === '_rpOk' || k === 'geradoEm' ? undefined : v));
   }
 
   const nucleoNovo = {
@@ -1025,12 +1388,14 @@ async function executarSincronizacao(opc = {}) {
   const stCli = cliente.stats();
   const kb = (fs.statSync(destino).size / 1024).toFixed(0);
   const totRuns = Object.values(caesOut).reduce((s, c) => s + ((c.runs && c.runs.length) || 0), 0);
+  const totComCurvas = Object.values(caesOut).reduce((s, c) => s + ((c.runs || []).filter((r) => r && (r.cur || r.obs)).length), 0);
   console.log(
-    `Sincronização UK/IE concluída: ${corridasLista.length} corridas (${hojeNovoQtd} hoje), ` +
-    `${resultadosLista.length} resultados, ${Object.keys(caesOut).length} galgos (${totRuns} runs), ` +
+    `Sincronização GreyhoundAPI+RP concluída: ${corridasLista.length} corridas (${hojeNovoQtd} em ${hojeUk}), ` +
+    `${resultadosLista.length} resultados, ${Object.keys(caesOut).length} galgos (${totRuns} runs, ${totComCurvas} c/ curvas/obs), ` +
     `${Object.keys(pistasOut).length} pistas, ${Object.keys(treinadoresOut).length} treinadores, ` +
-    `${totalH2H} pares H2H | runs novos=${runsBuscados}, cache=${runsReaproveitados} | ` +
-    `req=${stCli.chamadas} (erros=${stCli.erros}) | mudou=${mudou} | ${kb} KB`
+    `${totalH2H} pares H2H | runs GAPI novos=${runsBuscados}, cache=${runsReaproveitados} | ` +
+    `RP cards=${resumoRp.corridasRp}, fichas=${resumoRp.caesRp} | ` +
+    `req GAPI=${stCli.chamadas} (erros=${stCli.erros}) | mudou=${mudou} | ${kb} KB`
   );
 
   return {

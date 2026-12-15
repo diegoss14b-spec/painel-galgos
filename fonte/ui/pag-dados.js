@@ -118,7 +118,7 @@
         h('div', { class: 'painel pilha pilha--p' },
           h('div', { class: 'linha linha--entre' },
             h('div', { class: 'pilha', style: { gap: '2px' } },
-              h('span', { class: 'mudo' }, 'Reino Unido & Irlanda (GreyhoundAPI Live): cards do dia e próximos, carreira completa dos galgos, clima, Betfair Exchange, confrontos H2H, traps históricos por pista e resultados oficiais.'),
+              h('span', { class: 'mudo' }, 'GreyhoundAPI Live + Racing Post (UK, Irlanda e Austrália): cards do dia e próximos, carreira completa com Curvas, Rec e Observações, clima, Betfair Exchange ao vivo, confrontos H2H, traps históricos por distância e resultados oficiais.'),
               subUk),
             G.uk ? c.botao(G.uk.estado.rodando ? 'Sincronizando UK/IRL…' : 'Atualizar UK & Irlanda agora', function () { G.uk.sincronizar({ forcar: true }); }, { tipo: 'primario', id: 'btn-sync-uk-dados', desabilitado: !!G.uk.estado.rodando }) : null),
           h('div', { class: 'linha linha--entre', style: { 'padding-top': '8px', 'border-top': '1px solid var(--borda)' } },

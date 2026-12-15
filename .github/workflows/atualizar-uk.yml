@@ -26,7 +26,7 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Sincronizar cards, carreiras, mercado e resultados UK e Irlanda (GreyhoundAPI Live)
+      - name: Sincronizar UK, Irlanda e Australia (GreyhoundAPI Live + Racing Post + RaceHub)
         env:
           GREYHOUNDAPI_KEY: ${{ secrets.GREYHOUNDAPI_KEY }}
         run: |
@@ -35,16 +35,17 @@ jobs:
             exit 1
           fi
           node ferramentas/sincronizar-uk.js
+          node ferramentas/sincronizar-aus.js || echo "::warning::Falha parcial em sincronizar-aus.js (mantido pacote AUS anterior)"
 
       - name: Publicar se houve novidades
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ -n "$(git status --porcelain dados/uk-recente.json)" ]; then
+          if [ -n "$(git status --porcelain dados/uk-recente.json dados/aus-recente.json)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add dados/uk-recente.json
-            git commit -m "chore(uk): atualizar corridas, carreiras e resultados UK e Irlanda"
+            git add dados/uk-recente.json dados/aus-recente.json
+            git commit -m "chore(sync): atualizar corridas, curvas, mercado e resultados (UK, Irlanda e Australia)"
             git pull --rebase origin main
             git push origin main
             gh workflow run pages.yml --ref main || echo "::warning::Falha ao disparar workflow pages.yml via gh CLI"

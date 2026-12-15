@@ -6,7 +6,7 @@ const path = require('path');
 
 globalThis.G = {};
 const FONTE = path.resolve(__dirname, '..');
-['motor/util.js', 'motor/dominio.js', 'motor/remarks.js', 'motor/normalizar.js', 'motor/greyhoundapi.js', 'motor/perfil.js', 'motor/modelo.js', 'motor/comparacao-uk.js', 'motor/protocolo.js'].forEach((arq) => {
+['motor/util.js', 'motor/dominio.js', 'motor/remarks.js', 'motor/normalizar.js', 'motor/greyhoundapi.js', 'motor/racehub.js', 'motor/perfil.js', 'motor/modelo.js', 'motor/metodo-analytics.js', 'motor/protocolo-aus.js', 'motor/comparacao-uk.js', 'motor/protocolo.js'].forEach((arq) => {
   require(path.join(FONTE, arq));
 });
 const syncUk = require(path.resolve(__dirname, '..', '..', 'ferramentas', 'sincronizar-uk.js'));
@@ -263,6 +263,127 @@ teste('converterPacote unifica com banco existente, alimenta modelo/protocolo e 
   G.motor.mesclar(banco, lote2);
   assert.strictEqual(banco.corridas['2240100'].mercadoBf.runners[2].back, 2.9);
   assert.strictEqual(banco.corridas['2240100'].clima.tempC, 11.2);
+});
+
+// 4. Enriquecimento RP (curvas, observações, trials, Post Pick) + Austrália (8 boxes) + Método Greyhounds Analytics (A-G)
+teste('converterPacote preserva curvas/obs do RP, suporta AU 8 boxes e gera Método Greyhounds Analytics (A-G, V1/V2, perfis e evitar)', () => {
+  const banco = G.motor.bancoVazio();
+  const pacote = {
+    v: 1,
+    geradoEm: 1797300000000,
+    fonte: 'greyhoundapi-live',
+    pistas: {
+      '294818340': {
+        id: 294818340, nome: 'Bet Nation Angle Park', reg: 'AU',
+        dists: [{ d: 342, n: 4664, t: [[1, 1097, 23.52], [2, 801, 17.17], [3, 137, 2.94], [4, 722, 15.48], [5, 596, 12.78], [6, 206, 4.42], [7, 559, 11.99], [8, 539, 11.56]] }]
+      }
+    },
+    caes: {
+      '201': {
+        id: 201, rpDid: '590001', nome: 'Split Master', sex: 'd', cor: 'bk', nasc: '2024-01-01',
+        runs: [
+          { dt: '2026-12-08', h: '14:00', p: 'Sheffield', reg: 'GB', d: 500, gr: 'A5', t: 1, pos: 1, gng: '0', c: 29.10, sec: 4.25, cur: '1111', obs: 'Rls,QAw,ALd' },
+          { dt: '2026-12-01', h: '14:00', p: 'Sheffield', reg: 'GB', d: 500, gr: 'A5', t: 1, pos: 2, gng: '0', c: 29.18, sec: 4.28, cur: '1112', obs: 'Rls,EP,Ld1' },
+          { dt: '2026-11-24', h: '14:00', p: 'Sheffield', reg: 'GB', d: 500, gr: 'A5', t: 2, pos: 1, gng: '0', c: 29.14, sec: 4.26, cur: '1111', obs: 'QAw,ALd' }
+        ]
+      },
+      '202': {
+        id: 202, rpDid: '590002', nome: 'Late Closer', sex: 'b', cor: 'f', nasc: '2023-08-01',
+        runs: [
+          { dt: '2026-12-08', h: '14:20', p: 'Sheffield', reg: 'GB', d: 500, gr: 'A6', t: 5, pos: 2, gng: '0', c: 29.45, sec: 4.48, cur: '6543', obs: 'SAw,RnOn' },
+          { dt: '2026-12-01', h: '14:20', p: 'Sheffield', reg: 'GB', d: 500, gr: 'A6', t: 6, pos: 1, gng: '0', c: 29.40, sec: 4.45, cur: '5432', obs: 'SAw,FnWll' },
+          { dt: '2026-11-24', h: '14:20', p: 'Sheffield', reg: 'GB', d: 500, gr: 'A6', t: 5, pos: 3, gng: '0', c: 29.52, sec: 4.50, cur: '6543', obs: 'SAw,RnOn' }
+        ]
+      },
+      '203': {
+        id: 203, rpDid: '590003', nome: 'Fading Front', sex: 'd', cor: 'bd', nasc: '2023-04-01',
+        runs: [
+          { dt: '2026-12-08', h: '14:40', p: 'Sheffield', reg: 'GB', d: 500, gr: 'A6', t: 3, pos: 5, gng: '0', c: 29.85, sec: 4.30, cur: '1135', obs: 'QAw,Fd' },
+          { dt: '2026-12-01', h: '14:40', p: 'Sheffield', reg: 'GB', d: 500, gr: 'A6', t: 3, pos: 4, gng: '0', c: 29.80, sec: 4.31, cur: '1234', obs: 'EP,EvCh' },
+          { dt: '2026-11-24', h: '14:40', p: 'Sheffield', reg: 'GB', d: 500, gr: 'A6', t: 4, pos: 5, gng: '0', c: 29.88, sec: 4.29, cur: '2245', obs: 'Fd' }
+        ]
+      }
+    },
+    corridas: [
+      {
+        rid: 77701, rpId: '2240537', reg: 'GB', pista: 'Sheffield', dt: '2026-12-15', h: '11:01',
+        utc: '2026-12-15T11:01:00Z', num: 1, gr: 'A6', d: 500, tp: 'F', hp: 0, pp: [1, 5, 3], nap: 1,
+        runners: [
+          { t: 1, did: 201, rpDid: '590001', n: 'Split Master', com: 'Drops in grade, clear early', sem: 'M', ts: 98 },
+          { t: 3, did: 203, rpDid: '590003', n: 'Fading Front', com: 'Needs to stay', sem: 'M', ts: 90 },
+          { t: 5, did: 202, rpDid: '590002', n: 'Late Closer', com: ' finishes strongly', sem: 'W', ts: 94 }
+        ]
+      },
+      {
+        rid: 88801, reg: 'AU', trId: 294818340, pista: 'Bet Nation Angle Park', dt: '2026-12-15', h: '11:35',
+        utc: '2026-12-15T01:05:00Z', num: 1, gr: 'G5', d: 342, tp: 'F', hp: 0,
+        w: { t: 24.5, cond: 'clear', v: 12.0 },
+        mkt: { id: '1.999', ts: 1797300000000, r: { '1': [2.1, 2.2], '8': [4.5, 4.7] } },
+        runners: [
+          { t: 1, did: 901, n: 'Aus Box One' },
+          { t: 8, did: 908, n: 'Aus Box Eight' }
+        ]
+      }
+    ],
+    resultados: []
+  };
+
+  const lote = gapi.converterPacote(pacote, banco);
+  G.motor.mesclar(banco, lote);
+
+  // Corrida UK recebeu rpId numérico, Post Pick, comentários, curvas e remarks!
+  const cUk = banco.corridas['2240537'];
+  assert.ok(cUk);
+  assert.deepStrictEqual(cUk.postPick, [1, 5, 3]);
+  assert.strictEqual(cUk.nap, true);
+  const runs201 = Object.values(banco.runs['590001']);
+  assert.strictEqual(runs201[0].curvas, '1111');
+  assert.strictEqual(runs201[0].obs, 'Rls,QAw,ALd');
+
+  // Corrida AU mapeada para 'au:angle-park' com 8 boxes, stats de 8 boxes, clima e Betfair!
+  const pAu = banco.pistas['au:angle-park'];
+  assert.ok(pAu && pAu.pais === 'AUS');
+  assert.strictEqual(pAu.trapsPorDist[0].traps[8].pct, 11.56);
+  const cAu = banco.corridas['au:gapi-88801'];
+  assert.ok(cAu && cAu.corredores.length === 8);
+  assert.strictEqual(cAu.mercadoBf.runners[8].back, 4.5);
+
+  // Método Greyhounds Analytics completo (A -> G)
+  const acesso = {
+    cao: (id) => banco.caes[id] || null,
+    runsDe: (id) => Object.values(banco.runs[id] || {}).sort((a, b) => (b.inicio || 0) - (a.inicio || 0)),
+    pista: (id) => banco.pistas[id] || null,
+    resultado: (id) => banco.resultados[id] || null
+  };
+  const an = G.motor.analisar(cUk, acesso);
+  const prot = G.motor.protocolo(cUk, an, acesso, {});
+  assert.ok(prot.analytics, 'prot.analytics deve estar preenchido');
+  const ga = prot.analytics;
+
+  const p1 = ga.participantes.find((x) => x.trap === 1);
+  const p3 = ga.participantes.find((x) => x.trap === 3);
+  const p5 = ga.participantes.find((x) => x.trap === 5);
+  assert.strictEqual(p1.perfilCodigo, 'SPLIT');
+  assert.strictEqual(p1.desceCategoria, true); // A5 -> A6!
+  assert.strictEqual(p5.perfilCodigo, 'RECUPERADOR');
+  assert.strictEqual(p3.perfilCodigo, 'PERDEDOR_POSICAO');
+
+  // Classificação no formato obrigatório "1º — Trap 1 — Split Master"
+  assert.strictEqual(ga.classificacao[0].linhaFormatada, '1º — Trap 1 — Split Master');
+
+  // AVBs com seleção V1 / V2 explícita
+  const avb15 = ga.avbs.find((x) => x.v1.trap === 1 && x.v2.trap === 5);
+  assert.ok(avb15);
+  assert.strictEqual(avb15.selecao, 'V1');
+  const avb35 = ga.avbs.find((x) => x.v1.trap === 3 && x.v2.trap === 5);
+  assert.ok(avb35);
+  assert.strictEqual(avb35.selecao, 'V2'); // #5 Late Closer vence #3 Fading Front -> V2!
+
+  // Texto A -> G completo e sem valores quebrados
+  ['A. IDENTIFICAÇÃO', 'B. ANÁLISE DOS PARTICIPANTES', 'C. DINÂMICA PROVÁVEL', 'D. CLASSIFICAÇÃO PREVISTA', 'E. MELHORES AVBs', 'F. TOP 3', 'G. CONCLUSÃO'].forEach((sec) => {
+    assert.ok(ga.textoFormatado.includes(sec), 'Falta seção ' + sec);
+  });
+  assert.ok(!/undefined|NaN|\[object Object\]/.test(ga.textoFormatado));
 });
 
 if (!process.exitCode) {

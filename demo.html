@@ -2630,22 +2630,22 @@ details.mais[open] > summary::before { content: "▾ "; }
       var ths = acharElementosEm(thead, mapa, function (el) { return el[1] === 'th'; });
       ths.forEach(function (th, idx) {
         var h = extrairTexto(th, mapa, 0).trim().toLowerCase();
-        if (h === 'date') cols.date = idx;
-        else if (h === 'track') cols.track = idx;
-        else if (h === 'dist' || h === 'dis') cols.dist = idx;
-        else if (h === 'trp' || h === 'trap') cols.trap = idx;
-        else if (h === 'split' || h === 'sec') cols.split = idx;
-        else if (h === 'bends') cols.bends = idx;
-        else if (h === 'pos' || h === 'fin') cols.pos = idx;
+        if (h === 'date' || h.indexOf('date') === 0) cols.date = idx;
+        else if (h === 'track' || h.indexOf('track') === 0) cols.track = idx;
+        else if (h === 'dist' || h === 'dis' || h.indexOf('dis') === 0) cols.dist = idx;
+        else if (h === 'trp' || h === 'trap' || h.indexOf('trp') === 0) cols.trap = idx;
+        else if (h === 'split' || h === 'sec' || h.indexOf('split') === 0 || h.indexOf('sec') === 0) cols.split = idx;
+        else if (h === 'bends' || h.indexOf('bend') === 0) cols.bends = idx;
+        else if (h === 'pos' || h === 'fin' || h.indexOf('fin') === 0 || h.indexOf('pos') === 0) cols.pos = idx;
         else if (h === 'by') cols.by = idx;
-        else if (h === '1st/2nd' || h === 'win/sec') cols.other = idx;
-        else if (h === 'remarks') cols.remarks = idx;
-        else if (h === 'wntm' || h === 'wttm') cols.wntm = idx;
-        else if (h === 'gng' || h === 'going') cols.gng = idx;
-        else if (h === 'wght' || h === 'weight') cols.wght = idx;
+        else if (h === '1st/2nd' || h === 'win/sec' || h.indexOf('win/sec') >= 0 || h.indexOf('1st/2nd') >= 0) cols.other = idx;
+        else if (h === 'remarks' || h.indexOf('remark') === 0) cols.remarks = idx;
+        else if (h === 'wntm' || h === 'wttm' || h.indexOf('wntm') === 0 || h.indexOf('wttm') === 0) cols.wntm = idx;
+        else if (h === 'gng' || h === 'going' || h.indexOf('gng') === 0) cols.gng = idx;
+        else if (h === 'wght' || h === 'weight' || h.indexOf('wght') === 0) cols.wght = idx;
         else if (h === 'sp') cols.sp = idx;
-        else if (h === 'grade') cols.grade = idx;
-        else if (h === 'caltm') cols.caltm = idx;
+        else if (h === 'grade' || h === 'grd' || h.indexOf('grd') === 0 || h.indexOf('grade') === 0) cols.grade = idx;
+        else if (h === 'caltm' || h.indexOf('caltm') === 0) cols.caltm = idx;
       });
     }
     if (cols.date === undefined) {
@@ -2668,6 +2668,10 @@ details.mais[open] > summary::before { content: "▾ "; }
         }
       }
       if (!data) data = u.dataCurta(dataStr) || lerData(dataStr);
+      if (!data) {
+        var mDtResp = /(\d{1,2}\s+[A-Za-z]{3}\s+\d{4})/.exec(dataStr);
+        if (mDtResp) data = u.dataCurta(mDtResp[1]);
+      }
       if (!data) return;
 
       var tdTrack = cel(cols.track);
@@ -4403,10 +4407,40 @@ details.mais[open] > summary::before { content: "▾ "; }
 
   function mapPais(reg, chavePista) {
     var r = String(reg || '').toUpperCase().trim();
+    if (r === 'AU' || r === 'AUS') return 'AUS';
     if (r === 'IE' || r === 'IRE') return 'IRE';
     if (r === 'GB' || r === 'UK') return 'GB';
     if (chavePista && PISTAS_IRE_EXTRAS[chavePista]) return 'IRE';
     return 'GB';
+  }
+
+  /** Normaliza pista australiana da GreyhoundAPI ('Bet Nation Townsville', 'Ladbrokes Q1 Lakeside')
+      para o mesmo slug/id `'au:...'` usado pelo RaceHub em `racehub.js`. */
+  var NOMES_AUS_CANON = {
+    meadows: 'The Meadows', sandown: 'Sandown', gardens: 'The Gardens',
+    'q1-lakeside': 'Q1 Lakeside', 'q2-parklands': 'Q2 Parklands', 'albion-park': 'Albion Park',
+    'wentworth-park': 'Wentworth Park', 'angle-park': 'Angle Park', 'murray-bridge': 'Murray Bridge',
+    'murray-bridge-straight': 'Murray Bridge Straight', 'richmond-straight': 'Richmond Straight'
+  };
+  function resolverPistaAusGapi(nomeBruto) {
+    var limpo = String(nomeBruto || '').trim()
+      .replace(/^(bet\s+nation|ladbrokes|sportsbet|tab|palmerbet|sky\s+racing)\s+/i, '')
+      .trim();
+    var sl = limpo.toLowerCase()
+      .replace(/\([^)]*\)/g, ' ')
+      .replace(/^the\s+/i, '')
+      .replace(/\bsandown\s+park\b/g, 'sandown')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    if (!sl) return null;
+    var nome = NOMES_AUS_CANON[sl] || limpo;
+    return {
+      id: 'au:' + sl,
+      nome: nome,
+      abrev: nome.replace(/[^A-Za-z0-9]/g, '').slice(0, 6) || 'AUS',
+      pais: 'AUS',
+      slug: sl
+    };
   }
 
   /** Interpreta o going da GreyhoundAPI:
@@ -4496,6 +4530,10 @@ details.mais[open] > summary::before { content: "▾ "; }
   }
 
   function resolverPistaGapi(nomeBruto, regHint, pistaPorChaveBanco) {
+    var rUp = String(regHint || '').toUpperCase().trim();
+    if (rUp === 'AU' || rUp === 'AUS') {
+      return resolverPistaAusGapi(nomeBruto);
+    }
     var nome = typeof nomeBruto === 'string' ? nomeBruto.trim() : '';
     var kn = chaveNome(nome);
     if (!kn) return null;
@@ -4543,8 +4581,9 @@ details.mais[open] > summary::before { content: "▾ "; }
     };
   }
 
-  function montarTrapsPorDist(pStats) {
+  function montarTrapsPorDist(pStats, ehAus) {
     if (!pStats || !Array.isArray(pStats.dists) || !pStats.dists.length) return null;
+    var maxTp = ehAus ? 8 : 6;
     var lista = [];
     pStats.dists.forEach(function (dd) {
       if (!dd || !(dd.d > 0) || !(dd.n > 0) || !Array.isArray(dd.t)) return;
@@ -4552,7 +4591,7 @@ details.mais[open] > summary::before { content: "▾ "; }
       dd.t.forEach(function (arr) {
         if (!Array.isArray(arr) || arr.length < 2) return;
         var tp = inteiro(arr[0]), wins = inteiro(arr[1]);
-        if (tp >= 1 && tp <= 6 && wins !== null) {
+        if (tp >= 1 && tp <= maxTp && wins !== null) {
           traps[tp] = { v: wins, c: dd.n, pct: arr.length >= 3 ? u.num(arr[2]) : arred2((wins / dd.n) * 100) };
         }
       });
@@ -4564,8 +4603,9 @@ details.mais[open] > summary::before { content: "▾ "; }
     return lista.length ? lista : null;
   }
 
-  function trapsRecentesParaDist(trapsPorDist, dist) {
+  function trapsRecentesParaDist(trapsPorDist, dist, ehAus) {
     if (!Array.isArray(trapsPorDist) || !trapsPorDist.length) return null;
+    var maxTp = ehAus ? 8 : 6;
     var alvo = null;
     if (dist > 0) {
       for (var i = 0; i < trapsPorDist.length; i++) {
@@ -4585,7 +4625,7 @@ details.mais[open] > summary::before { content: "▾ "; }
     if (!alvo) alvo = trapsPorDist[0];
     if (!alvo || !alvo.traps) return null;
     var out = {};
-    for (var tp = 1; tp <= 6; tp++) {
+    for (var tp = 1; tp <= maxTp; tp++) {
       if (alvo.traps[tp]) out[tp] = { v: alvo.traps[tp].v, c: alvo.traps[tp].c };
     }
     return Object.keys(out).length ? out : null;
@@ -4708,7 +4748,8 @@ details.mais[open] > summary::before { content: "▾ "; }
           }
         }
       }
-      var tpd = trapsPorDistPorPistaId[info.id] || montarTrapsPorDist(pStats);
+      var ehAusPista = info.pais === 'AUS';
+      var tpd = trapsPorDistPorPistaId[info.id] || montarTrapsPorDist(pStats, ehAusPista);
       if (tpd) trapsPorDistPorPistaId[info.id] = tpd;
 
       if (!pistasVistas[info.id]) {
@@ -4732,7 +4773,7 @@ details.mais[open] > summary::before { content: "▾ "; }
       if (ps && ps.nome) garantirPista(ps.nome, ps.reg, ps.id || k);
     });
 
-    function resolverRaceId(gapiRid, knPista, dataIso, hora, numero) {
+    function resolverRaceId(gapiRid, knPista, dataIso, hora, numero, rpIdHint, paisPista) {
       var gKey = String(gapiRid);
       if (raceIdPorGapiRid[gKey]) return raceIdPorGapiRid[gKey];
       var candidatas = corridasPorPistaData[knPista + '|' + dataIso] || [];
@@ -4745,23 +4786,30 @@ details.mais[open] > summary::before { content: "▾ "; }
           if (candidatas[j].numero === numero) { casada = candidatas[j]; break; }
         }
       }
-      var id = casada ? String(casada.id) : ('gapi:' + gKey);
+      var id = casada ? String(casada.id)
+        : (rpIdHint && /^\d+$/.test(String(rpIdHint))) ? String(rpIdHint)
+        : (paisPista === 'AUS' ? ('au:gapi-' + gKey) : ('gapi:' + gKey));
       raceIdPorGapiRid[gKey] = id;
       return id;
     }
 
-    function resolverDogId(gapiDid, nome, trapCardMap, trap) {
+    function resolverDogId(gapiDid, nome, trapCardMap, trap, rpDidHint, paisPista) {
       var gKey = gapiDid ? String(gapiDid) : '';
       if (gKey && dogIdPorGapiDid[gKey]) return dogIdPorGapiDid[gKey];
+      var pc = gKey && TEM.call(caesPacote, gKey) ? caesPacote[gKey] : null;
+      var rpDid = rpDidHint || (pc && pc.rpDid) || null;
       var kn = chaveNome(nome);
       var cardTrap = trapCardMap && trap ? trapCardMap[trap] : null;
       var id = null;
       if (cardTrap && cardTrap.dogId && (!cardTrap.nome || chaveNome(cardTrap.nome) === kn)) {
         id = String(cardTrap.dogId);
+      } else if (rpDid && /^\d+$/.test(String(rpDid))) {
+        id = String(rpDid);
       } else if (kn && caoPorChaveBanco[kn]) {
         id = String(caoPorChaveBanco[kn].id);
       } else {
-        id = 'gapi:' + (gKey || kn || String(trap || '0'));
+        var pref = paisPista === 'AUS' ? 'au:gapi-' : 'gapi:';
+        id = pref + (gKey || kn || String(trap || '0'));
       }
       if (gKey) dogIdPorGapiDid[gKey] = id;
       return id;
@@ -4827,8 +4875,9 @@ details.mais[open] > summary::before { content: "▾ "; }
             if (spParsed && spParsed.dec) spD = arred2(spParsed.dec);
           }
           var gr = typeof rr.gr === 'string' && rr.gr.trim() ? rr.gr.trim() : null;
-          var ehTrial = gr ? /^T\d?$/i.test(gr) : false;
-          var raceIdRun = rr.rid ? (raceIdPorGapiRid[String(rr.rid)] || ('gapi:' + String(rr.rid))) : null;
+          var ehTrial = !!(rr.tr || (gr ? /^T\d?$/i.test(gr) : false));
+          var raceIdRun = ehTrial ? null : (rr.rpRid && /^\d+$/.test(String(rr.rpRid)) ? String(rr.rpRid) : (rr.rid ? (raceIdPorGapiRid[String(rr.rid)] || ('gapi:' + String(rr.rid))) : null));
+          var maxTpRun = pRun.pais === 'AUS' ? 8 : 6;
 
           var runObj = {
             chave: rr.dt + ' ' + horaRun + '|' + pRun.id,
@@ -4842,8 +4891,8 @@ details.mais[open] > summary::before { content: "▾ "; }
             estado: calc !== null && calc > 0 ? 'correu' : 'semtempo',
             trap: inteiro(rr.t),
             split: u.num(rr.sec) > 0 ? arred2(u.num(rr.sec)) : null,
-            curvas: '',
-            pos: pos >= 1 && pos <= 6 ? pos : null,
+            curvas: typeof rr.cur === 'string' ? rr.cur : '',
+            pos: pos >= 1 && pos <= maxTpRun ? pos : null,
             empate: emp,
             posTxt: posTxtDe(pos, emp),
             corpos: u.num(rr.cp) !== null && u.num(rr.cp) >= 0 ? arred2(u.num(rr.cp)) : null,
@@ -4857,7 +4906,7 @@ details.mais[open] > summary::before { content: "▾ "; }
             fav: !!rr.fav,
             grade: gr,
             calc: calc,
-            obs: '',
+            obs: typeof rr.obs === 'string' ? rr.obs : '',
             trial: ehTrial,
             tipo: rr.tp === 'H' ? 'H' : 'F',
             fonte: 'dog'
@@ -4882,10 +4931,12 @@ details.mais[open] > summary::before { content: "▾ "; }
       if (!rc || !rc.rid || !rc.pista || !rc.dt || !rc.h) return;
       var pInfo = garantirPista(rc.pista, rc.reg, rc.trId);
       if (!pInfo) return;
+      var ehAusCor = pInfo.pais === 'AUS';
+      var maxTrapCor = ehAusCor ? 8 : 6;
       var hora = String(rc.h).slice(0, 5);
       var num = inteiro(rc.num);
       var dist = inteiro(rc.d);
-      var raceId = resolverRaceId(rc.rid, chaveNome(pInfo.nome), rc.dt, hora, num);
+      var raceId = resolverRaceId(rc.rid, chaveNome(pInfo.nome), rc.dt, hora, num, rc.rpId, pInfo.pais);
       var corridaBanco = corridasBanco[raceId] || null;
       var resExist = resBanco[raceId] || null;
 
@@ -4897,7 +4948,7 @@ details.mais[open] > summary::before { content: "▾ "; }
         resExist.ordem.forEach(function (li) { if (li && li.trap && !porTrapCard[li.trap]) porTrapCard[li.trap] = li; });
       }
 
-      var inicio = u.ukParaUtc(rc.dt, hora);
+      var inicio = ehAusCor ? (rc.utc ? Date.parse(rc.utc) : null) : u.ukParaUtc(rc.dt, hora);
       if (!inicio && rc.utc) inicio = Date.parse(rc.utc);
       if (!inicio || !isFinite(inicio)) return;
 
@@ -4916,8 +4967,8 @@ details.mais[open] > summary::before { content: "▾ "; }
       runnersArr.forEach(function (ru) {
         if (!ru || !ru.n) return;
         var trap = inteiro(ru.t);
-        if (!trap || trap < 1 || trap > 6) return;
-        var dogId = resolverDogId(ru.did, ru.n, porTrapCard, trap);
+        if (!trap || trap < 1 || trap > maxTrapCor) return;
+        var dogId = resolverDogId(ru.did, ru.n, porTrapCard, trap, ru.rpDid, pInfo.pais);
         var extra = emitirCaoERuns(dogId, ru.did, ru, pInfo.nome);
         var pc = extra.pc;
 
@@ -4949,8 +5000,11 @@ details.mais[open] > summary::before { content: "▾ "; }
           vago: false,
           reserva: false,
           naoCorre: !!ru.nr,
-          spPrev: spTxt,
-          spPrevDec: spDec !== null && spDec > ODD_MIN_VALIDA ? spDec : null,
+          spPrev: spTxt || (typeof ru.spRp === 'string' && ru.spRp ? ru.spRp : null),
+          spPrevDec: spDec !== null && spDec > ODD_MIN_VALIDA ? spDec : (u.num(ru.spRpD) > ODD_MIN_VALIDA ? arred2(u.num(ru.spRpD)) : null),
+          comentario: typeof ru.com === 'string' && ru.com ? ru.com : null,
+          semente: (ru.sem === 'W' || ru.sem === 'M') ? ru.sem : null,
+          topSpeed: u.num(ru.ts) > 0 ? Math.round(u.num(ru.ts)) : null,
           treinador: ru.tr ? String(ru.tr).trim() : null,
           handicapM: u.num(ru.hpM) > 0 ? u.num(ru.hpM) : null
         };
@@ -5037,12 +5091,12 @@ details.mais[open] > summary::before { content: "▾ "; }
 
       var corredores = [];
       if (runnersArr.length > 0) {
-        for (var tp = 1; tp <= 6; tp++) {
+        for (var tp = 1; tp <= maxTrapCor; tp++) {
           corredores.push(porTrap[tp] || { trap: tp, dogId: null, nome: null, vago: true, reserva: false, naoCorre: false });
         }
       }
 
-      var trapsRecentes = trapsRecentesParaDist(trapsPorDistPorPistaId[pInfo.id], dist);
+      var trapsRecentes = trapsRecentesParaDist(trapsPorDistPorPistaId[pInfo.id], dist, ehAusCor);
       var temStats = temStatsCao || !!trapsRecentes;
       var clima = normalizarClima(rc.w);
 
@@ -5074,6 +5128,7 @@ details.mais[open] > summary::before { content: "▾ "; }
         if (!h2hLista.length) h2hLista = null;
       }
 
+      var postPick = Array.isArray(rc.pp) ? rc.pp.map(inteiro).filter(function (x) { return x >= 1 && x <= maxTrapCor; }) : [];
       var statusTxt = rc.st === 'complete' ? 'Result' : rc.st === 'results_pending' ? 'Off' : 'Open';
       var corridaOut = {
         id: raceId,
@@ -5085,14 +5140,16 @@ details.mais[open] > summary::before { content: "▾ "; }
         inicio: inicio,
         numero: num,
         titulo: null,
-        grade: rc.gr ? String(rc.gr).trim() : null,
+        grade: ehAusCor && G.motor.racehub && G.motor.racehub.normalizarGradeAus
+          ? G.motor.racehub.normalizarGradeAus(rc.gr, null)
+          : (rc.gr ? String(rc.gr).trim() : null),
         distancia: dist,
         tipo: rc.tp === 'H' ? 'H' : 'F',
         tipoDesc: rc.tp === 'H' ? 'Hurdles' : 'Flat',
         handicap: !!rc.hp,
         premio: parsearPremio(rc.pr),
-        postPick: [],
-        nap: false,
+        postPick: postPick,
+        nap: !!(postPick.length && rc.nap),
         statusTxt: statusTxt,
         corredores: corredores,
         stats: temStats ? { porCao: statsPorCao, trapsRecentes: trapsRecentes || {} } : null,
@@ -5116,20 +5173,24 @@ details.mais[open] > summary::before { content: "▾ "; }
       if (!res || !res.rid || !res.pista || !res.dt || !res.h || !Array.isArray(res.pos) || !res.pos.length) return;
       var pInfo = garantirPista(res.pista, res.reg, res.trId);
       if (!pInfo) return;
+      var ehAusRes = pInfo.pais === 'AUS';
+      var maxTrapRes = ehAusRes ? 8 : 6;
       var hora = String(res.h).slice(0, 5);
       var num = inteiro(res.num);
       var dist = inteiro(res.d);
-      var grade = res.gr ? String(res.gr).trim() : null;
+      var grade = ehAusRes && G.motor.racehub && G.motor.racehub.normalizarGradeAus
+        ? G.motor.racehub.normalizarGradeAus(res.gr, null)
+        : (res.gr ? String(res.gr).trim() : null);
       if (grade && /^T\d?$/i.test(grade)) return; // ignora trials na aba de resultados oficiais
 
-      var raceId = resolverRaceId(res.rid, chaveNome(pInfo.nome), res.dt, hora, num);
+      var raceId = resolverRaceId(res.rid, chaveNome(pInfo.nome), res.dt, hora, num, res.rpId, pInfo.pais);
       var corridaEmit = corridasEmitidasIds[raceId] || corridasBanco[raceId] || null;
       var porTrapCard = Object.create(null);
       if (corridaEmit && Array.isArray(corridaEmit.corredores)) {
         corridaEmit.corredores.forEach(function (cr) { if (cr && cr.trap) porTrapCard[cr.trap] = cr; });
       }
 
-      var inicio = u.ukParaUtc(res.dt, hora);
+      var inicio = ehAusRes ? (res.utc ? Date.parse(res.utc) : null) : u.ukParaUtc(res.dt, hora);
       if (!inicio && res.utc) inicio = Date.parse(res.utc);
       if (!inicio || !isFinite(inicio)) return;
 
@@ -5141,7 +5202,7 @@ details.mais[open] > summary::before { content: "▾ "; }
       var contPos = Object.create(null);
       res.pos.forEach(function (p) {
         var posN = inteiro(p && p.p);
-        if (posN >= 1 && posN <= 6) {
+        if (posN >= 1 && posN <= maxTrapRes) {
           contPos[posN] = (contPos[posN] || 0) + 1;
           if (posN === 1) {
             if (!nomeVenc && p.n) nomeVenc = String(p.n).trim();
@@ -5158,8 +5219,8 @@ details.mais[open] > summary::before { content: "▾ "; }
       res.pos.forEach(function (p) {
         if (!p || !p.n) return;
         var trap = inteiro(p.t);
-        if (!trap || trap < 1 || trap > 6) return;
-        var dogId = resolverDogId(p.did, p.n, porTrapCard, trap);
+        if (!trap || trap < 1 || trap > maxTrapRes) return;
+        var dogId = resolverDogId(p.did, p.n, porTrapCard, trap, p.rpDid, pInfo.pais);
         emitirCaoERuns(dogId, p.did, { n: p.n, tr: p.tr }, pInfo.nome);
 
         var posN = inteiro(p.p);
@@ -5174,9 +5235,10 @@ details.mais[open] > summary::before { content: "▾ "; }
         var rt = u.num(p.rt);
         var calc = cAdj > 0 ? arred2(cAdj) : (rt > 0 ? arred2(gng !== null ? rt + gng / 100 : rt) : null);
         var usouBruto = !(cAdj > 0) && rt > 0 && gng === null;
+        var obsTxt = typeof p.obs === 'string' && p.obs ? p.obs : null;
 
         var linha = {
-          pos: posN >= 1 && posN <= 6 ? posN : null,
+          pos: posN >= 1 && posN <= maxTrapRes ? posN : null,
           trap: trap,
           dogId: dogId,
           nome: String(p.n).trim(),
@@ -5185,8 +5247,8 @@ details.mais[open] > summary::before { content: "▾ "; }
           fav: !!p.fav,
           calc: calc,
           corposTxt: typeof p.by === 'string' && p.by ? p.by : null,
-          obs: null,
-          obsAbrev: null,
+          obs: obsTxt,
+          obsAbrev: obsTxt,
           treinador: p.tr ? String(p.tr).trim() : null
         };
         if (usouBruto) linha.calcBruto = true;
@@ -5219,8 +5281,8 @@ details.mais[open] > summary::before { content: "▾ "; }
           estado: calc !== null && calc > 0 ? 'correu' : 'semtempo',
           trap: trap,
           split: u.num(p.sec) > 0 ? arred2(u.num(p.sec)) : null,
-          curvas: '',
-          pos: posN >= 1 && posN <= 6 ? posN : null,
+          curvas: typeof p.cur === 'string' ? p.cur : '',
+          pos: posN >= 1 && posN <= maxTrapRes ? posN : null,
           empate: emp,
           posTxt: posTxtDe(posN, emp),
           corpos: u.num(p.cp) !== null && u.num(p.cp) >= 0 ? arred2(u.num(p.cp)) : null,
@@ -5234,7 +5296,7 @@ details.mais[open] > summary::before { content: "▾ "; }
           fav: !!p.fav,
           grade: grade,
           calc: calc,
-          obs: '',
+          obs: obsTxt || '',
           trial: false,
           tipo: tipo,
           fonte: 'resultado'
@@ -5283,10 +5345,10 @@ details.mais[open] > summary::before { content: "▾ "; }
       // Se esta corrida encerrada não veio em `corridas` nem existia no banco, cria registro básico (sem forjar fontes.form)
       if (!corridaEmit) {
         var corredoresRes = [];
-        for (var t2 = 1; t2 <= 6; t2++) {
+        for (var t2 = 1; t2 <= maxTrapRes; t2++) {
           corredoresRes.push(porTrapRes[t2] || { trap: t2, dogId: null, nome: null, vago: true, reserva: false, naoCorre: false });
         }
-        var trapsRec = trapsRecentesParaDist(trapsPorDistPorPistaId[pInfo.id], dist);
+        var trapsRec = trapsRecentesParaDist(trapsPorDistPorPistaId[pInfo.id], dist, ehAusRes);
         var climaRes = normalizarClima(res.w);
         var corBasica = {
           id: raceId,
@@ -8210,6 +8272,554 @@ details.mais[open] > summary::before { content: "▾ "; }
   G.motor.sobre = sobre;
 })(typeof window !== 'undefined' ? (window.G = window.G || {}) : (globalThis.G = globalThis.G || {}));
 
+/* ===== motor/metodo-analytics.js ===== */
+/* MÉTODO DE ANÁLISE DE CORRIDAS DE GALGOS — GREYHOUNDS ANALYTICS (`G.motor.metodoAnalytics`).
+   Implementa integralmente as 12 seções do método para Reino Unido (GB), Irlanda (IRE) e Austrália (AUS):
+   - Prioridade dos 6 critérios (1. Dinâmica, 2. Categoria, 3. Tempos/velocidade, 4. Trap/adaptação, 5. Split/Recuperador/Mantenedor, 6. Condição/interferências)
+   - Classificação rigorosa de perfil: SPLIT | RECUPERADOR | MANTENEDOR | PERDEDOR DE POSIÇÃO (ou Sem evidência)
+   - Análise das 4 curvas, interferência de terceiros fora do AVB, traps (AUS 1-3/4-5/6-8 e UK/IE 1-6), gênero e sprints
+   - Formato obrigatório A -> G (Identificação, Tabela de Participantes, Dinâmica Provável, Classificação Prevista,
+     Melhores AVBs com seleção V1/V2, Top 3 e Conclusão com indicação explícita de quando evitar a corrida).
+   Sem DOM e sem rede. */
+(function (G) {
+  'use strict';
+  var u = G.util;
+  G.motor = G.motor || {};
+
+  function fmtT(x) { return typeof x === 'number' && isFinite(x) && x > 0 ? x.toFixed(2) + 's' : '–'; }
+  function fmtPct(p) { return typeof p === 'number' && isFinite(p) ? Math.round(p * 100) + '%' : '–'; }
+  function fmtOdd(o) { return typeof o === 'number' && isFinite(o) && o > 1 ? (o >= 100 ? '100+' : o.toFixed(2)) : '–'; }
+
+  function extrairCurvas(curvasTxt) {
+    if (!curvasTxt || typeof curvasTxt !== 'string') return [];
+    var m = curvasTxt.match(/[1-8]/g);
+    return m ? m.map(Number) : [];
+  }
+
+  function regiaoAus(trap) {
+    if (trap >= 1 && trap <= 3) return 'Interno (1–3)';
+    if (trap >= 4 && trap <= 5) return 'Intermediário (4–5)';
+    if (trap >= 6 && trap <= 8) return 'Externo (6–8)';
+    return 'Box ' + trap;
+  }
+
+  /** Classifica o perfil de corrida conforme a Seção 3 do Método Greyhounds Analytics.
+      Exige evidência histórica mínima (>= 2 corridas com curvas/parciais ou >= 3 com remarks/splits claros). */
+  function classificarPerfilAnalytics(caoAn, partProt, runsAnt, rankSplit, totalComSplit) {
+    var oficiais = (runsAnt || []).filter(function (r) {
+      return r && !r.trial && (r.estado === 'correu' || r.estado === 'semtempo');
+    }).slice(0, 8);
+
+    var ini = [], ganhoCurvas = [], ganhoFinal = [], ganhoTotal = [];
+    var qAw = 0, sAw = 0, rnOn = 0, fd = 0;
+
+    oficiais.forEach(function (r) {
+      var cs = extrairCurvas(r.curvas);
+      var pos = typeof r.pos === 'number' && r.pos >= 1 && r.pos <= 8 ? r.pos : null;
+      if (cs.length >= 1 && pos !== null) {
+        var c1 = cs[0];
+        var cUlt = cs[cs.length - 1];
+        ini.push(c1);
+        ganhoCurvas.push(c1 - cUlt);
+        ganhoFinal.push(cUlt - pos);
+        ganhoTotal.push(c1 - pos);
+      } else if (typeof r.posSplit === 'number' && r.posSplit >= 1 && pos !== null) {
+        ini.push(r.posSplit);
+        ganhoTotal.push(r.posSplit - pos);
+      }
+      if (G.motor.remarks && r.obs) {
+        var lr = G.motor.remarks.ler(r.obs);
+        if (lr.largada === 'rapida') qAw++;
+        else if (lr.largada === 'lenta' || lr.largada === 'muito_lenta') sAw++;
+        lr.tokens.forEach(function (tk) {
+          if (tk.categoria === 'final' && tk.efeito === 'positivo') rnOn++;
+          if (tk.categoria === 'final' && tk.efeito === 'negativo') fd++;
+        });
+      }
+    });
+
+    var percProt = partProt && partProt.percurso ? partProt.percurso : null;
+    if (percProt && percProt.perfilRitmo === 'recuperador') {
+      return { codigo: 'RECUPERADOR', rotulo: 'RECUPERADOR', evidencia: true };
+    }
+
+    var nEvid = ganhoTotal.length;
+    if (nEvid >= 2) {
+      var mIni = u.media(ini);
+      var mTot = u.media(ganhoTotal);
+      var mCurv = ganhoCurvas.length >= 2 ? u.media(ganhoCurvas) : 0;
+      var mReta = ganhoFinal.length >= 2 ? u.media(ganhoFinal) : 0;
+
+      // PERDEDOR DE POSIÇÃO: costuma largar bem, mas perde rendimento/posições ao longo da corrida
+      if (mIni <= 2.65 && (mTot <= -0.75 || mReta <= -0.6 || fd >= 2 || (caoAn && caoAn.fumante))) {
+        return { codigo: 'PERDEDOR_POSICAO', rotulo: 'PERDEDOR DE POSIÇÃO', evidencia: true };
+      }
+      // RECUPERADOR: ganha posições durante a corrida, especialmente nas curvas
+      if ((mIni >= 2.8 && mTot >= 0.85 && (mCurv >= 0.5 || rnOn >= 1)) || (mTot >= 1.15)) {
+        return { codigo: 'RECUPERADOR', rotulo: 'RECUPERADOR', evidencia: true };
+      }
+      // SPLIT: larga rapidamente e busca assumir as primeiras posições
+      if (mIni <= 2.25 || (rankSplit === 1 && mIni <= 2.7 && qAw >= 1)) {
+        return { codigo: 'SPLIT', rotulo: 'SPLIT', evidencia: true };
+      }
+      // Perde posições mesmo largando do meio
+      if (mTot <= -1.0 || (caoAn && caoAn.fumante)) {
+        return { codigo: 'PERDEDOR_POSICAO', rotulo: 'PERDEDOR DE POSIÇÃO', evidencia: true };
+      }
+      // MANTENEDOR: conserva sua posição durante o percurso
+      return { codigo: 'MANTENEDOR', rotulo: 'MANTENEDOR', evidencia: true };
+    }
+
+    // Fallback apenas quando houver forte evidência de split/remarks (>= 3 corridas) sem curvas gravadas
+    if (oficiais.length >= 3 && totalComSplit >= 3 && rankSplit === 1 && qAw >= 2) {
+      return { codigo: 'SPLIT', rotulo: 'SPLIT', evidencia: true };
+    }
+    if (oficiais.length >= 3 && rnOn >= 2 && sAw >= 1) {
+      return { codigo: 'RECUPERADOR', rotulo: 'RECUPERADOR', evidencia: true };
+    }
+
+    return { codigo: 'SEM_EVIDENCIA', rotulo: 'Sem evidência suficiente', evidencia: false };
+  }
+
+  function resumirCategoria(corrida, caoAn, partProt) {
+    var grHoje = corrida.grade || '–';
+    var mov = caoAn ? caoAn.movimentoGrade : (partProt && partProt.categoria && partProt.categoria.movimento);
+    var ant = caoAn ? caoAn.gradeAnterior : (partProt && partProt.categoria && partProt.categoria.anterior);
+    if (mov === 'desce' && ant) return grHoje + ' (↓ desce de ' + ant + ')';
+    if (mov === 'sobe' && ant) return grHoje + ' (↑ sobe de ' + ant + ')';
+    if (ant && ant === grHoje) return grHoje + ' (mantém)';
+    return grHoje;
+  }
+
+  function resumirAdaptacaoTrap(corrida, caoAn, partProt) {
+    var ehAus = corrida.pais === 'AUS';
+    if (ehAus && partProt && partProt.traps) {
+      var ad = partProt.traps.adaptacao;
+      var reg = regiaoAus(caoAn.trap);
+      return reg + ' · ' + (ad === 'favoravel' ? 'Adaptado (' + partProt.traps.rotuloPreferencia + ')'
+        : ad === 'desfavoravel' ? 'Desfavorável (prefere ' + partProt.traps.rotuloPreferencia + ')'
+        : 'Neutro');
+    }
+    var tv = partProt && partProt.trapVizinhos ? partProt.trapVizinhos : null;
+    var nt = tv && tv.noTrap && tv.noTrap.c > 0 ? (tv.noTrap.v + '/' + tv.noTrap.c + ' vit.') : 'sem hist. no trap';
+    var coer = caoAn && caoAn.trapCoerente === true ? 'combina com traçado'
+      : (caoAn && caoAn.trapCoerente === false ? 'contra o estilo' : (tv && tv.direcao && tv.direcao !== 'indefinido' ? tv.direcao : 'neutro'));
+    return 'T' + caoAn.trap + ' (' + nt + ' · ' + coer + ')';
+  }
+
+  function resumirPontosFortesFracos(corrida, caoAn, partProt, perfil, rankSplit) {
+    var fortes = [], fracos = [];
+    if (caoAn.movimentoGrade === 'desce' && caoAn.gradeAnterior) {
+      fortes.push('desce de ' + caoAn.gradeAnterior + ' para ' + corrida.grade);
+    }
+    if (rankSplit === 1 && caoAn.splitMed) {
+      fortes.push('melhor split (' + fmtT(caoAn.splitMed) + ')');
+    }
+    if (perfil.codigo === 'RECUPERADOR') {
+      fortes.push('avança posições nas curvas');
+    } else if (perfil.codigo === 'SPLIT' && perfil.evidencia) {
+      fortes.push('velocidade inicial para buscar a ponta');
+    } else if (perfil.codigo === 'MANTENEDOR') {
+      fortes.push('sustenta posição no percurso');
+    }
+    if (partProt && partProt.trapVizinhos && partProt.trapVizinhos.favorecimentos && partProt.trapVizinhos.favorecimentos.length) {
+      fortes.push('espaço favorável na largada');
+    }
+    if (caoAn.tendencia !== null && caoAn.tendencia <= -0.06) {
+      fortes.push('tempos recentes em evolução');
+    }
+    if (caoAn.forteFim) {
+      fortes.push('finalização forte na reta');
+    }
+
+    if (perfil.codigo === 'PERDEDOR_POSICAO') {
+      fracos.push('cede posições após largar bem');
+    }
+    if (partProt && partProt.trapVizinhos && partProt.trapVizinhos.conflitos && partProt.trapVizinhos.conflitos.length) {
+      fracos.push('risco de cruzamento/tráfego com vizinho');
+    }
+    if (caoAn.trapCoerente === false || (partProt && partProt.traps && partProt.traps.adaptacao === 'desfavoravel')) {
+      fracos.push('trap fora da zona ideal');
+    }
+    if ((caoAn.nComp || 0) < 2) {
+      fracos.push('poucas corridas nesta distância (' + (caoAn.nComp || 0) + ')');
+    }
+    if (caoAn.tendencia !== null && caoAn.tendencia >= 0.07) {
+      fracos.push('queda recente de rendimento');
+    }
+    if (caoAn.movimentoGrade === 'sobe' && caoAn.gradeAnterior) {
+      fracos.push('sobe de categoria (' + caoAn.gradeAnterior + '→' + corrida.grade + ')');
+    }
+    if (partProt && partProt.remarks && partProt.remarks.comProblema >= 3) {
+      fracos.push('trânsito frequente (' + partProt.remarks.comProblema + '/' + partProt.remarks.de + ')');
+    }
+
+    var txtF = fortes.length ? ('+ ' + fortes.slice(0, 2).join(', ')) : '+ regularidade dentro da média';
+    var txtW = fracos.length ? ('− ' + fracos.slice(0, 2).join(', ')) : '− sem vulnerabilidade grave evidente';
+    return { fortes: fortes, fracos: fracos, resumo: txtF + ' | ' + txtW };
+  }
+
+  /** Executa o Método Greyhounds Analytics (Seções 1–12 e Formato A–G) sobre uma corrida analisada. */
+  function metodoAnalytics(corrida, analise, prot, acesso, opcoes) {
+    if (!corrida || !analise || !analise.ok || !prot || !prot.ok) return null;
+    acesso = acesso || {};
+    opcoes = opcoes || {};
+
+    var dist = Number(corrida.distancia) || 0;
+    var infoDist = G.motor.distancia ? G.motor.distancia(dist, corrida.pais) : { classe: 'padrão', rotulo: '' };
+    var ehSprint = infoDist.classe === 'sprint';
+    var ehAus = corrida.pais === 'AUS';
+    var rotTrap = ehAus ? 'Box' : 'Trap';
+
+    var caoAnPorTrap = Object.create(null);
+    (analise.caes || []).forEach(function (d) { if (d && !d.fora) caoAnPorTrap[d.trap] = d; });
+    var partProtPorTrap = Object.create(null);
+    (prot.participantes || []).forEach(function (p) { if (p && !p.fora) partProtPorTrap[p.trap] = p; });
+
+    var ativosAn = (analise.caes || []).filter(function (d) { return d && !d.fora; }).sort(function (a, b) { return a.trap - b.trap; });
+    var comSplit = ativosAn.filter(function (d) { return typeof d.splitMed === 'number' && d.splitMed > 0; })
+      .slice().sort(function (a, b) { return a.splitMed - b.splitMed; });
+    var rankSplit = Object.create(null);
+    comSplit.forEach(function (d, idx) { rankSplit[d.trap] = idx + 1; });
+
+    // A. Identificação da corrida
+    var identificacao = {
+      pista: corrida.pista || 'Pista',
+      pais: corrida.pais || 'GB',
+      numero: corrida.numero || null,
+      hora: corrida.hora || null,
+      distancia: dist,
+      rotuloDistancia: infoDist.rotulo || infoDist.classe || '',
+      ehSprint: ehSprint,
+      categoria: corrida.grade || '–',
+      participantesAtivos: ativosAn.length
+    };
+
+    // B. Análise dos participantes (Tabela oficial)
+    var perfilPorTrap = Object.create(null);
+    var tabelaParticipantes = ativosAn.map(function (d) {
+      var pp = partProtPorTrap[d.trap] || null;
+      var runsAnt = d.dogId && typeof acesso.runsDe === 'function'
+        ? acesso.runsDe(d.dogId).filter(function (r) { return !corrida.inicio || (r.inicio || 0) < corrida.inicio; })
+        : [];
+      var perfil = classificarPerfilAnalytics(d, pp, runsAnt, rankSplit[d.trap] || null, comSplit.length);
+      perfilPorTrap[d.trap] = perfil;
+      var pf = resumirPontosFortesFracos(corrida, d, pp, perfil, rankSplit[d.trap] || null);
+      var melhorTempo = d.melhor || (pp && pp.tempos && pp.tempos.melhor) || null;
+      var splitVal = d.splitMed || (pp && pp.largada && pp.largada.splitMed) || null;
+
+      return {
+        trap: d.trap,
+        dogId: d.dogId,
+        nome: d.nome || (rotTrap + ' ' + d.trap),
+        sexo: d.sexo || (pp && pp.sexo) || null,
+        categoria: resumirCategoria(corrida, d, pp),
+        desceCategoria: d.movimentoGrade === 'desce',
+        melhorTempo: melhorTempo,
+        melhorTempoFmt: fmtT(melhorTempo),
+        tempoProjetado: pp && typeof pp.muTecnico === 'number' ? pp.muTecnico : d.mu,
+        split: splitVal,
+        splitFmt: fmtT(splitVal),
+        rankSplit: rankSplit[d.trap] || null,
+        perfilCodigo: perfil.codigo,
+        perfil: perfil.rotulo,
+        adaptacaoTrap: resumirAdaptacaoTrap(corrida, d, pp),
+        pontosFortes: pf.fortes,
+        pontosFracos: pf.fracos,
+        pontosResumo: pf.resumo
+      };
+    });
+
+    // C. Dinâmica provável (5 respostas obrigatórias + análise de gênero/sprint da Seção 6)
+    var lideresProt = (prot.dinamica && prot.dinamica.lideresProvaveis) || [];
+    var splitsLista = tabelaParticipantes.filter(function (x) { return x.perfilCodigo === 'SPLIT'; });
+    var recLista = tabelaParticipantes.filter(function (x) { return x.perfilCodigo === 'RECUPERADOR'; });
+    var perdLista = tabelaParticipantes.filter(function (x) { return x.perfilCodigo === 'PERDEDOR_POSICAO'; });
+    var mantLista = tabelaParticipantes.filter(function (x) { return x.perfilCodigo === 'MANTENEDOR'; });
+
+    var quemLargaMelhor = comSplit.length > 0
+      ? comSplit.slice(0, 2).map(function (d) { return '#' + d.trap + ' ' + d.nome + ' (' + fmtT(d.splitMed) + ')'; }).join(' e ')
+      : (lideresProt.length > 0
+          ? lideresProt.map(function (l) { return '#' + l.trap + ' ' + l.nome; }).join(' e ') + ' (pela posição habitual na 1ª curva)'
+          : 'Sem splits cronometrados suficientes; largada aberta.');
+
+    var quemAssumeLideranca = splitsLista.length > 0
+      ? splitsLista.slice(0, 2).map(function (x) { return '#' + x.trap + ' ' + x.nome; }).join(' e ') +
+        (splitsLista.length >= 2 ? ' devem disputar diretamente a ponta até a 1ª curva.' : ' tem caminho favorável para assumir a ponta cedo.')
+      : (lideresProt[0] ? '#' + lideresProt[0].trap + ' ' + lideresProt[0].nome + ' projeta tomar a frente na abordagem da 1ª curva.' : 'Liderança indefinida pela ausência de ponteiro claro.');
+
+    var quemRecupera = recLista.length > 0
+      ? recLista.map(function (x) { return '#' + x.trap + ' ' + x.nome; }).join(', ') + ' — ganha posições nas curvas e se beneficia se houver briga na frente.'
+      : 'Nenhum participante apresenta padrão comprovado de recuperador curva a curva no histórico recente.';
+
+    var quemPerde = perdLista.length > 0
+      ? perdLista.map(function (x) { return '#' + x.trap + ' ' + x.nome; }).join(', ') + ' — histórico de perda de rendimento/posições no terço final.'
+      : 'Nenhum participante com padrão recorrente severo de perda de posições após largar na frente.';
+
+    var conflitosTxt = (prot.dinamica && Array.isArray(prot.dinamica.conflitos) && prot.dinamica.conflitos.length)
+      ? prot.dinamica.conflitos.map(function (c) { return c.texto; })
+      : ['Sem cruzamento severo direto detectado entre traps vizinhos; atenção normal ao funil da 1ª curva.'];
+
+    // Seção 6: Gênero e corridas curtas (sprints)
+    var notaGeneroSprint = null;
+    var machos = tabelaParticipantes.filter(function (x) { return x.sexo === 'D' && x.split !== null; });
+    var femeas = tabelaParticipantes.filter(function (x) { return x.sexo === 'B' && x.split !== null; });
+    if (ehSprint) {
+      if (machos.length && femeas.length) {
+        var melhorM = machos.slice().sort(function (a, b) { return a.split - b.split; })[0];
+        var melhorF = femeas.slice().sort(function (a, b) { return a.split - b.split; })[0];
+        notaGeneroSprint = 'Corrida curta (' + dist + ' m — largada crítica): comparando splits reais entre machos e fêmeas, ' +
+          (melhorM.split < melhorF.split - 0.03
+            ? 'o macho #' + melhorM.trap + ' ' + melhorM.nome + ' confirma vantagem real de saída (' + melhorM.splitFmt + ' vs ' + melhorF.splitFmt + ' de #' + melhorF.trap + ' ' + melhorF.nome + ').'
+            : 'a fêmea #' + melhorF.trap + ' ' + melhorF.nome + ' iguala ou supera os machos no split real (' + melhorF.splitFmt + ' vs ' + melhorM.splitFmt + '), sem favorecimento automático por gênero.');
+      } else {
+        notaGeneroSprint = 'Corrida curta (' + dist + ' m): velocidade de largada tem peso decisivo; qualquer atraso no box compromete a recuperação.';
+      }
+    }
+
+    var dinamicaProvavel = {
+      quemLargaMelhor: quemLargaMelhor,
+      quemAssumeLideranca: quemAssumeLideranca,
+      quemRecupera: quemRecupera,
+      quemPerde: quemPerde,
+      interferenciasCurvas: conflitosTxt,
+      notaGeneroSprint: notaGeneroSprint
+    };
+
+    // D. Classificação prevista (formato exato Seção 9: "1º — Trap X — Nome do galgo")
+    var tabPorTrap = Object.create(null);
+    tabelaParticipantes.forEach(function (t) { tabPorTrap[t.trap] = t; });
+
+    var classificacaoPrevista = (prot.ordemPrevista || []).map(function (o) {
+      var tp = tabPorTrap[o.trap] || {};
+      var motivos = [];
+      if (tp.perfil && tp.perfilCodigo !== 'SEM_EVIDENCIA') motivos.push('perfil ' + tp.perfil);
+      if (tp.desceCategoria) motivos.push('descida de categoria');
+      if (o.justificativaCurta) motivos.push(o.justificativaCurta);
+      return {
+        posicao: o.posPrevista,
+        trap: o.trap,
+        dogId: o.dogId,
+        nome: o.nome,
+        linhaFormatada: o.posPrevista + 'º — ' + rotTrap + ' ' + o.trap + ' — ' + o.nome,
+        tempoProjetado: o.muTecnico,
+        pVencer: o.pVencer,
+        pTop3: o.pTop3,
+        motivoResumo: motivos.join(' · ')
+      };
+    });
+
+    // E. Melhores AVBs (com V1 / V2 explícito na ordem dos traps da linha!)
+    var corredorCardPorTrap = Object.create(null);
+    (corrida.corredores || []).forEach(function (cr) { if (cr && cr.trap) corredorCardPorTrap[cr.trap] = cr; });
+
+    var avbsAnalytics = (prot.avbs || []).map(function (av) {
+      // V1 = participante do menor trap; V2 = participante do maior trap (padrão universal de casas AvB)
+      var aEhMenorTrap = av.a.trap < av.b.trap;
+      var v1 = aEhMenorTrap ? av.a : av.b;
+      var v2 = aEhMenorTrap ? av.b : av.a;
+      var selecao = !av.recomendado ? 'EVITAR' : (aEhMenorTrap ? 'V1' : 'V2');
+
+      var crFav = corredorCardPorTrap[av.a.trap] || {};
+      var crAdv = corredorCardPorTrap[av.b.trap] || {};
+      var oddDisp = null, oddFonte = null;
+      if (opcoes.parSelecionado &&
+          ((opcoes.parSelecionado.a === v1.trap && opcoes.parSelecionado.b === v2.trap) ||
+           (opcoes.parSelecionado.a === v2.trap && opcoes.parSelecionado.b === v1.trap))) {
+        var oddDig = av.a.trap === opcoes.parSelecionado.a ? u.num(opcoes.parSelecionado.oddA) : u.num(opcoes.parSelecionado.oddB);
+        if (oddDig && oddDig > 1) { oddDisp = oddDig; oddFonte = 'informada no duelo'; }
+      }
+      var oddMercRef = crFav.bfBack && crFav.bfBack > 1.05
+        ? 'Betfair venc. ' + crFav.bfBack.toFixed(2) + (crAdv.bfBack ? ' × ' + crAdv.bfBack.toFixed(2) : '')
+        : (crFav.spPrev ? 'SP venc. ' + crFav.spPrev + (crAdv.spPrev ? ' × ' + crAdv.spPrev : '') : null);
+
+      var grauConf = !av.recomendado ? 'Baixa (sem vantagem)' : av.forca === 'forte' ? 'Alta' : 'Moderada';
+      var tpFav = tabPorTrap[av.a.trap] || {};
+      var tpAdv = tabPorTrap[av.b.trap] || {};
+
+      var justPartes = [];
+      if (tpFav.perfilCodigo && tpFav.perfilCodigo !== 'SEM_EVIDENCIA') {
+        justPartes.push('#' + av.a.trap + ' ' + av.a.nome + ' (' + tpFav.perfil + (tpAdv.perfilCodigo && tpAdv.perfilCodigo !== 'SEM_EVIDENCIA' ? ' vs ' + tpAdv.perfil + ' de #' + av.b.trap : '') + ')');
+      }
+      if (av.vantagemPrincipal) justPartes.push(av.vantagemPrincipal.replace(/\.$/, ''));
+      if (av.influenciaCorrida) justPartes.push(av.influenciaCorrida.replace(/\.$/, ''));
+      if (av.notaSexo) justPartes.push(av.notaSexo.replace(/\.$/, ''));
+
+      return {
+        v1: { trap: v1.trap, dogId: v1.dogId, nome: v1.nome },
+        v2: { trap: v2.trap, dogId: v2.dogId, nome: v2.nome },
+        favorito: { trap: av.a.trap, dogId: av.a.dogId, nome: av.a.nome },
+        adversario: { trap: av.b.trap, dogId: av.b.dogId, nome: av.b.nome },
+        recomendado: !!av.recomendado,
+        selecao: selecao,
+        selecaoRotulo: !av.recomendado
+          ? 'Sem entrada (confronto equilibrado)'
+          : (selecao + ' — #' + av.a.trap + ' ' + av.a.nome),
+        oddDisponivel: oddDisp,
+        oddFonte: oddFonte,
+        oddMercadoRef: oddMercRef,
+        oddJusta: av.oddJustaA,
+        probabilidade: av.pA,
+        probabilidadeFmt: fmtPct(av.pA),
+        confianca: grauConf,
+        forca: av.forca,
+        justificativa: justPartes.join('. ') + '.',
+        risco: av.riscoPrincipal
+      };
+    });
+
+    // F. Top 3
+    var top3Analytics = (prot.top3 || []).map(function (t) {
+      var tp = tabPorTrap[t.trap] || {};
+      return {
+        pos: t.pos,
+        trap: t.trap,
+        dogId: t.dogId,
+        nome: t.nome,
+        perfil: tp.perfil || '–',
+        pTop3: t.pTop3,
+        pTop3Fmt: fmtPct(t.pTop3),
+        pVencer: t.pVencer,
+        motivos: t.favoraveis || [],
+        risco: t.riscoPrincipal
+      };
+    });
+
+    // G. Conclusão e filtro rigoroso de corrida a evitar (Seções 10 e 11.G)
+    var confBase = (analise.confianca && analise.confianca.nivel) || 'media';
+    var qtdPoucosDados = ativosAn.filter(function (d) { return (d.nComp || 0) < 2; }).length;
+    var avbsRecomendados = avbsAnalytics.filter(function (a) { return a.recomendado && a.probabilidade >= 0.58; });
+    var melhorAvb = avbsRecomendados[0] || null;
+
+    var motivosEvitar = [];
+    if (confBase === 'baixa') {
+      motivosEvitar.push('confiança geral baixa nos dados comparáveis (' + ((analise.confianca && analise.confianca.motivos || []).join('; ') || 'alta incerteza') + ')');
+    }
+    if (ativosAn.length > 0 && qtdPoucosDados > Math.floor(ativosAn.length / 2)) {
+      motivosEvitar.push(qtdPoucosDados + ' de ' + ativosAn.length + ' participantes têm menos de 2 corridas comparáveis nesta distância');
+    }
+    if (!melhorAvb) {
+      motivosEvitar.push('nenhum confronto direto (AVB) atinge margem estatística segura (>= 58%)');
+    }
+    if (corrida.handicap) {
+      motivosEvitar.push('corrida de handicap (largadas escalonadas elevam a variância de tráfego nas curvas)');
+    }
+
+    var evitarCorrida = motivosEvitar.length > 0 && (confBase === 'baixa' || !melhorAvb || corrida.handicap);
+    var grauConfiancaGeral = evitarCorrida ? 'Baixa' : (confBase === 'alta' && melhorAvb && melhorAvb.forca === 'forte') ? 'Alta' : 'Moderada';
+
+    // Melhor oportunidade de Top 3: entre os 3 primeiros, quem combina maior pTop3 com menor exposição a conflito/perda
+    var candidatosTop3 = top3Analytics.slice().sort(function (a, b) {
+      var penA = (tabPorTrap[a.trap] && tabPorTrap[a.trap].perfilCodigo === 'PERDEDOR_POSICAO') ? 0.08 : 0;
+      var penB = (tabPorTrap[b.trap] && tabPorTrap[b.trap].perfilCodigo === 'PERDEDOR_POSICAO') ? 0.08 : 0;
+      return ((b.pTop3 || 0) - penB) - ((a.pTop3 || 0) - penA);
+    });
+    var melhorOpTop3 = candidatosTop3[0] || null;
+    var primeiro = classificacaoPrevista[0] || null;
+
+    var conclusao = {
+      evitarCorrida: evitarCorrida,
+      motivoEvitar: motivosEvitar.length ? motivosEvitar.join('; ') + '.' : null,
+      grauConfianca: grauConfiancaGeral,
+      melhorSelecao: evitarCorrida || !primeiro
+        ? 'Sem entrada recomendada (evitar exposição nesta corrida)'
+        : ('#' + primeiro.trap + ' ' + primeiro.nome + ' (vitória estimada ' + fmtPct(primeiro.pVencer) + ', proj. ' + fmtT(primeiro.tempoProjetado) + ')'),
+      melhorAvb: melhorAvb
+        ? ('#' + melhorAvb.v1.trap + ' ' + melhorAvb.v1.nome + ' × #' + melhorAvb.v2.trap + ' ' + melhorAvb.v2.nome +
+           ' → ' + melhorAvb.selecao + ' (#' + melhorAvb.favorito.trap + ' ' + melhorAvb.favorito.nome +
+           ', prob. ' + melhorAvb.probabilidadeFmt + ', odd justa ' + fmtOdd(melhorAvb.oddJusta) + ', confiança ' + melhorAvb.confianca.toLowerCase() + ')')
+        : 'Nenhum AVB com vantagem clara suficiente nesta corrida.',
+      melhorTop3: melhorOpTop3
+        ? ('#' + melhorOpTop3.trap + ' ' + melhorOpTop3.nome + ' (Top 3 estimado em ' + melhorOpTop3.pTop3Fmt + ' · perfil ' + melhorOpTop3.perfil + ')')
+        : 'Sem oportunidade segura de Top 3.',
+      vereditoCorrida: evitarCorrida
+        ? 'EVITAR A CORRIDA — ' + motivosEvitar.join('; ') + '.'
+        : (grauConfiancaGeral === 'Alta'
+            ? 'CORRIDA FAVORÁVEL — vantagem técnica clara alinhada à dinâmica de pista.'
+            : 'OPERAR COM SELETIVIDADE — priorizar apenas o melhor AVB/Top 3 caso a odd oferecida supere a odd justa.')
+    };
+
+    var saida = {
+      identificacao: identificacao,
+      participantes: tabelaParticipantes,
+      dinamica: dinamicaProvavel,
+      classificacao: classificacaoPrevista,
+      avbs: avbsAnalytics,
+      top3: top3Analytics,
+      conclusao: conclusao
+    };
+    saida.textoFormatado = formatarTextoAnalytics(saida, rotTrap);
+    return saida;
+  }
+
+  function formatarTextoAnalytics(an, rotTrap) {
+    var L = [];
+    var id = an.identificacao;
+    L.push('=== GREYHOUNDS ANALYTICS — ' + id.pista + (id.numero ? ' · Corrida ' + id.numero : '') + (id.hora ? ' (' + id.hora + ')' : '') + ' ===');
+    L.push('');
+    L.push('A. IDENTIFICAÇÃO DA CORRIDA');
+    L.push('- Pista: ' + id.pista + ' (' + (id.pais === 'AUS' ? 'Austrália' : id.pais === 'IRE' ? 'Irlanda' : 'Reino Unido') + ')');
+    L.push('- Número da corrida: ' + (id.numero ? 'Corrida ' + id.numero : '–'));
+    L.push('- Distância: ' + (id.distancia ? id.distancia + ' m' + (id.rotuloDistancia ? ' (' + id.rotuloDistancia + ')' : '') : '–'));
+    L.push('- Categoria: ' + id.categoria);
+    L.push('- Quantidade de participantes: ' + id.participantesAtivos);
+
+    L.push('');
+    L.push('B. ANÁLISE DOS PARTICIPANTES');
+    an.participantes.forEach(function (p) {
+      L.push('* ' + rotTrap + ' ' + p.trap + ' — ' + p.nome + ' | Cat: ' + p.categoria + ' | Melhor: ' + p.melhorTempoFmt +
+        ' | Split: ' + p.splitFmt + ' | Perfil: ' + p.perfil + ' | Trap: ' + p.adaptacaoTrap);
+      L.push('  ' + p.pontosResumo);
+    });
+
+    L.push('');
+    L.push('C. DINÂMICA PROVÁVEL');
+    L.push('- Quem deve largar melhor: ' + an.dinamica.quemLargaMelhor);
+    L.push('- Quem pode assumir a liderança: ' + an.dinamica.quemAssumeLideranca);
+    L.push('- Quem pode recuperar posições: ' + an.dinamica.quemRecupera);
+    L.push('- Quais galgos podem perder posições: ' + an.dinamica.quemPerde);
+    L.push('- Interferências nas curvas: ' + an.dinamica.interferenciasCurvas.join(' '));
+    if (an.dinamica.notaGeneroSprint) L.push('- Gênero e sprint: ' + an.dinamica.notaGeneroSprint);
+
+    L.push('');
+    L.push('D. CLASSIFICAÇÃO PREVISTA');
+    an.classificacao.forEach(function (c) {
+      L.push(c.linhaFormatada + (c.motivoResumo ? '  [' + c.motivoResumo + ']' : ''));
+    });
+
+    L.push('');
+    L.push('E. MELHORES AVBs');
+    an.avbs.forEach(function (av) {
+      var oddTxt = av.oddDisponivel ? fmtOdd(av.oddDisponivel) + ' (justa ' + fmtOdd(av.oddJusta) + ')'
+        : ('justa ' + fmtOdd(av.oddJusta) + (av.oddMercadoRef ? ' · ref. ' + av.oddMercadoRef : ''));
+      L.push('* #' + av.v1.trap + ' ' + av.v1.nome + ' (V1) × #' + av.v2.trap + ' ' + av.v2.nome + ' (V2)');
+      L.push('  - Seleção: ' + av.selecaoRotulo + ' | Probabilidade: ' + av.probabilidadeFmt + ' | Odd: ' + oddTxt + ' | Confiança: ' + av.confianca);
+      L.push('  - Justificativa: ' + av.justificativa);
+      L.push('  - Risco: ' + av.risco);
+    });
+
+    L.push('');
+    L.push('F. TOP 3');
+    an.top3.forEach(function (t) {
+      L.push(t.pos + 'º — ' + rotTrap + ' ' + t.trap + ' — ' + t.nome + ' (Top 3: ' + t.pTop3Fmt + ' · Perfil: ' + t.perfil + ')');
+      t.motivos.forEach(function (m) { L.push('   + ' + m); });
+      L.push('   ! Risco: ' + t.risco);
+    });
+
+    L.push('');
+    L.push('G. CONCLUSÃO');
+    L.push('- Melhor seleção da corrida: ' + an.conclusao.melhorSelecao);
+    L.push('- Melhor AVB: ' + an.conclusao.melhorAvb);
+    L.push('- Melhor oportunidade de Top 3: ' + an.conclusao.melhorTop3);
+    L.push('- Grau de confiança: ' + an.conclusao.grauConfianca);
+    L.push('- Recomendação: ' + an.conclusao.vereditoCorrida);
+
+    return L.join('\n');
+  }
+
+  G.motor.metodoAnalytics = metodoAnalytics;
+})(typeof window !== 'undefined' ? (window.G = window.G || {}) : (globalThis.G = globalThis.G || {}));
+
 /* ===== motor/protocolo-aus.js ===== */
 /* Protocolo Profissional — Análise de Greyhound Racing Austrália (`G.motor.protocoloAus`).
    Metodologia especializada para pistas australianas (8 boxes + reservas 9 e 10), guiada por dois pilares:
@@ -9425,6 +10035,9 @@ details.mais[open] > summary::before { content: "▾ "; }
     };
 
     relatorio.textoFormatado = formatarTextoAus(corrida, relatorio);
+    if (G.motor && typeof G.motor.metodoAnalytics === 'function') {
+      relatorio.analytics = G.motor.metodoAnalytics(corrida, analise, relatorio, acesso, opcoes);
+    }
     return relatorio;
   }
 
@@ -11773,6 +12386,9 @@ details.mais[open] > summary::before { content: "▾ "; }
     };
 
     relatorio.textoFormatado = formatarTextoRelatorio(corrida, relatorio);
+    if (G.motor && typeof G.motor.metodoAnalytics === 'function') {
+      relatorio.analytics = G.motor.metodoAnalytics(corrida, analise, relatorio, acesso, opcoes);
+    }
     return relatorio;
   }
 
@@ -15307,7 +15923,117 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
     } catch (e) {}
   }
 
-  // ---------- protocolo profissional Austrália (Pilares Traps Inside/Middle/Outside + Tempos × Colocações) ----------
+  // ---------- MÉTODO GREYHOUNDS ANALYTICS (Formato Obrigatório A -> G) ----------
+  function chipPerfilAnalytics(cod, rotulo) {
+    if (cod === 'SPLIT') return c.chip('SPLIT', 'info', 'Larga rapidamente e busca assumir as primeiras posições');
+    if (cod === 'RECUPERADOR') return c.chip('RECUPERADOR', 'bom', 'Ganha posições durante a corrida, especialmente nas curvas');
+    if (cod === 'MANTENEDOR') return c.chip('MANTENEDOR', 'contorno', 'Conserva sua posição durante o percurso');
+    if (cod === 'PERDEDOR_POSICAO') return c.chip('PERDEDOR DE POSIÇÃO', 'alerta', 'Costuma largar bem, mas perde rendimento ou posições ao longo da corrida');
+    return h('span', { class: 'fraco pequeno', title: 'Sem histórico suficiente de curvas/percurso para classificar' }, rotulo || 'Sem evidência');
+  }
+
+  function secaoMetodoAnalytics(corrida, prot, st) {
+    var an = prot && prot.analytics ? prot.analytics : null;
+    if (!an) return null;
+    var conc = an.conclusao;
+    var corConf = conc.grauConfianca === 'Alta' ? 'bom' : conc.grauConfianca === 'Baixa' ? 'serio' : 'info';
+
+    var blocoConclusao = h('div', { class: 'painel pilha pilha--p', id: 'ga-conclusao' },
+      h('div', { class: 'linha linha--entre' },
+        h('div', { class: 'linha', style: { gap: '8px' } },
+          h('div', { class: 'rotulo' }, 'A & G. Identificação e Conclusão — Greyhounds Analytics'),
+          c.chip('Confiança ' + conc.grauConfianca, corConf),
+          conc.evitarCorrida ? c.chip('EVITAR CORRIDA', 'critico', conc.motivoEvitar || '') : c.chip('Vantagem técnica identificada', 'bom')),
+        c.botao('Copiar relatório A–G', function () { copiarTexto(an.textoFormatado); },
+          { tipo: 'fantasma', pequeno: true, id: 'copiar-analytics-sec', titulo: 'Copia o relatório completo A–G pronto para colar' })),
+      conc.evitarCorrida ? c.aviso('alerta', h('strong', null, 'Recomendação técnica — Evitar corrida: '), conc.vereditoCorrida) : null,
+      c.def([
+        ['A. Corrida', an.identificacao.pista + (an.identificacao.numero ? ' · Corrida ' + an.identificacao.numero : '') + ' · ' + an.identificacao.distancia + ' m' + (an.identificacao.rotuloDistancia ? ' (' + an.identificacao.rotuloDistancia + ')' : '') + ' · Cat. ' + an.identificacao.categoria + ' · ' + an.identificacao.participantesAtivos + ' participantes'],
+        ['Melhor seleção', conc.melhorSelecao],
+        ['Melhor AVB (V1/V2)', conc.melhorAvb],
+        ['Melhor Top 3', conc.melhorTop3],
+        ['Veredito', conc.vereditoCorrida]
+      ])
+    );
+
+    var tabPart = h('div', { class: 'painel pilha pilha--p', id: 'ga-participantes' },
+      h('div', { class: 'rotulo' }, 'B. Análise dos participantes (Categoria, Tempos, Split, Perfil e Trap)'),
+      c.tabela({
+        id: 'tab-ga-participantes',
+        compacta: true,
+        colunas: [
+          { chave: 'cao', rotulo: 'Trap / Galgo', valor: function (p) { return p.trap; }, celula: function (p) { return c.cao(p.trap, p.nome, p.dogId, { tam: 'p', pais: corrida.pais }); } },
+          { chave: 'cat', rotulo: 'Categoria', celula: function (p) { return p.desceCategoria ? c.chip(p.categoria, 'bom', 'Descendo de categoria: enfrenta adversários em tese mais acessíveis') : h('span', null, p.categoria); } },
+          { chave: 'melhor', rotulo: 'Melhor', classe: 'num', valor: function (p) { return p.melhorTempo; }, celula: function (p) { return h('span', { class: 'forte' }, p.melhorTempoFmt); } },
+          { chave: 'split', rotulo: 'Split', classe: 'num', valor: function (p) { return p.split; }, celula: function (p) { return h('span', null, p.splitFmt, p.rankSplit === 1 ? h('span', { class: 'fraco pequeno' }, ' · 1º') : null); } },
+          { chave: 'perfil', rotulo: 'Perfil de corrida', celula: function (p) { return chipPerfilAnalytics(p.perfilCodigo, p.perfil); } },
+          { chave: 'trap', rotulo: 'Adaptação ao trap', classe: 'quebra', celula: function (p) { return h('span', { class: 'pequeno' }, p.adaptacaoTrap); } },
+          { chave: 'pf', rotulo: 'Pontos fortes e fracos', classe: 'quebra', celula: function (p) { return h('span', { class: 'pequeno mudo' }, p.pontosResumo); } }
+        ],
+        linhas: an.participantes
+      })
+    );
+
+    var blocoDinClass = h('div', { class: 'grade-2' },
+      h('div', { class: 'painel pilha pilha--p', id: 'ga-dinamica' },
+        h('div', { class: 'rotulo' }, 'C. Dinâmica provável (prioridade #1)'),
+        c.def([
+          ['Larga melhor', an.dinamica.quemLargaMelhor],
+          ['Assume liderança', an.dinamica.quemAssumeLideranca],
+          ['Recupera nas curvas', an.dinamica.quemRecupera],
+          ['Pode perder posição', an.dinamica.quemPerde],
+          ['Interferências', an.dinamica.interferenciasCurvas.join(' ')],
+          ['Gênero & Sprint', an.dinamica.notaGeneroSprint]
+        ])),
+      h('div', { class: 'painel pilha pilha--p', id: 'ga-classificacao' },
+        h('div', { class: 'rotulo' }, 'D. Classificação prevista & F. Top 3'),
+        h('ol', { class: 'motivos', style: { 'list-style': 'none', 'padding-left': '0', margin: '0' } },
+          an.classificacao.map(function (cl) {
+            return h('li', { style: { 'padding': '4px 0', 'border-bottom': '1px solid var(--borda)' } },
+              h('div', { class: 'linha linha--entre' },
+                h('span', { class: 'linha', style: { gap: '6px' } },
+                  h('span', { class: 'forte num' }, cl.posicao + 'º —'),
+                  c.cao(cl.trap, cl.nome, cl.dogId, { tam: 'p', pais: corrida.pais }),
+                  cl.posicao <= 3 ? c.chip('Top 3 · ' + f.pct(cl.pTop3), 'bom') : null),
+                h('span', { class: 'num pequeno fraco' }, cl.tempoProjetado ? f.tempo(cl.tempoProjetado) + 's' : '')),
+              cl.motivoResumo ? h('div', { class: 'pequeno mudo', style: { 'padding-left': '28px' } }, cl.motivoResumo) : null);
+          })))
+    );
+
+    var blocoAvbsGa = h('div', { class: 'painel pilha pilha--p', id: 'ga-avbs' },
+      h('div', { class: 'linha linha--entre' },
+        h('div', { class: 'rotulo' }, 'E. Melhores AVBs (Seleção V1 / V2 · Dinâmica & Interferência de terceiros)'),
+        h('span', { class: 'fraco pequeno' }, 'V1 = menor trap · V2 = maior trap')),
+      an.avbs.map(function (av) {
+        var corSel = !av.recomendado ? 'contorno' : av.forca === 'forte' ? 'bom' : 'info';
+        var oddRefTxt = av.oddDisponivel ? ('odd ' + av.oddDisponivel.toFixed(2) + ' · justa ' + f.odd(av.oddJusta))
+          : ('justa ' + f.odd(av.oddJusta) + (av.oddMercadoRef ? ' · ' + av.oddMercadoRef : ''));
+        return h('div', { class: 'pilha pilha--p', style: { 'padding-bottom': '8px', 'border-bottom': '1px solid var(--borda)' } },
+          h('div', { class: 'linha linha--entre' },
+            h('span', { class: 'linha', style: { gap: '6px' } },
+              c.cao(av.v1.trap, av.v1.nome + ' (V1)', av.v1.dogId, { tam: 'p', pais: corrida.pais }),
+              h('span', { class: 'fraco forte' }, '×'),
+              c.cao(av.v2.trap, av.v2.nome + ' (V2)', av.v2.dogId, { tam: 'p', pais: corrida.pais }),
+              c.chip(av.recomendado ? ('Seleção: ' + av.selecao + ' · ' + av.probabilidadeFmt) : 'Sem vantagem', corSel),
+              c.chip('Confiança ' + av.confianca, corSel),
+              h('span', { class: 'num pequeno fraco' }, oddRefTxt)),
+            c.botao('abrir duelo', function () {
+              selecionarParAvb(st, av.favorito.trap, av.adversario.trap, false);
+              G.atualizar();
+              var el = document.getElementById('confronto');
+              if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }, { tipo: 'fantasma', pequeno: true, id: 'ga-avb-' + av.v1.trap + '-' + av.v2.trap })),
+          h('div', { class: 'pequeno mudo' }, av.justificativa + ' Risco: ' + av.risco));
+      })
+    );
+
+    return c.secao('Método Greyhounds Analytics (A–G)',
+      'prioridade: 1. Dinâmica · 2. Categoria · 3. Tempos · 4. Trap · 5. Perfil (SPLIT / RECUPERADOR / MANTENEDOR) · 6. Interferências',
+      blocoConclusao,
+      tabPart,
+      blocoDinClass,
+      blocoAvbsGa);
+  }
   function secaoProtocoloAus(corrida, prot, st) {
     st.oddsVencedor = st.oddsVencedor || {};
     var temOddsDigitadas = Object.keys(st.oddsVencedor).some(function (k) { return !!st.oddsVencedor[k]; });
@@ -15743,10 +16469,12 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
     }) : null;
     var viz = vizinhas(corrida);
     var urlAoVivo = './ao-vivo.html' + (corrida.pais ? '?pais=' + encodeURIComponent(corrida.pais) + (corrida.pista ? '&pista=' + encodeURIComponent(corrida.pista) : '') : '');
+    var analytics = prot && prot.analytics ? prot.analytics : null;
     var acoes = [
       viz.anterior ? h('a', { class: 'btn', href: G.url('corrida', viz.anterior.id), title: 'Corrida anterior desta reunião' }, '← ' + (viz.anterior.hora || '')) : null,
       viz.proxima ? h('a', { class: 'btn', href: G.url('corrida', viz.proxima.id), title: 'Próxima corrida desta reunião' }, (viz.proxima.hora || '') + ' →') : null,
-      prot && prot.ok ? c.botao('Copiar análise técnica', function () { copiarTexto(prot.textoFormatado); }, { id: 'copiar-analise', titulo: 'Copia o parecer técnico completo (Top 3, ordem prevista, AVBs e consistência) em texto pronto para enviar' }) : null,
+      analytics ? c.botao('Copiar Greyhounds Analytics (A–G)', function () { copiarTexto(analytics.textoFormatado); }, { tipo: 'primario', id: 'copiar-analytics', titulo: 'Copia o relatório completo no formato obrigatório A–G do Método Greyhounds Analytics' }) : null,
+      prot && prot.ok ? c.botao('Copiar protocolo técnico', function () { copiarTexto(prot.textoFormatado); }, { id: 'copiar-analise', titulo: 'Copia o parecer técnico detalhado em texto pronto para enviar' }) : null,
       h('a', { class: 'btn', href: urlAoVivo, target: '_blank', rel: 'noopener', title: 'Abre a transmissão ao vivo em outra página fora do painel' }, 'Ao vivo ↗'),
       linkSite(corrida, 'form', 'Abrir no site'),
       corrida.inicio && corrida.inicio < Date.now() - 5 * 60000 && !(G.banco.resultado(corrida.id) || {}).completo ? linkResultadoSite(corrida, 'Resultado no site') : null
@@ -15785,7 +16513,10 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
     if (conf.nivel === 'baixa' && conf.motivos && conf.motivos.length) corpo.push(c.aviso('alerta', h('strong', null, 'Leia com cuidado: '), conf.motivos.join('; ') + '.'));
 
     corpo.push(c.secao('Ranking', 'do mais provável vencedor ao menos provável', tabelaRanking(corrida, analise, st)));
-    corpo.push(secaoProtocolo(corrida, prot, st));
+    corpo.push(secaoMetodoAnalytics(corrida, prot, st));
+    corpo.push(h('details', { class: 'mais painel', id: 'det-prot-completo', open: !!st.verProtCompleto, ontoggle: function (e) { st.verProtCompleto = e.target.open; } },
+      h('summary', null, 'Ver detalhamento expandido do Protocolo Técnico (fichas individuais, controle de qualidade e mercado)'),
+      h('div', { class: 'pilha', style: { 'margin-top': '12px' } }, secaoProtocolo(corrida, prot, st))));
     corpo.push(c.secao('Confrontos A × B', 'quem chega na frente de quem',
       h('div', { class: 'grade-2' }, matriz(analise, st), melhores(analise, st)),
       confronto(corrida, analise, st)));
@@ -17112,7 +17843,7 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
             colunas: [
               { chave: 'dist', rotulo: 'Distância', classe: 'num', valor: function (x) { return x.dist; }, celula: function (x) { return h('span', { class: 'forte' }, x.dist + ' m'); } },
               { chave: 'n', rotulo: 'Corridas', classe: 'num', dirInicial: -1, valor: function (x) { return x.corridas; }, celula: function (x) { return String(x.corridas); } }
-            ].concat([1, 2, 3, 4, 5, 6].map(function (tp) {
+            ].concat(todosBoxes.map(function (tp) {
               return {
                 chave: 't' + tp,
                 rotulo: 'T' + tp,
@@ -17122,7 +17853,7 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
                   var st = x.traps && x.traps[tp];
                   if (!st || typeof st.pct !== 'number' || !isFinite(st.pct)) return h('span', { class: 'fraco' }, '–');
                   var maior = 0;
-                  for (var k = 1; k <= 6; k++) { if (x.traps[k] && typeof x.traps[k].pct === 'number' && x.traps[k].pct > maior) maior = x.traps[k].pct; }
+                  for (var k = 1; k <= todosBoxes.length; k++) { if (x.traps[k] && typeof x.traps[k].pct === 'number' && x.traps[k].pct > maior) maior = x.traps[k].pct; }
                   var destaque = maior > 0 && st.pct >= maior - 0.01;
                   return h('span', { class: destaque ? 'forte' : null, title: st.v + ' vitórias em ' + st.c + ' corridas' }, st.pct.toFixed(1) + '%');
                 }
@@ -17333,7 +18064,7 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
         h('div', { class: 'painel pilha pilha--p' },
           h('div', { class: 'linha linha--entre' },
             h('div', { class: 'pilha', style: { gap: '2px' } },
-              h('span', { class: 'mudo' }, 'Reino Unido & Irlanda (GreyhoundAPI Live): cards do dia e próximos, carreira completa dos galgos, clima, Betfair Exchange, confrontos H2H, traps históricos por pista e resultados oficiais.'),
+              h('span', { class: 'mudo' }, 'GreyhoundAPI Live + Racing Post (UK, Irlanda e Austrália): cards do dia e próximos, carreira completa com Curvas, Rec e Observações, clima, Betfair Exchange ao vivo, confrontos H2H, traps históricos por distância e resultados oficiais.'),
               subUk),
             G.uk ? c.botao(G.uk.estado.rodando ? 'Sincronizando UK/IRL…' : 'Atualizar UK & Irlanda agora', function () { G.uk.sincronizar({ forcar: true }); }, { tipo: 'primario', id: 'btn-sync-uk-dados', desabilitado: !!G.uk.estado.rodando }) : null),
           h('div', { class: 'linha linha--entre', style: { 'padding-top': '8px', 'border-top': '1px solid var(--borda)' } },

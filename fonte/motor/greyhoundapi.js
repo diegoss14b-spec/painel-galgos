@@ -87,10 +87,40 @@
 
   function mapPais(reg, chavePista) {
     var r = String(reg || '').toUpperCase().trim();
+    if (r === 'AU' || r === 'AUS') return 'AUS';
     if (r === 'IE' || r === 'IRE') return 'IRE';
     if (r === 'GB' || r === 'UK') return 'GB';
     if (chavePista && PISTAS_IRE_EXTRAS[chavePista]) return 'IRE';
     return 'GB';
+  }
+
+  /** Normaliza pista australiana da GreyhoundAPI ('Bet Nation Townsville', 'Ladbrokes Q1 Lakeside')
+      para o mesmo slug/id `'au:...'` usado pelo RaceHub em `racehub.js`. */
+  var NOMES_AUS_CANON = {
+    meadows: 'The Meadows', sandown: 'Sandown', gardens: 'The Gardens',
+    'q1-lakeside': 'Q1 Lakeside', 'q2-parklands': 'Q2 Parklands', 'albion-park': 'Albion Park',
+    'wentworth-park': 'Wentworth Park', 'angle-park': 'Angle Park', 'murray-bridge': 'Murray Bridge',
+    'murray-bridge-straight': 'Murray Bridge Straight', 'richmond-straight': 'Richmond Straight'
+  };
+  function resolverPistaAusGapi(nomeBruto) {
+    var limpo = String(nomeBruto || '').trim()
+      .replace(/^(bet\s+nation|ladbrokes|sportsbet|tab|palmerbet|sky\s+racing)\s+/i, '')
+      .trim();
+    var sl = limpo.toLowerCase()
+      .replace(/\([^)]*\)/g, ' ')
+      .replace(/^the\s+/i, '')
+      .replace(/\bsandown\s+park\b/g, 'sandown')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    if (!sl) return null;
+    var nome = NOMES_AUS_CANON[sl] || limpo;
+    return {
+      id: 'au:' + sl,
+      nome: nome,
+      abrev: nome.replace(/[^A-Za-z0-9]/g, '').slice(0, 6) || 'AUS',
+      pais: 'AUS',
+      slug: sl
+    };
   }
 
   /** Interpreta o going da GreyhoundAPI:
@@ -180,6 +210,10 @@
   }
 
   function resolverPistaGapi(nomeBruto, regHint, pistaPorChaveBanco) {
+    var rUp = String(regHint || '').toUpperCase().trim();
+    if (rUp === 'AU' || rUp === 'AUS') {
+      return resolverPistaAusGapi(nomeBruto);
+    }
     var nome = typeof nomeBruto === 'string' ? nomeBruto.trim() : '';
     var kn = chaveNome(nome);
     if (!kn) return null;
@@ -227,8 +261,9 @@
     };
   }
 
-  function montarTrapsPorDist(pStats) {
+  function montarTrapsPorDist(pStats, ehAus) {
     if (!pStats || !Array.isArray(pStats.dists) || !pStats.dists.length) return null;
+    var maxTp = ehAus ? 8 : 6;
     var lista = [];
     pStats.dists.forEach(function (dd) {
       if (!dd || !(dd.d > 0) || !(dd.n > 0) || !Array.isArray(dd.t)) return;
@@ -236,7 +271,7 @@
       dd.t.forEach(function (arr) {
         if (!Array.isArray(arr) || arr.length < 2) return;
         var tp = inteiro(arr[0]), wins = inteiro(arr[1]);
-        if (tp >= 1 && tp <= 6 && wins !== null) {
+        if (tp >= 1 && tp <= maxTp && wins !== null) {
           traps[tp] = { v: wins, c: dd.n, pct: arr.length >= 3 ? u.num(arr[2]) : arred2((wins / dd.n) * 100) };
         }
       });
@@ -248,8 +283,9 @@
     return lista.length ? lista : null;
   }
 
-  function trapsRecentesParaDist(trapsPorDist, dist) {
+  function trapsRecentesParaDist(trapsPorDist, dist, ehAus) {
     if (!Array.isArray(trapsPorDist) || !trapsPorDist.length) return null;
+    var maxTp = ehAus ? 8 : 6;
     var alvo = null;
     if (dist > 0) {
       for (var i = 0; i < trapsPorDist.length; i++) {
@@ -269,7 +305,7 @@
     if (!alvo) alvo = trapsPorDist[0];
     if (!alvo || !alvo.traps) return null;
     var out = {};
-    for (var tp = 1; tp <= 6; tp++) {
+    for (var tp = 1; tp <= maxTp; tp++) {
       if (alvo.traps[tp]) out[tp] = { v: alvo.traps[tp].v, c: alvo.traps[tp].c };
     }
     return Object.keys(out).length ? out : null;
@@ -392,7 +428,8 @@
           }
         }
       }
-      var tpd = trapsPorDistPorPistaId[info.id] || montarTrapsPorDist(pStats);
+      var ehAusPista = info.pais === 'AUS';
+      var tpd = trapsPorDistPorPistaId[info.id] || montarTrapsPorDist(pStats, ehAusPista);
       if (tpd) trapsPorDistPorPistaId[info.id] = tpd;
 
       if (!pistasVistas[info.id]) {
@@ -416,7 +453,7 @@
       if (ps && ps.nome) garantirPista(ps.nome, ps.reg, ps.id || k);
     });
 
-    function resolverRaceId(gapiRid, knPista, dataIso, hora, numero) {
+    function resolverRaceId(gapiRid, knPista, dataIso, hora, numero, rpIdHint, paisPista) {
       var gKey = String(gapiRid);
       if (raceIdPorGapiRid[gKey]) return raceIdPorGapiRid[gKey];
       var candidatas = corridasPorPistaData[knPista + '|' + dataIso] || [];
@@ -429,23 +466,30 @@
           if (candidatas[j].numero === numero) { casada = candidatas[j]; break; }
         }
       }
-      var id = casada ? String(casada.id) : ('gapi:' + gKey);
+      var id = casada ? String(casada.id)
+        : (rpIdHint && /^\d+$/.test(String(rpIdHint))) ? String(rpIdHint)
+        : (paisPista === 'AUS' ? ('au:gapi-' + gKey) : ('gapi:' + gKey));
       raceIdPorGapiRid[gKey] = id;
       return id;
     }
 
-    function resolverDogId(gapiDid, nome, trapCardMap, trap) {
+    function resolverDogId(gapiDid, nome, trapCardMap, trap, rpDidHint, paisPista) {
       var gKey = gapiDid ? String(gapiDid) : '';
       if (gKey && dogIdPorGapiDid[gKey]) return dogIdPorGapiDid[gKey];
+      var pc = gKey && TEM.call(caesPacote, gKey) ? caesPacote[gKey] : null;
+      var rpDid = rpDidHint || (pc && pc.rpDid) || null;
       var kn = chaveNome(nome);
       var cardTrap = trapCardMap && trap ? trapCardMap[trap] : null;
       var id = null;
       if (cardTrap && cardTrap.dogId && (!cardTrap.nome || chaveNome(cardTrap.nome) === kn)) {
         id = String(cardTrap.dogId);
+      } else if (rpDid && /^\d+$/.test(String(rpDid))) {
+        id = String(rpDid);
       } else if (kn && caoPorChaveBanco[kn]) {
         id = String(caoPorChaveBanco[kn].id);
       } else {
-        id = 'gapi:' + (gKey || kn || String(trap || '0'));
+        var pref = paisPista === 'AUS' ? 'au:gapi-' : 'gapi:';
+        id = pref + (gKey || kn || String(trap || '0'));
       }
       if (gKey) dogIdPorGapiDid[gKey] = id;
       return id;
@@ -511,8 +555,9 @@
             if (spParsed && spParsed.dec) spD = arred2(spParsed.dec);
           }
           var gr = typeof rr.gr === 'string' && rr.gr.trim() ? rr.gr.trim() : null;
-          var ehTrial = gr ? /^T\d?$/i.test(gr) : false;
-          var raceIdRun = rr.rid ? (raceIdPorGapiRid[String(rr.rid)] || ('gapi:' + String(rr.rid))) : null;
+          var ehTrial = !!(rr.tr || (gr ? /^T\d?$/i.test(gr) : false));
+          var raceIdRun = ehTrial ? null : (rr.rpRid && /^\d+$/.test(String(rr.rpRid)) ? String(rr.rpRid) : (rr.rid ? (raceIdPorGapiRid[String(rr.rid)] || ('gapi:' + String(rr.rid))) : null));
+          var maxTpRun = pRun.pais === 'AUS' ? 8 : 6;
 
           var runObj = {
             chave: rr.dt + ' ' + horaRun + '|' + pRun.id,
@@ -526,8 +571,8 @@
             estado: calc !== null && calc > 0 ? 'correu' : 'semtempo',
             trap: inteiro(rr.t),
             split: u.num(rr.sec) > 0 ? arred2(u.num(rr.sec)) : null,
-            curvas: '',
-            pos: pos >= 1 && pos <= 6 ? pos : null,
+            curvas: typeof rr.cur === 'string' ? rr.cur : '',
+            pos: pos >= 1 && pos <= maxTpRun ? pos : null,
             empate: emp,
             posTxt: posTxtDe(pos, emp),
             corpos: u.num(rr.cp) !== null && u.num(rr.cp) >= 0 ? arred2(u.num(rr.cp)) : null,
@@ -541,7 +586,7 @@
             fav: !!rr.fav,
             grade: gr,
             calc: calc,
-            obs: '',
+            obs: typeof rr.obs === 'string' ? rr.obs : '',
             trial: ehTrial,
             tipo: rr.tp === 'H' ? 'H' : 'F',
             fonte: 'dog'
@@ -566,10 +611,12 @@
       if (!rc || !rc.rid || !rc.pista || !rc.dt || !rc.h) return;
       var pInfo = garantirPista(rc.pista, rc.reg, rc.trId);
       if (!pInfo) return;
+      var ehAusCor = pInfo.pais === 'AUS';
+      var maxTrapCor = ehAusCor ? 8 : 6;
       var hora = String(rc.h).slice(0, 5);
       var num = inteiro(rc.num);
       var dist = inteiro(rc.d);
-      var raceId = resolverRaceId(rc.rid, chaveNome(pInfo.nome), rc.dt, hora, num);
+      var raceId = resolverRaceId(rc.rid, chaveNome(pInfo.nome), rc.dt, hora, num, rc.rpId, pInfo.pais);
       var corridaBanco = corridasBanco[raceId] || null;
       var resExist = resBanco[raceId] || null;
 
@@ -581,7 +628,7 @@
         resExist.ordem.forEach(function (li) { if (li && li.trap && !porTrapCard[li.trap]) porTrapCard[li.trap] = li; });
       }
 
-      var inicio = u.ukParaUtc(rc.dt, hora);
+      var inicio = ehAusCor ? (rc.utc ? Date.parse(rc.utc) : null) : u.ukParaUtc(rc.dt, hora);
       if (!inicio && rc.utc) inicio = Date.parse(rc.utc);
       if (!inicio || !isFinite(inicio)) return;
 
@@ -600,8 +647,8 @@
       runnersArr.forEach(function (ru) {
         if (!ru || !ru.n) return;
         var trap = inteiro(ru.t);
-        if (!trap || trap < 1 || trap > 6) return;
-        var dogId = resolverDogId(ru.did, ru.n, porTrapCard, trap);
+        if (!trap || trap < 1 || trap > maxTrapCor) return;
+        var dogId = resolverDogId(ru.did, ru.n, porTrapCard, trap, ru.rpDid, pInfo.pais);
         var extra = emitirCaoERuns(dogId, ru.did, ru, pInfo.nome);
         var pc = extra.pc;
 
@@ -633,8 +680,11 @@
           vago: false,
           reserva: false,
           naoCorre: !!ru.nr,
-          spPrev: spTxt,
-          spPrevDec: spDec !== null && spDec > ODD_MIN_VALIDA ? spDec : null,
+          spPrev: spTxt || (typeof ru.spRp === 'string' && ru.spRp ? ru.spRp : null),
+          spPrevDec: spDec !== null && spDec > ODD_MIN_VALIDA ? spDec : (u.num(ru.spRpD) > ODD_MIN_VALIDA ? arred2(u.num(ru.spRpD)) : null),
+          comentario: typeof ru.com === 'string' && ru.com ? ru.com : null,
+          semente: (ru.sem === 'W' || ru.sem === 'M') ? ru.sem : null,
+          topSpeed: u.num(ru.ts) > 0 ? Math.round(u.num(ru.ts)) : null,
           treinador: ru.tr ? String(ru.tr).trim() : null,
           handicapM: u.num(ru.hpM) > 0 ? u.num(ru.hpM) : null
         };
@@ -721,12 +771,12 @@
 
       var corredores = [];
       if (runnersArr.length > 0) {
-        for (var tp = 1; tp <= 6; tp++) {
+        for (var tp = 1; tp <= maxTrapCor; tp++) {
           corredores.push(porTrap[tp] || { trap: tp, dogId: null, nome: null, vago: true, reserva: false, naoCorre: false });
         }
       }
 
-      var trapsRecentes = trapsRecentesParaDist(trapsPorDistPorPistaId[pInfo.id], dist);
+      var trapsRecentes = trapsRecentesParaDist(trapsPorDistPorPistaId[pInfo.id], dist, ehAusCor);
       var temStats = temStatsCao || !!trapsRecentes;
       var clima = normalizarClima(rc.w);
 
@@ -758,6 +808,7 @@
         if (!h2hLista.length) h2hLista = null;
       }
 
+      var postPick = Array.isArray(rc.pp) ? rc.pp.map(inteiro).filter(function (x) { return x >= 1 && x <= maxTrapCor; }) : [];
       var statusTxt = rc.st === 'complete' ? 'Result' : rc.st === 'results_pending' ? 'Off' : 'Open';
       var corridaOut = {
         id: raceId,
@@ -769,14 +820,16 @@
         inicio: inicio,
         numero: num,
         titulo: null,
-        grade: rc.gr ? String(rc.gr).trim() : null,
+        grade: ehAusCor && G.motor.racehub && G.motor.racehub.normalizarGradeAus
+          ? G.motor.racehub.normalizarGradeAus(rc.gr, null)
+          : (rc.gr ? String(rc.gr).trim() : null),
         distancia: dist,
         tipo: rc.tp === 'H' ? 'H' : 'F',
         tipoDesc: rc.tp === 'H' ? 'Hurdles' : 'Flat',
         handicap: !!rc.hp,
         premio: parsearPremio(rc.pr),
-        postPick: [],
-        nap: false,
+        postPick: postPick,
+        nap: !!(postPick.length && rc.nap),
         statusTxt: statusTxt,
         corredores: corredores,
         stats: temStats ? { porCao: statsPorCao, trapsRecentes: trapsRecentes || {} } : null,
@@ -800,20 +853,24 @@
       if (!res || !res.rid || !res.pista || !res.dt || !res.h || !Array.isArray(res.pos) || !res.pos.length) return;
       var pInfo = garantirPista(res.pista, res.reg, res.trId);
       if (!pInfo) return;
+      var ehAusRes = pInfo.pais === 'AUS';
+      var maxTrapRes = ehAusRes ? 8 : 6;
       var hora = String(res.h).slice(0, 5);
       var num = inteiro(res.num);
       var dist = inteiro(res.d);
-      var grade = res.gr ? String(res.gr).trim() : null;
+      var grade = ehAusRes && G.motor.racehub && G.motor.racehub.normalizarGradeAus
+        ? G.motor.racehub.normalizarGradeAus(res.gr, null)
+        : (res.gr ? String(res.gr).trim() : null);
       if (grade && /^T\d?$/i.test(grade)) return; // ignora trials na aba de resultados oficiais
 
-      var raceId = resolverRaceId(res.rid, chaveNome(pInfo.nome), res.dt, hora, num);
+      var raceId = resolverRaceId(res.rid, chaveNome(pInfo.nome), res.dt, hora, num, res.rpId, pInfo.pais);
       var corridaEmit = corridasEmitidasIds[raceId] || corridasBanco[raceId] || null;
       var porTrapCard = Object.create(null);
       if (corridaEmit && Array.isArray(corridaEmit.corredores)) {
         corridaEmit.corredores.forEach(function (cr) { if (cr && cr.trap) porTrapCard[cr.trap] = cr; });
       }
 
-      var inicio = u.ukParaUtc(res.dt, hora);
+      var inicio = ehAusRes ? (res.utc ? Date.parse(res.utc) : null) : u.ukParaUtc(res.dt, hora);
       if (!inicio && res.utc) inicio = Date.parse(res.utc);
       if (!inicio || !isFinite(inicio)) return;
 
@@ -825,7 +882,7 @@
       var contPos = Object.create(null);
       res.pos.forEach(function (p) {
         var posN = inteiro(p && p.p);
-        if (posN >= 1 && posN <= 6) {
+        if (posN >= 1 && posN <= maxTrapRes) {
           contPos[posN] = (contPos[posN] || 0) + 1;
           if (posN === 1) {
             if (!nomeVenc && p.n) nomeVenc = String(p.n).trim();
@@ -842,8 +899,8 @@
       res.pos.forEach(function (p) {
         if (!p || !p.n) return;
         var trap = inteiro(p.t);
-        if (!trap || trap < 1 || trap > 6) return;
-        var dogId = resolverDogId(p.did, p.n, porTrapCard, trap);
+        if (!trap || trap < 1 || trap > maxTrapRes) return;
+        var dogId = resolverDogId(p.did, p.n, porTrapCard, trap, p.rpDid, pInfo.pais);
         emitirCaoERuns(dogId, p.did, { n: p.n, tr: p.tr }, pInfo.nome);
 
         var posN = inteiro(p.p);
@@ -858,9 +915,10 @@
         var rt = u.num(p.rt);
         var calc = cAdj > 0 ? arred2(cAdj) : (rt > 0 ? arred2(gng !== null ? rt + gng / 100 : rt) : null);
         var usouBruto = !(cAdj > 0) && rt > 0 && gng === null;
+        var obsTxt = typeof p.obs === 'string' && p.obs ? p.obs : null;
 
         var linha = {
-          pos: posN >= 1 && posN <= 6 ? posN : null,
+          pos: posN >= 1 && posN <= maxTrapRes ? posN : null,
           trap: trap,
           dogId: dogId,
           nome: String(p.n).trim(),
@@ -869,8 +927,8 @@
           fav: !!p.fav,
           calc: calc,
           corposTxt: typeof p.by === 'string' && p.by ? p.by : null,
-          obs: null,
-          obsAbrev: null,
+          obs: obsTxt,
+          obsAbrev: obsTxt,
           treinador: p.tr ? String(p.tr).trim() : null
         };
         if (usouBruto) linha.calcBruto = true;
@@ -903,8 +961,8 @@
           estado: calc !== null && calc > 0 ? 'correu' : 'semtempo',
           trap: trap,
           split: u.num(p.sec) > 0 ? arred2(u.num(p.sec)) : null,
-          curvas: '',
-          pos: posN >= 1 && posN <= 6 ? posN : null,
+          curvas: typeof p.cur === 'string' ? p.cur : '',
+          pos: posN >= 1 && posN <= maxTrapRes ? posN : null,
           empate: emp,
           posTxt: posTxtDe(posN, emp),
           corpos: u.num(p.cp) !== null && u.num(p.cp) >= 0 ? arred2(u.num(p.cp)) : null,
@@ -918,7 +976,7 @@
           fav: !!p.fav,
           grade: grade,
           calc: calc,
-          obs: '',
+          obs: obsTxt || '',
           trial: false,
           tipo: tipo,
           fonte: 'resultado'
@@ -967,10 +1025,10 @@
       // Se esta corrida encerrada não veio em `corridas` nem existia no banco, cria registro básico (sem forjar fontes.form)
       if (!corridaEmit) {
         var corredoresRes = [];
-        for (var t2 = 1; t2 <= 6; t2++) {
+        for (var t2 = 1; t2 <= maxTrapRes; t2++) {
           corredoresRes.push(porTrapRes[t2] || { trap: t2, dogId: null, nome: null, vago: true, reserva: false, naoCorre: false });
         }
-        var trapsRec = trapsRecentesParaDist(trapsPorDistPorPistaId[pInfo.id], dist);
+        var trapsRec = trapsRecentesParaDist(trapsPorDistPorPistaId[pInfo.id], dist, ehAusRes);
         var climaRes = normalizarClima(res.w);
         var corBasica = {
           id: raceId,

@@ -1014,22 +1014,22 @@
       var ths = acharElementosEm(thead, mapa, function (el) { return el[1] === 'th'; });
       ths.forEach(function (th, idx) {
         var h = extrairTexto(th, mapa, 0).trim().toLowerCase();
-        if (h === 'date') cols.date = idx;
-        else if (h === 'track') cols.track = idx;
-        else if (h === 'dist' || h === 'dis') cols.dist = idx;
-        else if (h === 'trp' || h === 'trap') cols.trap = idx;
-        else if (h === 'split' || h === 'sec') cols.split = idx;
-        else if (h === 'bends') cols.bends = idx;
-        else if (h === 'pos' || h === 'fin') cols.pos = idx;
+        if (h === 'date' || h.indexOf('date') === 0) cols.date = idx;
+        else if (h === 'track' || h.indexOf('track') === 0) cols.track = idx;
+        else if (h === 'dist' || h === 'dis' || h.indexOf('dis') === 0) cols.dist = idx;
+        else if (h === 'trp' || h === 'trap' || h.indexOf('trp') === 0) cols.trap = idx;
+        else if (h === 'split' || h === 'sec' || h.indexOf('split') === 0 || h.indexOf('sec') === 0) cols.split = idx;
+        else if (h === 'bends' || h.indexOf('bend') === 0) cols.bends = idx;
+        else if (h === 'pos' || h === 'fin' || h.indexOf('fin') === 0 || h.indexOf('pos') === 0) cols.pos = idx;
         else if (h === 'by') cols.by = idx;
-        else if (h === '1st/2nd' || h === 'win/sec') cols.other = idx;
-        else if (h === 'remarks') cols.remarks = idx;
-        else if (h === 'wntm' || h === 'wttm') cols.wntm = idx;
-        else if (h === 'gng' || h === 'going') cols.gng = idx;
-        else if (h === 'wght' || h === 'weight') cols.wght = idx;
+        else if (h === '1st/2nd' || h === 'win/sec' || h.indexOf('win/sec') >= 0 || h.indexOf('1st/2nd') >= 0) cols.other = idx;
+        else if (h === 'remarks' || h.indexOf('remark') === 0) cols.remarks = idx;
+        else if (h === 'wntm' || h === 'wttm' || h.indexOf('wntm') === 0 || h.indexOf('wttm') === 0) cols.wntm = idx;
+        else if (h === 'gng' || h === 'going' || h.indexOf('gng') === 0) cols.gng = idx;
+        else if (h === 'wght' || h === 'weight' || h.indexOf('wght') === 0) cols.wght = idx;
         else if (h === 'sp') cols.sp = idx;
-        else if (h === 'grade') cols.grade = idx;
-        else if (h === 'caltm') cols.caltm = idx;
+        else if (h === 'grade' || h === 'grd' || h.indexOf('grd') === 0 || h.indexOf('grade') === 0) cols.grade = idx;
+        else if (h === 'caltm' || h.indexOf('caltm') === 0) cols.caltm = idx;
       });
     }
     if (cols.date === undefined) {
@@ -1052,6 +1052,10 @@
         }
       }
       if (!data) data = u.dataCurta(dataStr) || lerData(dataStr);
+      if (!data) {
+        var mDtResp = /(\d{1,2}\s+[A-Za-z]{3}\s+\d{4})/.exec(dataStr);
+        if (mDtResp) data = u.dataCurta(mDtResp[1]);
+      }
       if (!data) return;
 
       var tdTrack = cel(cols.track);

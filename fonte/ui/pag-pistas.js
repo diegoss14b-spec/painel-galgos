@@ -253,7 +253,7 @@
             colunas: [
               { chave: 'dist', rotulo: 'Distância', classe: 'num', valor: function (x) { return x.dist; }, celula: function (x) { return h('span', { class: 'forte' }, x.dist + ' m'); } },
               { chave: 'n', rotulo: 'Corridas', classe: 'num', dirInicial: -1, valor: function (x) { return x.corridas; }, celula: function (x) { return String(x.corridas); } }
-            ].concat([1, 2, 3, 4, 5, 6].map(function (tp) {
+            ].concat(todosBoxes.map(function (tp) {
               return {
                 chave: 't' + tp,
                 rotulo: 'T' + tp,
@@ -263,7 +263,7 @@
                   var st = x.traps && x.traps[tp];
                   if (!st || typeof st.pct !== 'number' || !isFinite(st.pct)) return h('span', { class: 'fraco' }, '–');
                   var maior = 0;
-                  for (var k = 1; k <= 6; k++) { if (x.traps[k] && typeof x.traps[k].pct === 'number' && x.traps[k].pct > maior) maior = x.traps[k].pct; }
+                  for (var k = 1; k <= todosBoxes.length; k++) { if (x.traps[k] && typeof x.traps[k].pct === 'number' && x.traps[k].pct > maior) maior = x.traps[k].pct; }
                   var destaque = maior > 0 && st.pct >= maior - 0.01;
                   return h('span', { class: destaque ? 'forte' : null, title: st.v + ' vitórias em ' + st.c + ' corridas' }, st.pct.toFixed(1) + '%');
                 }
