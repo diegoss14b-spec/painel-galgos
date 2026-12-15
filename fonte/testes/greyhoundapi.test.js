@@ -386,6 +386,58 @@ teste('converterPacote preserva curvas/obs do RP, suporta AU 8 boxes e gera Mét
   assert.ok(!/undefined|NaN|\[object Object\]/.test(ga.textoFormatado));
 });
 
+// 7. Deduplicação de abreviações do Racing Post ('Newc' === 'Newcastle', 'Towc' === 'Towcester') + auto-limpeza de '00:00' no banco
+teste('unifica abreviações RP (Newc/Towc/Mulgr) com corridas HH:MM da GreyhoundAPI e auto-limpa duplicatas 00:00 do IndexedDB', () => {
+  assert.strictEqual(gapi.resolverPistaGapi('Newc', 'GB').id, '6');
+  assert.strictEqual(gapi.resolverPistaGapi('Newcastle', 'GB').id, '6');
+  assert.strictEqual(gapi.resolverPistaGapi('Towc', 'GB').id, '98');
+  assert.strictEqual(gapi.resolverPistaGapi('Towcester', 'GB').id, '98');
+  assert.strictEqual(gapi.resolverPistaGapi('Mulgr', 'IE').id, '53');
+
+  // 1) mesclarRunsRpNoCao em sincronizar-uk.js: funde 'Newc' 00:00 dentro de 'Newcastle' 11:27 sem duplicar!
+  const syncUk = require('../../ferramentas/sincronizar-uk.js');
+  const caoObj = {
+    id: 1381497006,
+    runs: [
+      { rid: 412142237, dt: '2026-12-08', h: '11:27', p: 'Newcastle', reg: 'GB', d: 480, gr: 'A4', tp: 'F', t: 1, pos: 6, c: 30.19, sec: 4.72 },
+      { rid: null, rpRid: '2238964', dt: '2026-12-08', h: '00:00', p: 'Newc', reg: 'GB', d: 480, gr: 'A4', tp: 'F', t: 1, pos: 6, c: 30.19, cur: '6666', obs: 'Fcd-Ck1', tr: 0 }
+    ]
+  };
+  syncUk.mesclarRunsRpNoCao(caoObj, [
+    { data: '2026-12-08', hora: '00:00', pista: 'Newc', dist: 480, grade: 'A4', trap: 1, pos: 6, calc: 30.19, curvas: '6666', obs: 'Fcd-Ck1', raceId: '2238964', trial: false }
+  ], 'GB');
+  assert.strictEqual(caoObj.runs.length, 1, 'Não pode duplicar corrida oficial 11:27 + 00:00');
+  assert.strictEqual(caoObj.runs[0].h, '11:27');
+  assert.strictEqual(caoObj.runs[0].p, 'Newcastle');
+  assert.strictEqual(caoObj.runs[0].cur, '6666');
+  assert.strictEqual(caoObj.runs[0].obs, 'Fcd-Ck1');
+  assert.strictEqual(caoObj.runs[0].rpRid, '2238964');
+
+  // 2) Auto-cura no navegador (mesclar): se o IndexedDB antigo já tinha '2026-12-08 00:00|6' e '2026-12-08 11:27|6' separados, funde e apaga a sobra 00:00!
+  const banco = G.motor.bancoVazio();
+  banco.runs['592570'] = {
+    '2026-12-08 00:00|6': {
+      chave: '2026-12-08 00:00|6', raceId: '2238964', data: '2026-12-08', hora: '00:00', inicio: Date.parse('2026-12-08T00:00:00Z'),
+      pistaId: '6', pista: 'Newcastle', dist: 480, estado: 'correu', trap: 1, split: 4.72, curvas: '6666', pos: 6, posTxt: '6th',
+      empate: false, grade: 'A4', calc: 30.19, obs: 'Fcd-Ck1', trial: false, tipo: 'F', fonte: 'dog', sp: '3/1', spDec: 4, fav: false
+    }
+  };
+  const pac = {
+    v: 1, geradoEm: 1797350000000, pistas: {}, treinadores: {},
+    caes: { '1381497006': { id: 1381497006, rpDid: '592570', runs: caoObj.runs } },
+    corridas: [{ rid: 991, rpId: '2240443', reg: 'GB', pista: 'Newcastle', dt: '2026-12-15', h: '11:09', utc: '2026-12-15T11:09:00Z', num: 1, gr: 'A4', d: 480, tp: 'F', runners: [{ t: 1, did: 1381497006, rpDid: '592570', n: 'Whitehills Magic' }] }],
+    resultados: []
+  };
+  const lote = gapi.converterPacote(pac, banco);
+  const mud = G.motor.mesclar(banco, lote);
+  const chavesRuns = Object.keys(banco.runs['592570']);
+  assert.deepStrictEqual(chavesRuns, ['2026-12-08 11:27|6'], 'Deve apagar a duplicata 00:00|6 e manter apenas 11:27|6');
+  assert.strictEqual(banco.runs['592570']['2026-12-08 11:27|6'].curvas, '6666');
+  assert.strictEqual(banco.runs['592570']['2026-12-08 11:27|6'].obs, 'Fcd-Ck1');
+  assert.strictEqual(banco.runs['592570']['2026-12-08 11:27|6'].raceId, '2238964');
+  assert.ok(mud.runs.includes('592570'), 'Deve marcar runs[592570] como alterado para regravar o IndexedDB');
+});
+
 if (!process.exitCode) {
   console.log('greyhoundapi.test.js: ' + passou + ' testes passaram.');
 }

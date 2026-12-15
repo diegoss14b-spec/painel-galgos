@@ -3994,12 +3994,17 @@ details.mais[open] > summary::before { content: "▾ "; }
       if (dogId === null || ch === null) return;
       if (!proprio(banco.runs, dogId) || !ehObjeto(banco.runs[dogId])) banco.runs[dogId] = {};
       var mapa = banco.runs[dogId], st = proprio(mapa, ch) && ehObjeto(mapa[ch]) ? mapa[ch] : null, antes = null;
-      if (!st && !inc.trial && inc.raceId) {
-        // Mesma corrida oficial vinda de Form/Dog (hora '00:00' no novo site) e de Resultado/GBGB (hora real): unifica por raceId.
+      if (!st && !inc.trial) {
+        // Mesma corrida oficial vinda de Form/Dog (hora '00:00' no novo site) e de Resultado/GBGB/GAPI (hora real): unifica por raceId ou por (data, pistaId, trap) quando um lado é '00:00' e não há conflito de raceId numérico.
         var ks = Object.keys(mapa), j, ex;
         for (j = 0; j < ks.length; j++) {
           ex = mapa[ks[j]];
-          if (ehObjeto(ex) && !ex.trial && ex.raceId === inc.raceId && ex.data === inc.data && String(ex.pistaId) === String(inc.pistaId)) {
+          if (!ehObjeto(ex) || ex.trial || ex.data !== inc.data || String(ex.pistaId) !== String(inc.pistaId)) continue;
+          var mesmoRid = !!(inc.raceId && ex.raceId === inc.raceId);
+          var umEhZero = (inc.hora === '00:00' || !inc.hora) !== (ex.hora === '00:00' || !ex.hora);
+          var ridCompativel = !inc.raceId || !ex.raceId || inc.raceId === ex.raceId || /^gapi:/.test(String(inc.raceId)) || /^gapi:/.test(String(ex.raceId));
+          var trapCompativel = !inc.trap || !ex.trap || inc.trap === ex.trap;
+          if (mesmoRid || (umEhZero && ridCompativel && trapCompativel)) {
             st = ex;
             if (inc.hora && inc.hora !== '00:00' && (!ex.hora || ex.hora === '00:00')) {
               antes = JSON.stringify(ex);
@@ -4016,8 +4021,24 @@ details.mais[open] > summary::before { content: "▾ "; }
       if (st === it.run) return;
       if (st && antes === null) antes = JSON.stringify(st);
       if (!st) { st = moldeRun(); mapa[ch] = st; }
+      var ridAntigo = st.raceId;
       juntarRun(st, inc);
+      if (ridAntigo && !/^gapi:/.test(String(ridAntigo)) && /^gapi:/.test(String(st.raceId || ''))) st.raceId = ridAntigo;
       st.chave = ch;                                           // deduplicação: uma linha por (cão, data e hora, pista)
+      // Auto-limpeza: se o banco local (IndexedDB) tinha sobra '00:00|pistaId' duplicada da mesma corrida oficial, absorve e remove!
+      if (!st.trial && st.hora && st.hora !== '00:00' && st.data && st.pistaId) {
+        var chZero = st.data + ' 00:00|' + st.pistaId;
+        var exZero = chZero !== ch && proprio(mapa, chZero) && ehObjeto(mapa[chZero]) ? mapa[chZero] : null;
+        if (exZero && !exZero.trial && (!exZero.trap || !st.trap || exZero.trap === st.trap) &&
+            (!exZero.raceId || !st.raceId || exZero.raceId === st.raceId || /^gapi:/.test(String(exZero.raceId)) || /^gapi:/.test(String(st.raceId)))) {
+          var ridNum = (exZero.raceId && !/^gapi:/.test(String(exZero.raceId))) ? exZero.raceId : ((st.raceId && !/^gapi:/.test(String(st.raceId))) ? st.raceId : st.raceId);
+          juntarRun(st, exZero);
+          if (ridNum) st.raceId = ridNum;
+          st.chave = ch;
+          delete mapa[chZero];
+          antes = null; // força marcação de mudança para regravar o IndexedDB limpo
+        }
+      }
       if (antes === null || JSON.stringify(st) !== antes) m.runs[dogId] = true;
     });
     return { corridas: Object.keys(m.corridas), caes: Object.keys(m.caes), runs: Object.keys(m.runs), resultados: Object.keys(m.resultados), pistas: Object.keys(m.pistas) };
@@ -4490,42 +4511,45 @@ details.mais[open] > summary::before { content: "▾ "; }
 
   // Tabela canônica das pistas UK e Irlanda (mesmos ids numéricos do Racing Post em normalizar.js)
   var PISTAS_CANONICAS = [
-    { id: '2',  pais: 'GB',  slug: 'crayford',        nome: 'Crayford',        abrev: 'Cryfd',  aliases: ['crayford', 'cryfd'] },
-    { id: '3',  pais: 'GB',  slug: 'swindon',         nome: 'Swindon',         abrev: 'Swndn',  aliases: ['swindon', 'swndn'] },
-    { id: '4',  pais: 'GB',  slug: 'monmore',         nome: 'Monmore',         abrev: 'Monmr',  aliases: ['monmore', 'monmr', 'monmoregreen'] },
+    { id: '2',  pais: 'GB',  slug: 'crayford',        nome: 'Crayford',        abrev: 'Cryfd',  aliases: ['crayford', 'cryfd', 'crayf'] },
+    { id: '3',  pais: 'GB',  slug: 'swindon',         nome: 'Swindon',         abrev: 'Swndn',  aliases: ['swindon', 'swndn', 'swind'] },
+    { id: '4',  pais: 'GB',  slug: 'monmore',         nome: 'Monmore',         abrev: 'Monmr',  aliases: ['monmore', 'monmr', 'monm', 'monmoregreen'] },
     { id: '5',  pais: 'GB',  slug: 'hove',            nome: 'Hove',            abrev: 'Hove',   aliases: ['hove', 'brightonhove', 'brighton'] },
     { id: '6',  pais: 'GB',  slug: 'newcastle',       nome: 'Newcastle',       abrev: 'Nwcst',  aliases: ['newcastle', 'nwcst', 'newc'] },
-    { id: '7',  pais: 'GB',  slug: 'oxford',          nome: 'Oxford',          abrev: 'Oxfrd',  aliases: ['oxford', 'oxfrd'] },
-    { id: '11', pais: 'GB',  slug: 'romford',         nome: 'Romford',         abrev: 'Romfd',  aliases: ['romford', 'romfd'] },
+    { id: '7',  pais: 'GB',  slug: 'oxford',          nome: 'Oxford',          abrev: 'Oxfrd',  aliases: ['oxford', 'oxfrd', 'oxfd'] },
+    { id: '11', pais: 'GB',  slug: 'romford',         nome: 'Romford',         abrev: 'Romfd',  aliases: ['romford', 'romfd', 'romf'] },
     { id: '12', pais: 'GB',  slug: 'perry-barr',      nome: 'Perry Barr',      abrev: 'PBarr',  aliases: ['perrybarr', 'pbarr'] },
-    { id: '16', pais: 'GB',  slug: 'yarmouth',        nome: 'Yarmouth',        abrev: 'Yrmth',  aliases: ['yarmouth', 'yrmth', 'greatyarmouth'] },
+    { id: '16', pais: 'GB',  slug: 'yarmouth',        nome: 'Yarmouth',        abrev: 'Yrmth',  aliases: ['yarmouth', 'yrmth', 'yarm', 'greatyarmouth'] },
     { id: '21', pais: 'IRE', slug: 'shelbourne-park', nome: 'Shelbourne Park', abrev: 'ShelPk', aliases: ['shelbournepark', 'shelbourne', 'shelb', 'shelpk'] },
-    { id: '33', pais: 'GB',  slug: 'nottingham',      nome: 'Nottingham',      abrev: 'Notts',  aliases: ['nottingham', 'notts'] },
-    { id: '34', pais: 'GB',  slug: 'sheffield',       nome: 'Sheffield',       abrev: 'Sheff',  aliases: ['sheffield', 'sheff'] },
+    { id: '33', pais: 'GB',  slug: 'nottingham',      nome: 'Nottingham',      abrev: 'Notts',  aliases: ['nottingham', 'notts', 'nott'] },
+    { id: '34', pais: 'GB',  slug: 'sheffield',       nome: 'Sheffield',       abrev: 'Sheff',  aliases: ['sheffield', 'sheff', 'shef'] },
     { id: '40', pais: 'IRE', slug: 'limerick',        nome: 'Limerick',        abrev: 'Limrk',  aliases: ['limerick', 'limrk'] },
-    { id: '41', pais: 'IRE', slug: 'clonmel',         nome: 'Clonmel',         abrev: 'Clnml',  aliases: ['clonmel', 'clnml'] },
+    { id: '41', pais: 'IRE', slug: 'clonmel',         nome: 'Clonmel',         abrev: 'Clnml',  aliases: ['clonmel', 'clnml', 'clonm'] },
     { id: '42', pais: 'IRE', slug: 'cork',            nome: 'Cork',            abrev: 'Cork',   aliases: ['cork', 'curraheenpark', 'curraheen'] },
-    { id: '45', pais: 'IRE', slug: 'dundalk',         nome: 'Dundalk',         abrev: 'Dndlk',  aliases: ['dundalk', 'dndlk'] },
-    { id: '49', pais: 'IRE', slug: 'galway',          nome: 'Galway',          abrev: 'Galway', aliases: ['galway', 'glwy'] },
+    { id: 'rp:derry',       pais: 'IRE', slug: 'derry',           nome: 'Derry',           abrev: 'Derry',  aliases: ['derry', 'lderry', 'londonderry'] },
+    { id: '45', pais: 'IRE', slug: 'dundalk',         nome: 'Dundalk',         abrev: 'Dndlk',  aliases: ['dundalk', 'dndlk', 'dundk'] },
+    { id: 'rp:enniscorthy', pais: 'IRE', slug: 'enniscorthy',     nome: 'Enniscorthy',     abrev: 'Ennis',  aliases: ['enniscorthy', 'ennis'] },
+    { id: '49', pais: 'IRE', slug: 'galway',          nome: 'Galway',          abrev: 'Galway', aliases: ['galway', 'glwy', 'galwy'] },
     { id: '50', pais: 'IRE', slug: 'kilkenny',        nome: 'Kilkenny',        abrev: 'Kilky',  aliases: ['kilkenny', 'kilky'] },
     { id: '51', pais: 'IRE', slug: 'lifford',         nome: 'Lifford',         abrev: 'Lffrd',  aliases: ['lifford', 'lffrd', 'liffrd'] },
-    { id: '53', pais: 'IRE', slug: 'mullingar',       nome: 'Mullingar',       abrev: 'Mullg',  aliases: ['mullingar', 'mullg', 'mllgr'] },
-    { id: '55', pais: 'IRE', slug: 'newbridge',       nome: 'Newbridge',       abrev: 'Nwbrdg', aliases: ['newbridge', 'nwbrdg'] },
+    { id: '53', pais: 'IRE', slug: 'mullingar',       nome: 'Mullingar',       abrev: 'Mullg',  aliases: ['mullingar', 'mullg', 'mllgr', 'mulgr'] },
+    { id: '55', pais: 'IRE', slug: 'newbridge',       nome: 'Newbridge',       abrev: 'Nwbrdg', aliases: ['newbridge', 'nwbrdg', 'newbr'] },
     { id: '56', pais: 'IRE', slug: 'thurles',         nome: 'Thurles',         abrev: 'Thurl',  aliases: ['thurles', 'thurl'] },
-    { id: '57', pais: 'IRE', slug: 'tralee',          nome: 'Tralee',          abrev: 'Trlee',  aliases: ['tralee', 'trlee', 'trale', 'kingdomgreyhoundstadium'] },
+    { id: '57', pais: 'IRE', slug: 'tralee',          nome: 'Tralee',          abrev: 'Trlee',  aliases: ['tralee', 'trlee', 'trale', 'tral', 'kingdomgreyhoundstadium'] },
     { id: '58', pais: 'IRE', slug: 'waterford',       nome: 'Waterford',       abrev: 'Wtrfd',  aliases: ['waterford', 'wtrfd', 'wford', 'kilcohanpark'] },
-    { id: '59', pais: 'IRE', slug: 'youghal',         nome: 'Youghal',         abrev: 'Youghl', aliases: ['youghal', 'youghl', 'yghl'] },
-    { id: '61', pais: 'GB',  slug: 'sunderland',      nome: 'Sunderland',      abrev: 'Sland',  aliases: ['sunderland', 'sland'] },
+    { id: '59', pais: 'IRE', slug: 'youghal',         nome: 'Youghal',         abrev: 'Youghl', aliases: ['youghal', 'youghl', 'yghl', 'yghal'] },
+    { id: 'rp:drumbo-park', pais: 'IRE', slug: 'drumbo-park',     nome: 'Drumbo Park',     abrev: 'Drumpk', aliases: ['drumbopark', 'drumbo', 'drumpk'] },
+    { id: '61', pais: 'GB',  slug: 'sunderland',      nome: 'Sunderland',      abrev: 'Sland',  aliases: ['sunderland', 'sland', 'sund'] },
     { id: '66', pais: 'GB',  slug: 'doncaster',       nome: 'Doncaster',       abrev: 'Donc',   aliases: ['doncaster', 'donc'] },
     { id: '68', pais: 'GB',  slug: 'henlow',          nome: 'Henlow',          abrev: 'Henlw',  aliases: ['henlow', 'henlw'] },
-    { id: '69', pais: 'GB',  slug: 'harlow',          nome: 'Harlow',          abrev: 'Hrlw',   aliases: ['harlow', 'hrlw', 'harlw'] },
-    { id: '70', pais: 'GB',  slug: 'central-park',    nome: 'Central Park',    abrev: 'CPark',  aliases: ['centralpark', 'cpark'] },
-    { id: '73', pais: 'GB',  slug: 'valley',          nome: 'Valley',          abrev: 'Vlley',  aliases: ['valley', 'vlley', 'thevalley'] },
-    { id: '76', pais: 'GB',  slug: 'kinsley',         nome: 'Kinsley',         abrev: 'Knsly',  aliases: ['kinsley', 'knsly'] },
+    { id: '69', pais: 'GB',  slug: 'harlow',          nome: 'Harlow',          abrev: 'Hrlw',   aliases: ['harlow', 'hrlw', 'harlw', 'harl'] },
+    { id: '70', pais: 'GB',  slug: 'central-park',    nome: 'Central Park',    abrev: 'CPark',  aliases: ['centralpark', 'cpark', 'cpk'] },
+    { id: '73', pais: 'GB',  slug: 'valley',          nome: 'Valley',          abrev: 'Vlley',  aliases: ['valley', 'vlley', 'vally', 'thevalley'] },
+    { id: '76', pais: 'GB',  slug: 'kinsley',         nome: 'Kinsley',         abrev: 'Knsly',  aliases: ['kinsley', 'knsly', 'kinsl'] },
     { id: '86', pais: 'GB',  slug: 'star-pelaw',      nome: 'Star Pelaw',      abrev: 'SPelw',  aliases: ['starpelaw', 'pelawgrange', 'pelaw', 'spelw'] },
-    { id: '94', pais: 'GB',  slug: 'suffolk-downs',   nome: 'Suffolk Downs',   abrev: 'Sfflk',  aliases: ['suffolkdowns', 'sfflk'] },
-    { id: '98', pais: 'GB',  slug: 'towcester',       nome: 'Towcester',       abrev: 'Towcs',  aliases: ['towcester', 'towcs'] },
-    { id: '99', pais: 'GB',  slug: 'dunstall-park',   nome: 'Dunstall Park',   abrev: 'DunPk',  aliases: ['dunstallpark', 'dunpk', 'wolverhampton'] }
+    { id: '94', pais: 'GB',  slug: 'suffolk-downs',   nome: 'Suffolk Downs',   abrev: 'Sfflk',  aliases: ['suffolkdowns', 'sfflk', 'suffd'] },
+    { id: '98', pais: 'GB',  slug: 'towcester',       nome: 'Towcester',       abrev: 'Towcs',  aliases: ['towcester', 'towcs', 'towc'] },
+    { id: '99', pais: 'GB',  slug: 'dunstall-park',   nome: 'Dunstall Park',   abrev: 'DunPk',  aliases: ['dunstallpark', 'dunpk', 'dunst', 'wolverhampton'] }
   ];
 
   var PISTA_POR_CHAVE = Object.create(null);
@@ -5011,6 +5035,7 @@ details.mais[open] > summary::before { content: "▾ "; }
 
       if (pc && Array.isArray(pc.runs) && pc.runs.length > 0 && !runsEmitidosCao[dogId]) {
         runsEmitidosCao[dogId] = true;
+        var runsTemporariosCao = [];
         pc.runs.forEach(function (rr) {
           if (!rr || !rr.dt || !rr.p) return;
           var pRun = garantirPista(rr.p, rr.reg, null);
@@ -5077,7 +5102,45 @@ details.mais[open] > summary::before { content: "▾ "; }
           if (u.num(rr.bfL) > ODD_MIN_VALIDA) runObj.bfLay = arred2(u.num(rr.bfL));
           if (u.num(rr.kmh) > 0) runObj.velKmh = arred2(u.num(rr.kmh));
 
-          lote.runs.push({ dogId: dogId, run: runObj });
+          runsTemporariosCao.push(runObj);
+        });
+
+        // Consolida pares oficiais da mesma data e pista quando um veio com hora real (GAPI) e outro com '00:00' (RP)
+        var porDiaPista = Object.create(null);
+        var consolidadosCao = [];
+        runsTemporariosCao.forEach(function (ro) {
+          if (ro.trial) { consolidadosCao.push(ro); return; }
+          var kdp = ro.data + '|' + ro.pistaId;
+          if (!porDiaPista[kdp]) porDiaPista[kdp] = [];
+          porDiaPista[kdp].push(ro);
+        });
+        Object.keys(porDiaPista).forEach(function (kdp) {
+          var arr = porDiaPista[kdp];
+          if (arr.length === 1) { consolidadosCao.push(arr[0]); return; }
+          var comHora = arr.filter(function (x) { return x.hora && x.hora !== '00:00'; });
+          var semHora = arr.filter(function (x) { return !x.hora || x.hora === '00:00'; });
+          if (comHora.length >= 1 && semHora.length >= 1) {
+            semHora.forEach(function (sh) {
+              var alvo = comHora.filter(function (ch) { return !sh.trap || !ch.trap || sh.trap === ch.trap; })[0] || comHora[0];
+              if (!alvo.curvas && sh.curvas) alvo.curvas = sh.curvas;
+              if (!alvo.obs && sh.obs) alvo.obs = sh.obs;
+              if (sh.raceId && !/^gapi:/.test(String(sh.raceId)) && (!alvo.raceId || /^gapi:/.test(String(alvo.raceId)))) alvo.raceId = sh.raceId;
+              if (!alvo.split && sh.split) alvo.split = sh.split;
+              if (!alvo.byTxt && sh.byTxt) alvo.byTxt = sh.byTxt;
+              if (alvo.corpos === null && sh.corpos !== null) alvo.corpos = sh.corpos;
+              if (!alvo.outro && sh.outro) alvo.outro = sh.outro;
+              if (!alvo.peso && sh.peso) alvo.peso = sh.peso;
+              if (!alvo.sp && sh.sp) { alvo.sp = sh.sp; alvo.spDec = sh.spDec; alvo.fav = sh.fav; }
+              if (!alvo.grade && sh.grade) alvo.grade = sh.grade;
+              if (!alvo.calc && sh.calc) { alvo.calc = sh.calc; alvo.estado = sh.estado; delete alvo.calcBruto; }
+            });
+            comHora.forEach(function (ch) { consolidadosCao.push(ch); });
+          } else {
+            arr.forEach(function (x) { consolidadosCao.push(x); });
+          }
+        });
+        consolidadosCao.forEach(function (ro) {
+          lote.runs.push({ dogId: dogId, run: ro });
         });
       }
 

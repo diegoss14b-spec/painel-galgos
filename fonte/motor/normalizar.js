@@ -2221,12 +2221,17 @@
       if (dogId === null || ch === null) return;
       if (!proprio(banco.runs, dogId) || !ehObjeto(banco.runs[dogId])) banco.runs[dogId] = {};
       var mapa = banco.runs[dogId], st = proprio(mapa, ch) && ehObjeto(mapa[ch]) ? mapa[ch] : null, antes = null;
-      if (!st && !inc.trial && inc.raceId) {
-        // Mesma corrida oficial vinda de Form/Dog (hora '00:00' no novo site) e de Resultado/GBGB (hora real): unifica por raceId.
+      if (!st && !inc.trial) {
+        // Mesma corrida oficial vinda de Form/Dog (hora '00:00' no novo site) e de Resultado/GBGB/GAPI (hora real): unifica por raceId ou por (data, pistaId, trap) quando um lado é '00:00' e não há conflito de raceId numérico.
         var ks = Object.keys(mapa), j, ex;
         for (j = 0; j < ks.length; j++) {
           ex = mapa[ks[j]];
-          if (ehObjeto(ex) && !ex.trial && ex.raceId === inc.raceId && ex.data === inc.data && String(ex.pistaId) === String(inc.pistaId)) {
+          if (!ehObjeto(ex) || ex.trial || ex.data !== inc.data || String(ex.pistaId) !== String(inc.pistaId)) continue;
+          var mesmoRid = !!(inc.raceId && ex.raceId === inc.raceId);
+          var umEhZero = (inc.hora === '00:00' || !inc.hora) !== (ex.hora === '00:00' || !ex.hora);
+          var ridCompativel = !inc.raceId || !ex.raceId || inc.raceId === ex.raceId || /^gapi:/.test(String(inc.raceId)) || /^gapi:/.test(String(ex.raceId));
+          var trapCompativel = !inc.trap || !ex.trap || inc.trap === ex.trap;
+          if (mesmoRid || (umEhZero && ridCompativel && trapCompativel)) {
             st = ex;
             if (inc.hora && inc.hora !== '00:00' && (!ex.hora || ex.hora === '00:00')) {
               antes = JSON.stringify(ex);
@@ -2243,8 +2248,24 @@
       if (st === it.run) return;
       if (st && antes === null) antes = JSON.stringify(st);
       if (!st) { st = moldeRun(); mapa[ch] = st; }
+      var ridAntigo = st.raceId;
       juntarRun(st, inc);
+      if (ridAntigo && !/^gapi:/.test(String(ridAntigo)) && /^gapi:/.test(String(st.raceId || ''))) st.raceId = ridAntigo;
       st.chave = ch;                                           // deduplicação: uma linha por (cão, data e hora, pista)
+      // Auto-limpeza: se o banco local (IndexedDB) tinha sobra '00:00|pistaId' duplicada da mesma corrida oficial, absorve e remove!
+      if (!st.trial && st.hora && st.hora !== '00:00' && st.data && st.pistaId) {
+        var chZero = st.data + ' 00:00|' + st.pistaId;
+        var exZero = chZero !== ch && proprio(mapa, chZero) && ehObjeto(mapa[chZero]) ? mapa[chZero] : null;
+        if (exZero && !exZero.trial && (!exZero.trap || !st.trap || exZero.trap === st.trap) &&
+            (!exZero.raceId || !st.raceId || exZero.raceId === st.raceId || /^gapi:/.test(String(exZero.raceId)) || /^gapi:/.test(String(st.raceId)))) {
+          var ridNum = (exZero.raceId && !/^gapi:/.test(String(exZero.raceId))) ? exZero.raceId : ((st.raceId && !/^gapi:/.test(String(st.raceId))) ? st.raceId : st.raceId);
+          juntarRun(st, exZero);
+          if (ridNum) st.raceId = ridNum;
+          st.chave = ch;
+          delete mapa[chZero];
+          antes = null; // força marcação de mudança para regravar o IndexedDB limpo
+        }
+      }
       if (antes === null || JSON.stringify(st) !== antes) m.runs[dogId] = true;
     });
     return { corridas: Object.keys(m.corridas), caes: Object.keys(m.caes), runs: Object.keys(m.runs), resultados: Object.keys(m.resultados), pistas: Object.keys(m.pistas) };
