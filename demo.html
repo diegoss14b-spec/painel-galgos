@@ -16281,7 +16281,7 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
         h('div', { class: 'pilha pilha--p' }, h('div', { class: 'rotulo' }, 'A odd oferecida vale a pena?'),
           h('div', { class: 'linha' }, c.campo('Odd de ' + x.a.nome, h('input', { type: 'text', inputmode: 'decimal', id: 'odd-a', value: st.oddA || '', placeholder: 'ex.: 1.65', style: { width: '110px' }, oninput: function (e) { st.oddA = e.target.value; sincronizarAbaAtiva(st); G.atualizar(); } })), blocoValor(oa)),
           h('div', { class: 'linha' }, c.campo('Odd de ' + x.b.nome, h('input', { type: 'text', inputmode: 'decimal', id: 'odd-b', value: st.oddB || '', placeholder: 'ex.: 2.10', style: { width: '110px' }, oninput: function (e) { st.oddB = e.target.value; sincronizarAbaAtiva(st); G.atualizar(); } })), blocoValor(ob)),
-          G.capturaAvb(corrida, x, st, 'matriz_23be138377b62824', analise),
+          G.capturaAvb(corrida, x, st, 'matriz_44966d485c49a03a', analise),
           margem !== null ? h('span', { class: 'fraco pequeno' }, 'Margem da casa neste confronto: ' + (margem * 100).toFixed(1) + '%.') : null,
           h('span', { class: 'fraco pequeno' }, 'O valor esperado compara a odd com a chance estimada pelo modelo. É uma estimativa, não uma garantia.'))),
       h('details', { class: 'mais', id: 'det-fatores', open: st.verFatores, ontoggle: function (e) { st.verFatores = e.target.open; } }, h('summary', null, 'Comparar fator por fator'),
