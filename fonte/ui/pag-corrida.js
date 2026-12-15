@@ -1,3 +1,214 @@
+// Mesmo validador no painel e na CLI. O arquivo só contém eventos AvB.
+(function () {
+  'use strict';
+  const esquema='avb-1', chave='galgos:historico:avb-1';
+  const vazio=()=>({schema:esquema,quotes:[],results:[]});
+  const id=q=>JSON.stringify([q.e,q.a,q.b]);
+  function exigir(ok, texto) { if (!ok) throw Error(texto); }
+  const texto=(v,n=120)=>typeof v==='string' && v.length>0 && v.length<=n && v.trim()===v && !/[\x00-\x1f]/.test(v);
+  const tempo=t=>Number.isSafeInteger(t) && t>1e12 && t<4e12;
+  const odd=n=>Number.isFinite(n) && n>1 && n<10000;
+  function campos(o, lista) {
+    const keys=lista.split(' ');
+    exigir(o && Object.keys(o).length===keys.length && keys.every(k=>Object.hasOwn(o,k)), 'Campos inválidos.');
+    return Object.fromEntries(keys.map(k=>[k,o[k]]));
+  }
+  function mesclar(arquivos, agora=Date.now()) {
+    const j=vazio(), pares=new Map(), ultimos=new Map(), apurados=new Map(), eventos=new Map();
+    const cotacoes=[], resultados=[];
+    for (const file of arquivos) {
+      exigir(file && file.schema===esquema && Array.isArray(file.quotes) && Array.isArray(file.results), 'Esperado arquivo AvB v1.');
+      for (const q of file.quotes) cotacoes.push(campos(q,'e pista data start a b ia ib p modelo book t oa ob close'));
+      for (const r of file.results) resultados.push(campos(r,'e a b ia ib t y reason'));
+    }
+    for (const q of cotacoes.sort((x,y)=>x.t-y.t)) {
+      const k=id(q), bk=JSON.stringify([k,q.book]), ultimo=ultimos.get(bk);
+      exigir(texto(q.e) && texto(q.pista) && /^\p{L}/u.test(q.pista) && texto(q.ia) && texto(q.ib) && q.ia!==q.ib, 'Identidade de corrida ou galgo inválida.');
+      exigir(Number.isInteger(q.a) && Number.isInteger(q.b) && q.a>=1 && q.b<=10 && q.a<q.b, 'Boxes inválidos.');
+      exigir(tempo(q.start) && tempo(q.t) && q.t<=agora && q.t<q.start, 'Somente antes da largada e com horário válido.');
+      exigir(texto(q.data,10) && /^\d{4}-\d{2}-\d{2}$/.test(q.data) && Math.abs(Date.parse(q.data)-q.start)<36*3600000 &&
+             new Date(q.data).toISOString().slice(0,10)===q.data,'Data de corrida inválida.');
+      exigir(texto(q.book,40) && /^[\p{L}\d][\p{L}\d ._-]*$/u.test(q.book) && q.book===q.book.toLowerCase(), 'Informe a casa, sem dados pessoais.');
+      exigir(odd(q.oa) && odd(q.ob), 'Digite as duas odds decimais maiores que 1.');
+      exigir(Number.isFinite(q.p) && q.p>=0 && q.p<=1 && /^matriz_[a-f0-9]{8,16}$/.test(q.modelo) && typeof q.close==='boolean','Modelo ou marcador inválido.');
+      const evento=JSON.stringify([q.data,q.start,q.pista]);
+      exigir(!eventos.has(q.e) || eventos.get(q.e)===evento,'Horário ou pista divergente. Revise a corrida.');
+      eventos.set(q.e,evento);
+      const base=pares.get(k);
+      exigir(!base || (base.ia===q.ia && base.ib===q.ib),'Galgo substituído. Não combine as cotações.');
+      if (ultimo && ultimo.t===q.t) {
+        exigir(JSON.stringify(ultimo)===JSON.stringify(q),'Duas cotações incompatíveis no mesmo instante.');
+        continue;
+      }
+      if (ultimo && ultimo.oa===q.oa && ultimo.ob===q.ob && ultimo.close===q.close) continue;
+      exigir(!ultimo || !ultimo.close,'Fechamento já registrado para esta casa.');
+      exigir(!q.close || (ultimo && q.t>ultimo.t && q.start-q.t<=300000),'O fechamento exige captura anterior da mesma casa e até 5 min para largar.');
+      if (!base) pares.set(k,q);
+      else exigir(base.t!==q.t,'Duas primeiras casas no mesmo instante.');
+      ultimos.set(bk,q);
+      j.quotes.push(q);
+    }
+    for (const r of resultados.sort((a,b)=>a.t-b.t)) {
+      const k=id(r), q=pares.get(k), anterior=apurados.get(k);
+      exigir(q && q.ia===r.ia && q.ib===r.ib && tempo(r.t) && r.t>=q.start && r.t<=agora,'Resultado fora da corrida ou do prazo.');
+      exigir((r.y===null && ['empate','devolucao','retirada','anulada'].includes(r.reason)) ||
+             ([0,1].includes(r.y) && ['manual','painel'].includes(r.reason)), 'Resultado inválido.');
+      exigir(!anterior || anterior.y===r.y,'Resultados incompatíveis. Revise os arquivos.');
+      if (!anterior) { apurados.set(k,r); j.results.push(r); }
+    }
+    return j;
+  }
+
+  function prever(c,x,oa,ob,book,close,modelo,t) {
+    const ordem=x.a.trap<x.b.trap;
+    const [a,b]=ordem?[x.a,x.b]:[x.b,x.a];
+    exigir(c.id && a.dogId && b.dogId && Number.isFinite(x.pA) && Number.isFinite(x.pB),'Sem identificadores ou previsão.');
+    return {e:String(c.id),pista:c.pista,data:c.data,start:c.inicio,a:a.trap,b:b.trap,ia:String(a.dogId),ib:String(b.dogId),
+      p:ordem?x.pA:x.pB,modelo,book:book.trim().toLowerCase().replace(/ +/g,' '),t,oa:ordem?oa:ob,ob:ordem?ob:oa,close};
+  }
+  function resultado(q,y,reason,t) {
+    return {e:q.e,a:q.a,b:q.b,ia:q.ia,ib:q.ib,t,y,reason};
+  }
+  function apurar(q,res,t) {
+    if (!res || String(res.id)!==q.e || !Array.isArray(res.ordem) || !res.completo || t<q.start ||
+        (res.inicio && (res.inicio>t || res.inicio<=q.t))) return null;
+    const retirado=d=>d && ([q.a,q.b].includes(d.trap) || [q.ia,q.ib].includes(String(d.dogId)));
+    if ((res.naoCorreram||[]).some(retirado)) return resultado(q,null,'retirada',t);
+    const pos=(trap,dog)=>{
+      const candidatos=res.ordem.filter(x=>x.trap===trap || String(x.dogId)===dog);
+      const a=candidatos[0];
+      return candidatos.length===1 && !a.naoCorreu && a.trap===trap && String(a.dogId)===dog &&
+             Number.isInteger(a.pos) && a.pos>0 && a.pos<=8 ? a.pos : null;
+    };
+    const a=pos(q.a,q.ia), b=pos(q.b,q.ib);
+    if (!a || !b) return null;
+    return a===b?resultado(q,null,'empate',t):resultado(q,Number(a<b),'painel',t);
+  }
+
+  if (typeof window==='undefined') {
+    module.exports={vazio,mesclar,prever,resultado,apurar};
+    if (require.main===module) {
+      const fs=require('node:fs');
+      process.stdout.write(JSON.stringify(mesclar(process.argv.slice(2).map(f=>JSON.parse(fs.readFileSync(f,'utf8'))))));
+    }
+    return;
+  }
+  const G=window.G, h=G.h, el=G.c;
+  const ler=()=>mesclar([JSON.parse(localStorage.getItem(chave)||JSON.stringify(vazio()))]);
+  async function gravar(novo) {
+    const persistir=()=>{
+      const j=ler(), unido=mesclar([j,novo]);
+      localStorage.setItem(chave,JSON.stringify(unido));
+      return unido.quotes.length+unido.results.length-j.quotes.length-j.results.length;
+    };
+    return navigator.locks ? navigator.locks.request(chave,persistir) : persistir();
+  }
+  let casa='', aviso='';
+  const erro=e=>e.name==='QuotaExceededError'?'Espaço esgotado. Exporte o histórico antes de liberar espaço.':e.message;
+  function decimal(id) {
+    const s=document.getElementById(id).value.trim();
+    return /^\d+([.,]\d+)?$/.test(s)?Number(s.replace(',','.')):NaN;
+  }
+  G.capturaAvb=function(c,x,st,modelo,analise) {
+    if (/demo/i.test(G.NOME_BANCO||'')) return null;
+    const campo=h('input',{id:'avb-casa',placeholder:'Casa',maxlength:40,value:casa,oninput:e=>{casa=e.target.value;}});
+    const msg=h('span',{role:'status',id:'avb-status',class:'pequeno'});
+    const salvar=async close=>{
+      try {
+        exigir(!G.banco.resultado(c.id) && !/demo/i.test(G.NOME_BANCO||'') &&
+               !/simulad/i.test(G.banco.dados.meta?.exemploRotulo||''),'Resultado existente ou demonstração.');
+        exigir(!st.fora?.length,'Restaure as exclusões manuais antes de gravar.');
+        const a=decimal('odd-a'),b=decimal('odd-b');
+        exigir(Number(document.getElementById('sel-a').value)===x.a.trap && Number(document.getElementById('sel-b').value)===x.b.trap,'Confira os galgos selecionados.');
+        const q=prever(c,x,a,b,campo.value,close,modelo,Date.now());
+        q.p=analise.matriz[q.a][q.b];
+        const n=await gravar({...vazio(),quotes:[q]});
+        msg.textContent=n?'Salvo às '+new Date(q.t).toLocaleTimeString()+' · sem margem para A '+(100*b/(a+b)).toFixed(2)+'%':'Preço já registrado.';
+      } catch(e) { msg.textContent=erro(e); }
+    };
+    return h('div',{class:'pilha pilha--p'},
+      h('div',{class:'linha'},el.campo('Casa do AvB',campo),
+        el.botao('Gravar as duas odds',()=>salvar(false),{id:'avb-gravar',pequeno:true}),
+        el.botao('Fechamento ≤ 5 min',()=>salvar(true),{id:'avb-fechar',pequeno:true})),
+      h('span',{class:'fraco pequeno'},'Confira as duas odds simultâneas da mesma casa antes da largada. ',
+        h('a',{href:'#/arquivoavb'},'Abrir histórico')),msg);
+  };
+  async function incluir(novo) {
+    try { const n=await gravar(novo); aviso=n===1?'1 registro adicionado.':n+' registros adicionados.'; }
+    catch(e) { aviso=erro(e); }
+    G.atualizar();
+  }
+  function exportar() {
+    const blob=new Blob([JSON.stringify(ler())],{type:'application/json'});
+    const url=URL.createObjectURL(blob);
+    const a=h('a',{href:url,download:'avb-'+Date.now()+'.json'});
+    a.click(); setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }
+  function render() {
+    const titulo='Histórico AvB';
+    let j;
+    try { j=ler(); } catch(e) { return {titulo,corpo:h('p',null,'Histórico indisponível. '+erro(e))}; }
+    const res=new Map(j.results.map(r=>[id(r),r]));
+    const grupos=new Map();
+    for (const q of j.quotes) {
+      if (!grupos.has(id(q))) grupos.set(id(q),[]);
+      grupos.get(id(q)).push(q);
+    }
+    const importar=async e=>{
+      try {
+        const f=e.target.files[0];
+        if (!f) return;
+        exigir(f.size<=10000000,'Arquivo maior que 10 MB.');
+        await incluir(mesclar([JSON.parse(await f.text())]));
+      } catch(ex) { aviso=erro(ex); G.atualizar(); }
+    };
+    const conferir=()=>{
+      const resultados=[];
+      for (const [k,[q]] of grupos) {
+        if (res.has(k)) continue;
+        const r=apurar(q,G.banco.resultado(q.e),Date.now());
+        if (r) resultados.push(r);
+      }
+      return incluir({...vazio(),results:resultados});
+    };
+    const linha=qs=>{
+      const q=qs[0], r=res.get(id(q));
+      let estado=r?(r.y===null?r.reason:'Venceu #'+(r.y?q.a:q.b)+' · '+r.reason):'Pendente';
+      let manual=null;
+      if (!r && q.start<=Date.now()) {
+        const op=h('select',{'aria-label':'Resultado do duelo',class:'avb-escolha'},
+          h('option',{value:''},'Escolher resultado'),h('option',{value:'1'},'Venceu #'+q.a),
+          h('option',{value:'0'},'Venceu #'+q.b),['empate','devolucao','retirada','anulada'].map(v=>h('option',{value:v},v)));
+        manual=h('div',{class:'linha'},op,el.botao('Confirmar resultado',()=>{
+          const v=op.value;
+          if (!v || !window.confirm(q.pista+' · #'+q.a+' × #'+q.b+' · '+op.selectedOptions[0].text+'?')) return;
+          const bin=v==='0'||v==='1';
+          return incluir({...vazio(),results:[resultado(q,bin?Number(v):null,bin?'manual':v,Date.now())]});
+        },{pequeno:true}));
+      }
+      return h('div',{class:'painel pilha pilha--p'},
+        h('div',{class:'linha'},h('a',{href:G.url('corrida',q.e)+'?a='+q.a+'&b='+q.b},
+          q.pista+' · '+new Date(q.start).toLocaleString()+' · #'+q.a+' × #'+q.b),el.chip(estado,'contorno')),
+        manual,h('details',null,h('summary',null,qs.length+(qs.length===1?' cotação · ':' cotações · primeira ')+q.book+' · '+q.oa+' × '+q.ob),
+          qs.map(s=>h('p',{class:'pequeno'},new Date(s.t).toLocaleString()+' · '+s.book+' · '+s.oa+' × '+s.ob+
+            ' · modelo #'+s.a+' '+(s.p*100).toFixed(1)+'%'+(s.close?' · fechamento':'')))));
+    };
+    return {titulo,corpo:h('div',{class:'pilha'},
+      h('p',null,grupos.size+(grupos.size===1?' duelo · ':' duelos · ')+j.quotes.length+(j.quotes.length===1?' cotação · ':' cotações · ')+(grupos.size-res.size)+((grupos.size-res.size)===1?' pendente. ':' pendentes. ')+'Dados salvos só neste navegador.'),
+      h('div',{class:'linha'},el.botao('Apurar com o painel',conferir,{id:'avb-apurar'}),
+        el.botao('Exportar JSON',exportar,{id:'avb-exportar'}),
+        el.campo('Importar e combinar',h('input',{id:'avb-importar',type:'file',accept:'.json',onchange:importar}))),
+      h('p',{role:'status',id:'avb-retorno'},aviso),
+      h('p',{class:'mudo pequeno'},'Use resultados completos com os dois galgos confirmados. Registre devoluções e anulações antes da apuração geral.'),
+      [...grupos.values()].reverse().map(linha))};
+  }
+  if (/demo/i.test(G.NOME_BANCO||'')) {
+    document.querySelector('[data-pagina=arquivoavb]')?.remove();
+    return;
+  }
+  G.registrar('arquivoavb',{titulo:'Histórico AvB',render});
+})();
+
 /* Tela de uma corrida: ranking, confrontos A × B, tempo esperado, ritmo, forma de cada galgo e resultado. */
 (function (G) {
   'use strict';
@@ -424,9 +635,9 @@
     return h('div', { class: 'painel pilha', id: 'confronto' },
       barraAbas,
       h('div', { class: 'linha' },
-        c.campo('Galgo A', c.selecao('sel-a', opcoes, st.a, function (v) { st.a = Number(v); if (st.a === st.b) st.b = trapsOk.filter(function (t) { return t !== st.a; })[0]; sincronizarAbaAtiva(st); G.atualizar(); })),
+        c.campo('Galgo A', c.selecao('sel-a', opcoes, st.a, function (v) { st.oddA = st.oddB = ''; st.a = Number(v); if (st.a === st.b) st.b = trapsOk.filter(function (t) { return t !== st.a; })[0]; sincronizarAbaAtiva(st); G.atualizar(); })),
         h('span', { class: 'fraco forte', style: { 'align-self': 'flex-end', 'padding-bottom': '6px' } }, '×'),
-        c.campo('Galgo B', c.selecao('sel-b', opcoes, st.b, function (v) { st.b = Number(v); if (st.a === st.b) st.a = trapsOk.filter(function (t) { return t !== st.b; })[0]; sincronizarAbaAtiva(st); G.atualizar(); })),
+        c.campo('Galgo B', c.selecao('sel-b', opcoes, st.b, function (v) { st.oddA = st.oddB = ''; st.b = Number(v); if (st.a === st.b) st.a = trapsOk.filter(function (t) { return t !== st.b; })[0]; sincronizarAbaAtiva(st); G.atualizar(); })),
         c.botao('inverter', function () { var t = st.a; st.a = st.b; st.b = t; var o = st.oddA; st.oddA = st.oddB; st.oddB = o; sincronizarAbaAtiva(st); G.atualizar(); }, { tipo: 'fantasma', pequeno: true, id: 'inverter' })),
       h('div', { class: 'vs' },
         h('div', { class: 'vs__lado' }, c.cao(x.a.trap, x.a.nome, x.a.dogId, { tam: 'g' }), h('div', { class: 'vs__prob marcador-a' }, f.pct(x.pA)), h('div', { class: 'mudo num' }, 'odd justa ' + f.odd(x.oddJustaA))),
@@ -443,6 +654,7 @@
         h('div', { class: 'pilha pilha--p' }, h('div', { class: 'rotulo' }, 'A odd oferecida vale a pena?'),
           h('div', { class: 'linha' }, c.campo('Odd de ' + x.a.nome, h('input', { type: 'text', inputmode: 'decimal', id: 'odd-a', value: st.oddA || '', placeholder: 'ex.: 1.65', style: { width: '110px' }, oninput: function (e) { st.oddA = e.target.value; sincronizarAbaAtiva(st); G.atualizar(); } })), blocoValor(oa)),
           h('div', { class: 'linha' }, c.campo('Odd de ' + x.b.nome, h('input', { type: 'text', inputmode: 'decimal', id: 'odd-b', value: st.oddB || '', placeholder: 'ex.: 2.10', style: { width: '110px' }, oninput: function (e) { st.oddB = e.target.value; sincronizarAbaAtiva(st); G.atualizar(); } })), blocoValor(ob)),
+          G.capturaAvb(corrida, x, st, 'matriz_23be138377b62824', analise),
           margem !== null ? h('span', { class: 'fraco pequeno' }, 'Margem da casa neste confronto: ' + (margem * 100).toFixed(1) + '%.') : null,
           h('span', { class: 'fraco pequeno' }, 'O valor esperado compara a odd com a chance estimada pelo modelo. É uma estimativa, não uma garantia.'))),
       h('details', { class: 'mais', id: 'det-fatores', open: st.verFatores, ontoggle: function (e) { st.verFatores = e.target.open; } }, h('summary', null, 'Comparar fator por fator'),
@@ -659,6 +871,7 @@
       conc.evitarCorrida ? c.aviso('alerta', h('strong', null, 'Recomendação técnica — Evitar corrida: '), conc.vereditoCorrida) : null,
       c.def([
         ['A. Corrida', an.identificacao.pista + (an.identificacao.numero ? ' · Corrida ' + an.identificacao.numero : '') + ' · ' + an.identificacao.distancia + ' m' + (an.identificacao.rotuloDistancia ? ' (' + an.identificacao.rotuloDistancia + ')' : '') + ' · Cat. ' + an.identificacao.categoria + ' · ' + an.identificacao.participantesAtivos + ' participantes'],
+        ['Regra de categoria', an.identificacao.regraCategoria],
         ['Melhor seleção', conc.melhorSelecao],
         ['Melhor AVB (V1/V2)', conc.melhorAvb],
         ['Melhor Top 3', conc.melhorTop3],
@@ -673,7 +886,11 @@
         compacta: true,
         colunas: [
           { chave: 'cao', rotulo: 'Trap / Galgo', valor: function (p) { return p.trap; }, celula: function (p) { return c.cao(p.trap, p.nome, p.dogId, { tam: 'p', pais: corrida.pais }); } },
-          { chave: 'cat', rotulo: 'Categoria', celula: function (p) { return p.desceCategoria ? c.chip(p.categoria, 'bom', 'Descendo de categoria: enfrenta adversários em tese mais acessíveis') : h('span', null, p.categoria); } },
+          { chave: 'cat', rotulo: 'Categoria', celula: function (p) {
+            if (p.desceCategoria) return c.chip(p.categoria, 'bom', 'Queda de nível: enfrenta adversários de nível inferior ao da última corrida');
+            if (p.sobeCategoria) return c.chip(p.categoria, 'alerta', 'Subida de nível: enfrenta adversários de nível superior ao da última corrida');
+            return h('span', null, p.categoria);
+          } },
           { chave: 'melhor', rotulo: 'Melhor', classe: 'num', valor: function (p) { return p.melhorTempo; }, celula: function (p) { return h('span', { class: 'forte' }, p.melhorTempoFmt); } },
           { chave: 'split', rotulo: 'Split', classe: 'num', valor: function (p) { return p.split; }, celula: function (p) { return h('span', null, p.splitFmt, p.rankSplit === 1 ? h('span', { class: 'fraco pequeno' }, ' · 1º') : null); } },
           { chave: 'perfil', rotulo: 'Perfil de corrida', celula: function (p) { return chipPerfilAnalytics(p.perfilCodigo, p.perfil); } },
@@ -693,6 +910,7 @@
           ['Recupera nas curvas', an.dinamica.quemRecupera],
           ['Pode perder posição', an.dinamica.quemPerde],
           ['Interferências', an.dinamica.interferenciasCurvas.join(' ')],
+          ['Nível & Categoria', an.dinamica.resumoCategoria],
           ['Gênero & Sprint', an.dinamica.notaGeneroSprint]
         ])),
       h('div', { class: 'painel pilha pilha--p', id: 'ga-classificacao' },

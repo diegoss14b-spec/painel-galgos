@@ -60,7 +60,7 @@
   function secaoGrades() {
     var lista = (G.motor && G.motor.grades && G.motor.grades.lista) || [];
     if (!lista.length) return null;
-    return c.secao('Categorias (grades)', 'quanto menor o número, mais forte a categoria',
+    return c.secao('Categorias (grades)', 'UK/IE (A1 > A2) e AU (FFA > G1 elite > G2–G4 > G5 > G6–G7 > Maiden sem vitórias)',
       tabela2('Código', 'O que significa', lista.map(function (g) { return [g.codigo, g.explicacao]; })));
   }
 

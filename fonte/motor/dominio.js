@@ -153,33 +153,65 @@
       frase: function (numero) { return numero === null ? '' : fraseAberta(numero); },
       texto: 'Na Irlanda, o site marca como OR as corridas abertas (open race) e também o topo das escalas graduadas (A0, AA0, S0, DD0). Costuma ser o nível mais alto da pista.' }
   };
-  /* Na Austrália as corridas usam Grade 1 a Grade 5 (ou até 7), Free For All (FFA/FF/NG/Open), Special Event (SE),
-     Mixed (MX), Time-Graded por vitórias (TGW, onde maior nº de vitórias = mais forte), Restricted Win/Novice (RW),
-     Maiden (MDN), Tier 3/Bottom Up/Rank Limit (TIER) e Masters (MST). */
+  /* Na Austrália as grades numeradas convencionais seguem menor número = melhor nível competitivo:
+     FFA (Free-For-All, elite acima das grades numeradas) -> Grade 1 (elite) -> Grade 2, 3 e 4 (avançadas) ->
+     Grade 5 (intermediária) -> Grade 6 e Grade 7 (categorias de base) -> Maiden (condição especial sem vitórias).
+     Além disso, as siglas de classe de reunião seguem Y (Country/Interior, mais baixo) < P (Provincial, intermediário) < C (City/Metropolitano, elite).
+     Classificações especiais (Time-Graded por vitórias TGW, Tier 3 TIER, Restricted Win RW e Masters MST) consultam sua convenção própria. */
   var AUSTRALIA = {
-    FFA: { classe: 'aberta', nome: 'aberta (Free For All)', escada: 'AU', posFixa: 0, semNivel: true,
-      texto: 'Free For All (ou Open/NG): nível mais alto da pista na Austrália, acima de Grade 1 a Grade 5.' },
-    FF: { classe: 'aberta', nome: 'aberta (Free For All)', escada: 'AU', posFixa: 0, semNivel: true,
-      texto: 'Free For All (ou Open/NG): nível mais alto da pista na Austrália, acima de Grade 1 a Grade 5.' },
-    SE: { classe: 'aberta', nome: 'evento especial', escada: 'AU', posFixa: 1.5, semNivel: true,
-      texto: 'Special Event na Austrália: prova especial ou eliminatória de maior premiação.' },
+    FFAC: { classe: 'aberta', nome: 'elite City (FFA Metropolitano)', escada: 'AU', posFixa: -0.35, semNivel: true, escalaEspecial: true, patamar: 'elite_ffa', classeReuniao: 'C',
+      texto: 'Free-For-All City (Metropolitano): topo absoluto de elite e premiação nas corridas australianas.' },
+    FFA: { classe: 'aberta', nome: 'elite (Free-For-All)', escada: 'AU', posFixa: 0, semNivel: true, escalaEspecial: true, patamar: 'elite_ffa',
+      texto: 'Free-For-All (FFA / Open): categoria de elite na Austrália, acima das grades numeradas convencionais.' },
+    FF: { classe: 'aberta', nome: 'elite (Free-For-All)', escada: 'AU', posFixa: 0, semNivel: true, escalaEspecial: true, patamar: 'elite_ffa',
+      texto: 'Free-For-All (FFA / Open): categoria de elite na Austrália, acima das grades numeradas convencionais.' },
+    FFAP: { classe: 'aberta', nome: 'elite Provincial (FFA Provincial)', escada: 'AU', posFixa: 0, semNivel: true, escalaEspecial: true, patamar: 'elite_ffa', classeReuniao: 'P',
+      texto: 'Free-For-All Provincial: categoria aberta em reunião de nível Provincial (intermediário).' },
+    FFAY: { classe: 'aberta', nome: 'elite Country (FFA Interior)', escada: 'AU', posFixa: 0.30, semNivel: true, escalaEspecial: true, patamar: 'elite_ffa', classeReuniao: 'Y',
+      texto: 'Free-For-All Country (Interior): categoria aberta em reunião de nível Country (abaixo de Provincial e City).' },
+    SE: { classe: 'aberta', nome: 'evento especial', escada: 'AU', posFixa: 0.5, semNivel: true, escalaEspecial: true, patamar: 'elite_especial',
+      texto: 'Special Event na Austrália: prova especial ou eliminatória de alto nível.' },
+    GC: { classe: 'graduada', nome: 'graduada City (Metropolitano)', escada: 'AU', primeiro: 1, topo: 7, ajuste: -0.35, classeReuniao: 'C',
+      texto: 'Grade em reunião City (Cidade/Metropolitano — elite das corridas australianas, acima de Provincial P e Country Y).' },
     G: { classe: 'graduada', nome: 'graduada australiana', escada: 'AU', primeiro: 1, topo: 7,
-      texto: 'Corrida graduada na Austrália (Grade 1 é a mais forte; Grade 5 a Grade 7 são as de entrada).' },
-    MX: { classe: 'graduada', nome: 'graduada mista', escada: 'AU', primeiro: 1, topo: 7,
-      texto: 'Corrida mista entre duas categorias próximas na Austrália (como Mixed 4/5).' },
-    TGW: { classe: 'graduada', nome: 'faixa por vitórias (Time-Graded)', escada: 'AU', invertida: true, semNivel: true,
-      fraseFixa: 'Aqui o número indica a faixa de vitórias: quanto maior o número, mais forte.',
+      texto: 'Corrida graduada na Austrália (Grade 1 é elite; Grades 2 a 4 avançadas; Grade 5 intermediária; Grades 6 e 7 de base).' },
+    GP: { classe: 'graduada', nome: 'graduada Provincial', escada: 'AU', primeiro: 1, topo: 7, ajuste: 0, classeReuniao: 'P',
+      texto: 'Grade em reunião Provincial (nível intermediário na Austrália: acima de Country Y e abaixo de City C).' },
+    GY: { classe: 'graduada', nome: 'graduada Country (Interior)', escada: 'AU', primeiro: 1, topo: 7, ajuste: 0.35, classeReuniao: 'Y',
+      texto: 'Grade em reunião Country (Interior — nível mais baixo de reunião na Austrália, abaixo de Provincial P e City C).' },
+    MX: { classe: 'graduada', nome: 'graduada mista', escada: 'AU', primeiro: 1, topo: 7, ajuste: 0.5,
+      texto: 'Corrida mista entre duas grades próximas na Austrália (como Mixed 4/5, situada entre Grade 4 e Grade 5).' },
+    CLSC: { classe: 'graduada', nome: 'classe City (Metropolitano)', escada: 'AU', posFixa: 3.5, semNivel: true, escalaEspecial: true, classeReuniao: 'C',
+      texto: 'Classe C — City (Cidade/Metropolitano): nível técnico e premiação mais altos na Austrália (acima de P e Y).' },
+    CLSP: { classe: 'graduada', nome: 'classe Provincial', escada: 'AU', posFixa: 5.0, semNivel: true, escalaEspecial: true, classeReuniao: 'P',
+      texto: 'Classe P — Provincial: nível técnico e premiação intermediários na Austrália (acima de Y e abaixo de C).' },
+    CLSY: { classe: 'graduada', nome: 'classe Country (Interior)', escada: 'AU', posFixa: 6.2, semNivel: true, escalaEspecial: true, classeReuniao: 'Y',
+      texto: 'Classe Y — Country (Interior): nível técnico e premiação de entrada na Austrália (abaixo de P e C).' },
+    TGW: { classe: 'graduada', nome: 'faixa por vitórias (Time-Graded)', escada: 'AU', invertida: true, semNivel: true, escalaEspecial: true, patamar: 'especial_vitorias',
+      fraseFixa: 'Convenção especial por vitórias: quanto maior a faixa de vitórias, mais forte.',
       texto: 'Corrida Time-Graded por vitórias na Austrália (TG5+W fica acima de TG1-4W).' },
-    RW: { classe: 'novatos', nome: 'vitórias restritas', escada: 'AU', posFixa: 5.5, semNivel: true,
-      texto: 'Restricted Win / Novice na Austrália: galgos em início de carreira, com poucas vitórias.' },
-    T: { classe: 'trial', nome: nomeTrial, escada: null, semNivel: true, frase: fraseTrial,
+    RWC: { classe: 'novatos', nome: 'Novice City (Metropolitano)', escada: 'AU', posFixa: 5.20, semNivel: true, escalaEspecial: true, patamar: 'base', classeReuniao: 'C',
+      texto: 'Novice / Restricted Win em reunião City (Metropolitano — acima de Provincial P e Country Y).' },
+    RW: { classe: 'novatos', nome: 'vitórias restritas', escada: 'AU', posFixa: 5.5, semNivel: true, escalaEspecial: true, patamar: 'base',
+      texto: 'Restricted Win / Novice na Austrália: categoria de base para galgos com poucas vitórias.' },
+    RWP: { classe: 'novatos', nome: 'Novice Provincial', escada: 'AU', posFixa: 5.5, semNivel: true, escalaEspecial: true, patamar: 'base', classeReuniao: 'P',
+      texto: 'Novice / Restricted Win em reunião Provincial (intermediário).' },
+    RWY: { classe: 'novatos', nome: 'Novice Country (Interior)', escada: 'AU', posFixa: 5.80, semNivel: true, escalaEspecial: true, patamar: 'base', classeReuniao: 'Y',
+      texto: 'Novice / Restricted Win em reunião Country (Interior — nível de entrada).' },
+    T: { classe: 'trial', nome: nomeTrial, escada: null, semNivel: true, escalaEspecial: true, patamar: 'trial', frase: fraseTrial,
       texto: 'Trial: treino cronometrado, sem apostas; não vale como corrida.' },
-    TIER: { classe: 'graduada', nome: 'reunião de acesso', escada: 'AU', posFixa: 6.4, semNivel: true,
-      texto: 'Corrida de acesso (Tier 3 / Bottom Up / Rank Limit) na Austrália, abaixo da Grade 5 regular.' },
-    MDN: { classe: 'novatos', nome: 'estreantes (Maiden)', escada: 'AU', posFixa: 8, semNivel: true,
-      texto: 'Maiden na Austrália: corrida exclusiva para galgos que ainda não venceram nenhuma prova.' },
-    MST: { classe: 'outra', nome: 'veteranos (Masters)', escada: null, semNivel: true,
-      texto: 'Masters na Austrália: corrida reservada a galgos veteranos.' }
+    TIER: { classe: 'graduada', nome: 'reunião de acesso', escada: 'AU', posFixa: 6.4, semNivel: true, escalaEspecial: true, patamar: 'base',
+      texto: 'Corrida de acesso (Tier 3 / Bottom Up / Rank Limit) na Austrália: categoria de base abaixo da Grade 5 regular.' },
+    MDNC: { classe: 'novatos', nome: 'Maiden City (Metropolitano)', escada: 'AU', posFixa: 7.70, semNivel: true, escalaEspecial: true, patamar: 'maiden', classeReuniao: 'C',
+      texto: 'Maiden City (Metropolitano): condição de galgos sem vitórias em reunião metropolitana.' },
+    MDN: { classe: 'novatos', nome: 'sem vitórias (Maiden)', escada: 'AU', posFixa: 8, semNivel: true, escalaEspecial: true, patamar: 'maiden',
+      texto: 'Maiden na Austrália: condição especial para galgos que ainda não venceram nenhuma corrida oficial.' },
+    MDNP: { classe: 'novatos', nome: 'Maiden Provincial', escada: 'AU', posFixa: 8, semNivel: true, escalaEspecial: true, patamar: 'maiden', classeReuniao: 'P',
+      texto: 'Maiden Provincial: condição de galgos sem vitórias em reunião provincial.' },
+    MDNY: { classe: 'novatos', nome: 'Maiden Country (Interior)', escada: 'AU', posFixa: 8.30, semNivel: true, escalaEspecial: true, patamar: 'maiden', classeReuniao: 'Y',
+      texto: 'Maiden Country (Interior): condição de galgos sem vitórias em reunião do interior.' },
+    MST: { classe: 'outra', nome: 'veteranos (Masters)', escada: null, semNivel: true, escalaEspecial: true, patamar: 'masters',
+      texto: 'Masters na Austrália: classificação especial reservada a galgos veteranos (fora da escada convencional).' }
   };
 
   function definicao(familia, pais) {
@@ -218,7 +250,7 @@
     if (!def) {
       return { classe: 'outra', nivel: p.numero, rotulo: cod + SEP + 'categoria da pista',
         explicacao: 'Categoria ' + cod + ' da pista (o painel não conhece este código)' +
-          (p.numero === null ? '.' : '; em geral, quanto menor o número, mais forte.') };
+          (p.numero === null ? '.' : onde === 'AUS' ? '; classificação própria da pista (validar convenção antes de comparar).' : '; em geral, quanto menor o número, mais forte.') };
     }
     var frase = def.fraseFixa ? def.fraseFixa
       : def.frase ? def.frase(p.numero)
@@ -254,18 +286,133 @@
   }
 
   /** Movimento de categoria entre a corrida anterior e a de hoje: 'sobe' = hoje enfrenta categoria MAIS FORTE
-      (número menor); 'desce' = mais fraca; 'igual'; null quando não dá para comparar (trial, aberta, handicap,
-      famílias diferentes, família desconhecida, código sem número). Os países são opcionais: se os dois forem
-      informados e diferentes, devolve null (as escalas não são as mesmas).
-      Limite conhecido: a função não sabe a pista; A8 de uma pista e A8 de outra saem como 'igual'. */
+      (UK/IE: A7->A6; AU: Maiden->G7->G6->G5->G4->G3->G2->G1->FFA, ou TGW1->TGW5 na convenção por vitórias);
+      'desce' = hoje enfrenta categoria MAIS FRACA (UK/IE: A6->A7; AU: FFA->G1, G1->G5, G4->G5); 'igual';
+      null quando não dá para comparar (trial, handicap, veteranos Masters, países diferentes ou código especial desconhecido). */
   grades.comparar = function (gradeAnterior, gradeHoje, paisAnterior, paisHoje) {
     var pa = paisDe(paisAnterior), ph = paisDe(paisHoje);
     if (pa && ph && pa !== ph) return null;
-    var paisRef = pa === 'AUS' && ph === 'AUS' ? 'AUS' : null;
+    var paisRef = (pa === 'AUS' || ph === 'AUS') ? 'AUS' : null;
     var antes = degrau(gradeAnterior, paisRef), hoje = degrau(gradeHoje, paisRef);
     if (!antes || !hoje || antes.escada !== hoje.escada) return null;
     return hoje.pos < antes.pos ? 'sobe' : hoje.pos > antes.pos ? 'desce' : 'igual';
   };
+
+  /** Diferença quantitativa de degraus entre a categoria anterior e a de hoje (respeitando a região, a pista e
+      a convenção de classificações especiais): > 0 indica queda de nível (enfrenta adversários de nível inferior hoje);
+      < 0 indica subida de nível (enfrenta adversários de nível superior hoje); 0 indica mesmo nível; null se não comparável. */
+  grades.diferencaDegraus = function (gradeAnterior, gradeHoje, paisAnterior, paisHoje) {
+    var pa = paisDe(paisAnterior), ph = paisDe(paisHoje);
+    if (pa && ph && pa !== ph) return null;
+    var paisRef = (pa === 'AUS' || ph === 'AUS') ? 'AUS' : null;
+    var antes = degrau(gradeAnterior, paisRef), hoje = degrau(gradeHoje, paisRef);
+    if (!antes || !hoje || antes.escada !== hoje.escada) return null;
+    return Math.round((hoje.pos - antes.pos) * 100) / 100;
+  };
+
+  /** Classifica o patamar funcional de uma categoria na sua região (ex. na Austrália: Maiden sem vitórias,
+      Base G7/G6, Intermediária G5, Avançadas G4–G2, Elite G1 e FFA acima das grades numeradas). */
+  grades.patamar = function (grade, pais) {
+    var onde = paisDe(pais) || 'GB';
+    var p = partes(grade);
+    if (!p.familia) return { codigo: 'indefinido', rotulo: 'Categoria não informada', ehMaiden: false, ehFfa: false };
+    if (onde === 'AUS') {
+      var da = definicao(p.familia, 'AUS');
+      if (!da) return { codigo: 'especial_pista', rotulo: 'Classificação própria da pista (' + p.familia + (p.numero !== null ? p.numero : '') + ')', ehMaiden: false, ehFfa: false };
+      var sufReuniao = da.classeReuniao === 'C' ? ' · City/Metropolitano'
+        : da.classeReuniao === 'P' ? ' · Provincial'
+        : da.classeReuniao === 'Y' ? ' · Country/Interior' : '';
+      if (da.patamar === 'maiden') return { codigo: 'maiden', rotulo: 'Maiden (condição sem vitórias' + sufReuniao + ')', ehMaiden: true, ehFfa: false, classeReuniao: da.classeReuniao || null };
+      if (da.patamar === 'elite_ffa') return { codigo: 'elite_ffa', rotulo: 'Nível de elite (FFA — acima das grades numeradas' + sufReuniao + ')', ehMaiden: false, ehFfa: true, classeReuniao: da.classeReuniao || null };
+      if (da.patamar === 'elite_especial') return { codigo: 'elite_especial', rotulo: 'Evento especial de elite', ehMaiden: false, ehFfa: false, classeReuniao: null };
+      if (da.patamar === 'especial_vitorias') return { codigo: 'especial_vitorias', rotulo: 'Time-Graded por faixa de vitórias', ehMaiden: false, ehFfa: false, classeReuniao: null };
+      if (da.patamar === 'base') return { codigo: 'base', rotulo: 'Categoria de base (' + da.nome + ')', ehMaiden: false, ehFfa: false, classeReuniao: da.classeReuniao || null };
+      if (da.patamar === 'masters') return { codigo: 'masters', rotulo: 'Classificação especial Masters (veteranos)', ehMaiden: false, ehFfa: false, classeReuniao: null };
+      if (da.patamar === 'trial') return { codigo: 'trial', rotulo: 'Trial (treino cronometrado)', ehMaiden: false, ehFfa: false, classeReuniao: null };
+      if (da.classeReuniao && p.numero === null) {
+        return { codigo: da.classeReuniao === 'C' ? 'elite' : da.classeReuniao === 'P' ? 'intermediaria' : 'base',
+          rotulo: da.nome + ' (Y Country < P Provincial < C City)', ehMaiden: false, ehFfa: false, classeReuniao: da.classeReuniao };
+      }
+      if (p.familia === 'G' || p.familia === 'GC' || p.familia === 'GP' || p.familia === 'GY' || p.familia === 'MX') {
+        var n = p.numero;
+        if (n === 1) return { codigo: 'elite', rotulo: 'Nível de elite (Grade 1' + sufReuniao + ')', ehMaiden: false, ehFfa: false, classeReuniao: da.classeReuniao || null };
+        if (n >= 2 && n <= 4) return { codigo: 'avancada', rotulo: 'Categoria avançada (Grade ' + n + sufReuniao + ')', ehMaiden: false, ehFfa: false, classeReuniao: da.classeReuniao || null };
+        if (n === 5) return { codigo: 'intermediaria', rotulo: 'Categoria intermediária (Grade 5' + sufReuniao + ')', ehMaiden: false, ehFfa: false, classeReuniao: da.classeReuniao || null };
+        if (n >= 6) return { codigo: 'base', rotulo: 'Categoria de base (Grade ' + n + sufReuniao + ')', ehMaiden: false, ehFfa: false, classeReuniao: da.classeReuniao || null };
+      }
+    }
+    var def = definicao(p.familia, onde);
+    if (!def) return { codigo: 'especial_pista', rotulo: 'Classificação própria da pista', ehMaiden: false, ehFfa: false };
+    if (def.classe === 'aberta') return { codigo: 'elite_aberta', rotulo: 'Nível aberto / elite (' + p.familia + (p.numero !== null ? p.numero : '') + ')', ehMaiden: false, ehFfa: false };
+    if (def.classe === 'trial') return { codigo: 'trial', rotulo: 'Trial (treino)', ehMaiden: false, ehFfa: false };
+    if (def.classe === 'handicap') return { codigo: 'handicap', rotulo: 'Handicap (largada escalonada)', ehMaiden: false, ehFfa: false };
+    if (def.classe === 'novatos' || def.classe === 'filhotes') return { codigo: 'base', rotulo: 'Categoria de entrada (' + def.nome + ')', ehMaiden: false, ehFfa: false };
+    if (def.escada && p.numero !== null) {
+      if (p.numero <= 2) return { codigo: 'topo', rotulo: 'Topo graduado (' + p.familia + p.numero + ')', ehMaiden: false, ehFfa: false };
+      if (p.numero <= 5) return { codigo: 'avancada', rotulo: 'Nível graduado forte (' + p.familia + p.numero + ')', ehMaiden: false, ehFfa: false };
+      if (p.numero <= 7) return { codigo: 'intermediaria', rotulo: 'Nível graduado intermediário (' + p.familia + p.numero + ')', ehMaiden: false, ehFfa: false };
+      return { codigo: 'base', rotulo: 'Nível graduado de base (' + p.familia + p.numero + ')', ehMaiden: false, ehFfa: false };
+    }
+    return { codigo: 'especial', rotulo: typeof def.nome === 'function' ? def.nome(p.numero) : def.nome, ehMaiden: false, ehFfa: false };
+  };
+
+  /** Identifica a região (UK, Irlanda ou Austrália), a pista e o sistema de classificação antes de interpretar categorias.
+      Consulta a convenção própria quando encontra classificações especiais (Maiden, FFA, Time-Graded, Tier 3, Open, Handicap). */
+  grades.regraRegional = function (pais, grade, pista) {
+    var onde = paisDe(pais) || 'GB';
+    var regiaoNome = onde === 'AUS' ? 'Austrália (AU)' : onde === 'IRE' ? 'Irlanda (IE)' : 'Reino Unido (UK)';
+    var pistaTxt = typeof pista === 'string' && pista.trim() ? ' · ' + pista.trim() : '';
+    var p = partes(grade);
+    var def = p.familia ? definicao(p.familia, onde) : null;
+    var pat = grades.patamar(grade, onde);
+
+    if (onde === 'AUS') {
+      if (!p.familia) {
+        return { pais: 'AUS', regiao: regiaoNome, patamar: pat, escalaComparavel: false, escalaEspecial: true,
+          convencao: 'sem_categoria', resumo: regiaoNome + pistaTxt + ': categoria não informada.' };
+      }
+      if (!def) {
+        return { pais: 'AUS', regiao: regiaoNome, patamar: pat, escalaComparavel: false, escalaEspecial: true,
+          convencao: 'propria_pista', resumo: regiaoNome + pistaTxt + ' (' + p.familia + (p.numero !== null ? p.numero : '') + '): classificação especial da pista — sem comparação numérica automática.' };
+      }
+      if (!def.escada) {
+        return { pais: 'AUS', regiao: regiaoNome, patamar: pat, escalaComparavel: false, escalaEspecial: true,
+          convencao: 'especial_nao_graduada', resumo: regiaoNome + pistaTxt + ' (' + p.familia + ' — ' + pat.rotulo + '): convenção especial fora da escada graduada.' };
+      }
+      if (pat.ehMaiden) {
+        return { pais: 'AUS', regiao: regiaoNome, patamar: pat, escalaComparavel: true, escalaEspecial: true,
+          convencao: 'maiden_sem_vitoria', resumo: regiaoNome + pistaTxt + ': Maiden (condição de galgos ainda sem vitórias, abaixo de G7/G6 → G5 → G4–G2 → G1 → FFA).' };
+      }
+      if (pat.ehFfa) {
+        return { pais: 'AUS', regiao: regiaoNome, patamar: pat, escalaComparavel: true, escalaEspecial: true,
+          convencao: 'ffa_elite', resumo: regiaoNome + pistaTxt + ': FFA (categoria de elite, acima de Grade 1 e das demais grades numeradas).' };
+      }
+      if (daEhInvertida(def)) {
+        return { pais: 'AUS', regiao: regiaoNome, patamar: pat, escalaComparavel: true, escalaEspecial: true,
+          convencao: 'time_graded_vitorias', resumo: regiaoNome + pistaTxt + ': Time-Graded por faixa de vitórias (convenção própria: TG5+W > TG1-4W).' };
+      }
+      return { pais: 'AUS', regiao: regiaoNome, patamar: pat, escalaComparavel: true, escalaEspecial: !!def.escalaEspecial,
+        convencao: 'grades_au', resumo: regiaoNome + pistaTxt + ' — ' + pat.rotulo + ' (hierarquia AU: FFA > G1 elite > G2–G4 avançadas > G5 intermediária > G6–G7 base > Maiden; classes C City > P Provincial > Y Country).' };
+    }
+
+    // Reino Unido (GB) e Irlanda (IRE)
+    if (!p.familia) {
+      return { pais: onde, regiao: regiaoNome, patamar: pat, escalaComparavel: false, escalaEspecial: true,
+        convencao: 'sem_categoria', resumo: regiaoNome + pistaTxt + ': categoria não informada.' };
+    }
+    if (!def) {
+      return { pais: onde, regiao: regiaoNome, patamar: pat, escalaComparavel: false, escalaEspecial: true,
+        convencao: 'propria_pista', resumo: regiaoNome + pistaTxt + ' (' + p.familia + (p.numero !== null ? p.numero : '') + '): classificação própria da pista — sem comparação numérica automática.' };
+    }
+    if (!def.escada) {
+      return { pais: onde, regiao: regiaoNome, patamar: pat, escalaComparavel: false, escalaEspecial: true,
+        convencao: 'especial_nao_graduada', resumo: regiaoNome + pistaTxt + ' (' + pat.rotulo + '): classificação especial fora da escada graduada comum.' };
+    }
+    return { pais: onde, regiao: regiaoNome, patamar: pat, escalaComparavel: true, escalaEspecial: false,
+      convencao: 'grades_uk_ie', resumo: regiaoNome + pistaTxt + ' — ' + pat.rotulo + ' (hierarquia UK/IE: menor número = superior, ex.: A1 > A2, A6 > A7).' };
+  };
+
+  function daEhInvertida(def) { return !!(def && def.invertida); }
 
   /** Resumo para a tela de ajuda: uma linha por família. */
   grades.lista = [
@@ -286,7 +433,7 @@
     { codigo: 'A0–A10 (Irlanda)', explicacao: 'Graduada irlandesa de 4 curvas, na distância padrão de 525 jardas (cerca de 480 m) ou perto dela. A0 é a mais forte; acima dela, só a AA0. No site, A0 e AA0 costumam aparecer como OR.' },
     { codigo: 'S e D (Irlanda)', explicacao: 'Na Irlanda as letras trocam de sentido: S é sprint (2 curvas) e D costuma ser prova longa (em geral, 6 curvas).' },
     { codigo: 'N1–N3 e ON (Irlanda)', explicacao: 'Novatos: galgos em início de carreira. ON é a corrida aberta para novatos (open novice). Em geral, quanto menor o número, mais forte.' },
-    { codigo: 'FFA, G1–G5, MDN (AUS)', explicacao: 'Na Austrália (8 boxes): FFA é o topo da pista; depois vêm G1 a G5 (quanto menor o número, mais forte), RW (poucas vitórias) e MDN (Maiden, sem vitórias).' }
+    { codigo: 'FFA, G1–G7, C/P/Y (AUS)', explicacao: 'Na Austrália: FFA (elite) > G1 (elite) > G2–G4 (avançadas) > G5 (intermediária) > G6–G7 (base) > MDN (Maiden, sem vitórias). Classes de reunião: C (City/Metropolitano) > P (Provincial) > Y (Country/Interior).' }
   ];
 
   // ---------- distância ----------

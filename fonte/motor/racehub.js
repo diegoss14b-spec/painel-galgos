@@ -128,8 +128,9 @@
   }
 
   /** Converte categorias variadas da Austrália ('Grade 5', 'Mixed 4/5', 'Free For All', 'Tier 3 - Maiden',
-      'Grade 5 T3', 'TG1-4W', 'TG5+W', '5Y', '4P', 'FF', 'SE', 'X67') nos códigos canônicos da escala AUS
-      em `dominio.js` (FFA, SE, G1..G7, MX1..MX7, TGW1..TGW6, RW, TIER, MDN, MST). */
+      'Grade 5 T3', 'TG1-4W', 'TG5+W', '5C', '5P', '5Y', 'FFAY', 'MP', 'Y/P/C', 'FF', 'SE', 'X67') nos códigos
+      canônicos da escala AUS em `dominio.js` (FFAC/FFA/FFAP/FFAY, SE, GC1..7/G1..7/GP1..7/GY1..7, MX1..7,
+      CLSC/CLSP/CLSY, TGW1..6, RWC/RW/RWP/RWY, TIER, MDNC/MDN/MDNP/MDNY, MST). */
   function normalizarGradeAus(raceClass, gradeCode) {
     var bruto = String(raceClass || gradeCode || '').trim();
     var cod = String(gradeCode || '').trim().toUpperCase();
@@ -137,9 +138,14 @@
     var s = bruto.toUpperCase();
 
     if (/\bTRIAL\b|^T\d?$/.test(s)) return 'T';
-    if (/\bFREE FOR ALL\b|\bFFA[CPY]?\b|^FF$|\bOPEN\b|\bGROUP\s*(?:[123]|LISTED)\b|\bNON\s*GRADED\b|^NG\b|^NG1/i.test(s) || cod === 'FFA' || cod === 'FF' || cod === 'NG') return 'FFA';
+    var mFfaSuf = /^FFA([CPY])$/.exec(s) || /^FFA([CPY])$/.exec(cod);
+    if (mFfaSuf) return 'FFA' + mFfaSuf[1];
+    if (/\bFREE FOR ALL\b|\bFFA\b|^FF$|\bOPEN\b|\bGROUP\s*(?:[123]|LISTED)\b|\bNON\s*GRADED\b|^NG\b|^NG1/i.test(s) || cod === 'FFA' || cod === 'FF' || cod === 'NG') return 'FFA';
     if (/^SE$|\bSPECIAL\s*EVENT\b/i.test(s) || cod === 'SE') return 'SE';
-    if (/\bMAIDEN\b|^M[CPY]?$|^MDN$|^J\/M$/i.test(s) || /\bMAIDEN\b/i.test(bruto) || cod === 'M' || cod === 'MDN') return 'MDN';
+
+    var mMdnSuf = /^(?:M|MDN)([CPY])$/.exec(s) || /^(?:M|MDN)([CPY])$/.exec(cod);
+    if (mMdnSuf) return 'MDN' + mMdnSuf[1];
+    if (/\bMAIDEN\b|^M$|^MDN$|^J\/M$/i.test(s) || /\bMAIDEN\b/i.test(bruto) || cod === 'M' || cod === 'MDN') return 'MDN';
     if (/\bMASTERS\b|^M[1-5]$|^M[1-3]\/M[2-3]|^MI4\/5MA|\bFTAMA\b/i.test(s)) return 'MST';
 
     // Time-Graded por número de vitórias (SA: TG1-4W vs TG5+W -> maior nº de vitórias = mais forte)
@@ -149,15 +155,31 @@
     // Reuniões de acesso (Tier 3 / Bottom Up / Rank Limit) ficam abaixo da Grade 5 regular
     if (/\bTIER\s*3\b|\bT3\b|\bBOTTOM\s*UP\b|\bRANK\s*LIMIT\b/i.test(s)) return 'TIER';
 
-    if (/\bRESTRICTED\s*WIN\b|\bR\/W\b|\bNOVICE\b|^NOV$/i.test(s) || cod === 'NOV' || cod === 'RW') return 'RW';
+    var mNovSuf = /^(?:NOV|RW)([CPY])$/.exec(s) || /^(?:NOV|RW)([CPY])$/.exec(cod);
+    if (mNovSuf) return 'RW' + mNovSuf[1];
+    if (/\bRESTRICTED\s*WIN\b|\bR\/W\b|\bNOVICE\b|^NOV$|^RW$/i.test(s) || cod === 'NOV' || cod === 'RW') return 'RW';
 
     var mMix = /(?:MIXED(?:\s+GRADE)?|MX|X)\s*([1-7])\s*[\/&-]\s*([1-7])/i.exec(s) || /^([1-7])\s*\/\s*([1-7])(?:\s*\/\s*[1-7])?$/.exec(s) || /^X([1-7])([1-7])$/.exec(cod || s);
     if (mMix) return 'MX' + Math.min(Number(mMix[1]), Number(mMix[2]));
     if (/^M\/6$|^6\/M$/.test(s)) return 'MX6';
     if (/^5\/M$|^M\/5$|^MX$/.test(s)) return 'MX5';
 
-    var mGrade = /\b(?:GRADE|CLASS)\s*([1-7])\b/i.exec(s) || /^([1-7])[CPY]?$/.exec(s) || /^[GP]([1-7])[CPY]?$/.exec(s) || /^TG([1-7])$/.exec(s) || /^([1-7])[CPY]?$/.exec(cod);
+    // Grades com sigla de classe australiana: Y (Country/Interior) < P (Provincial) < C (City/Metropolitano)
+    var mGrSuf = /^G?([1-7])([CPY])$/.exec(s) || /^G([CPY])([1-7])$/.exec(s) || /^G?([1-7])([CPY])$/.exec(cod);
+    if (mGrSuf) {
+      var ehLetraPrimeiro = /^[CPY]$/.test(mGrSuf[1]);
+      var numG = ehLetraPrimeiro ? mGrSuf[2] : mGrSuf[1];
+      var clsG = ehLetraPrimeiro ? mGrSuf[1] : mGrSuf[2];
+      return 'G' + clsG + numG;
+    }
+
+    var mGrade = /\b(?:GRADE|CLASS)\s*([1-7])\b/i.exec(s) || /^([1-7])$/.exec(s) || /^G([1-7])$/.exec(s) || /^TG([1-7])$/.exec(s) || /^([1-7])$/.exec(cod);
     if (mGrade) return 'G' + mGrade[1];
+
+    // Siglas puras de nível de reunião (Y = Country/Interior < P = Provincial < C = City/Metropolitano)
+    if (/^(?:C|CITY|CLSC)$/.test(s) || cod === 'C') return 'CLSC';
+    if (/^(?:P|PROVINCIAL|CLSP)$/.test(s) || cod === 'P') return 'CLSP';
+    if (/^(?:Y|COUNTRY|CLSY)$/.test(s) || cod === 'Y') return 'CLSY';
 
     var limpo = s.replace(/[^A-Z0-9]/g, '').slice(0, 6);
     return limpo || null;

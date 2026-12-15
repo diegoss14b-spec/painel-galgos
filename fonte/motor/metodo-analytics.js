@@ -108,12 +108,21 @@
 
   function resumirCategoria(corrida, caoAn, partProt) {
     var grHoje = corrida.grade || '–';
+    var pais = corrida.pais || 'GB';
+    var patHoje = G.motor.grades && G.motor.grades.patamar ? G.motor.grades.patamar(grHoje, pais) : null;
+    var rotBase = grHoje;
+    if (pais === 'AUS' && patHoje) {
+      if (patHoje.ehMaiden) rotBase = grHoje + ' [Maiden s/ vitórias]';
+      else if (patHoje.ehFfa) rotBase = grHoje + ' [FFA Elite]';
+    }
     var mov = caoAn ? caoAn.movimentoGrade : (partProt && partProt.categoria && partProt.categoria.movimento);
     var ant = caoAn ? caoAn.gradeAnterior : (partProt && partProt.categoria && partProt.categoria.anterior);
-    if (mov === 'desce' && ant) return grHoje + ' (↓ desce de ' + ant + ')';
-    if (mov === 'sobe' && ant) return grHoje + ' (↑ sobe de ' + ant + ')';
-    if (ant && ant === grHoje) return grHoje + ' (mantém)';
-    return grHoje;
+    var patAnt = ant && G.motor.grades && G.motor.grades.patamar ? G.motor.grades.patamar(ant, pais) : null;
+    var antRot = ant && pais === 'AUS' && patAnt && patAnt.ehMaiden ? (ant + ' Maiden') : ant;
+    if (mov === 'desce' && ant) return rotBase + ' (↓ desce de ' + antRot + ')';
+    if (mov === 'sobe' && ant) return rotBase + ' (↑ sobe de ' + antRot + ')';
+    if (ant && ant === grHoje) return rotBase + ' (mantém)';
+    return rotBase;
   }
 
   function resumirAdaptacaoTrap(corrida, caoAn, partProt) {
@@ -135,7 +144,10 @@
   function resumirPontosFortesFracos(corrida, caoAn, partProt, perfil, rankSplit) {
     var fortes = [], fracos = [];
     if (caoAn.movimentoGrade === 'desce' && caoAn.gradeAnterior) {
-      fortes.push('desce de ' + caoAn.gradeAnterior + ' para ' + corrida.grade);
+      fortes.push('desce de ' + caoAn.gradeAnterior + '→' + corrida.grade + ' (enfrenta adversários de nível inferior)');
+    } else if (partProt && partProt.categoria && partProt.categoria.correuSuperior && partProt.categoria.correuSuperior.n >= 2 &&
+               (partProt.categoria.correuSuperior.posMedia === null || partProt.categoria.correuSuperior.posMedia <= 3.6)) {
+      fortes.push('experiência competitiva em categoria superior (' + partProt.categoria.correuSuperior.n + 'x)');
     }
     if (rankSplit === 1 && caoAn.splitMed) {
       fortes.push('melhor split (' + fmtT(caoAn.splitMed) + ')');
@@ -173,7 +185,7 @@
       fracos.push('queda recente de rendimento');
     }
     if (caoAn.movimentoGrade === 'sobe' && caoAn.gradeAnterior) {
-      fracos.push('sobe de categoria (' + caoAn.gradeAnterior + '→' + corrida.grade + ')');
+      fracos.push('sobe de ' + caoAn.gradeAnterior + '→' + corrida.grade + ' (enfrenta adversários de nível superior)');
     }
     if (partProt && partProt.remarks && partProt.remarks.comProblema >= 3) {
       fracos.push('trânsito frequente (' + partProt.remarks.comProblema + '/' + partProt.remarks.de + ')');
@@ -207,7 +219,11 @@
     var rankSplit = Object.create(null);
     comSplit.forEach(function (d, idx) { rankSplit[d.trap] = idx + 1; });
 
-    // A. Identificação da corrida
+    // A. Identificação da corrida + Regra Obrigatória de Identificação Regional de Categoria
+    var regraCat = G.motor.grades && G.motor.grades.regraRegional
+      ? G.motor.grades.regraRegional(corrida.pais || 'GB', corrida.grade, corrida.pista)
+      : { resumo: (ehAus ? 'Austrália (AU): FFA > G1 > G2–G4 > G5 > G6–G7 > Maiden' : 'UK/IE: menor número = categoria superior'), patamar: { rotulo: corrida.grade || '–' } };
+
     var identificacao = {
       pista: corrida.pista || 'Pista',
       pais: corrida.pais || 'GB',
@@ -217,10 +233,12 @@
       rotuloDistancia: infoDist.rotulo || infoDist.classe || '',
       ehSprint: ehSprint,
       categoria: corrida.grade || '–',
+      patamarCategoria: regraCat.patamar ? regraCat.patamar.rotulo : (corrida.grade || '–'),
+      regraCategoria: regraCat.resumo,
       participantesAtivos: ativosAn.length
     };
 
-    // B. Análise dos participantes (Tabela oficial)
+    // B. Análise dos participantes (Tabela oficial + nível competitivo por categoria)
     var perfilPorTrap = Object.create(null);
     var tabelaParticipantes = ativosAn.map(function (d) {
       var pp = partProtPorTrap[d.trap] || null;
@@ -232,6 +250,13 @@
       var pf = resumirPontosFortesFracos(corrida, d, pp, perfil, rankSplit[d.trap] || null);
       var melhorTempo = d.melhor || (pp && pp.tempos && pp.tempos.melhor) || null;
       var splitVal = d.splitMed || (pp && pp.largada && pp.largada.splitMed) || null;
+      var catProt = pp && pp.categoria ? pp.categoria : {};
+      var nSup = catProt.correuSuperior ? (catProt.correuSuperior.n || 0) : 0;
+      var nInf = catProt.correuInferior ? (catProt.correuInferior.n || 0) : 0;
+      var difDeg = (G.motor.grades && G.motor.grades.diferencaDegraus && d.gradeAnterior && corrida.grade)
+        ? G.motor.grades.diferencaDegraus(d.gradeAnterior, corrida.grade, corrida.pais, corrida.pais)
+        : 0;
+      var indiceCat = (typeof difDeg === 'number' ? difDeg : 0) + 0.35 * nSup - 0.30 * nInf;
 
       return {
         trap: d.trap,
@@ -239,7 +264,14 @@
         nome: d.nome || (rotTrap + ' ' + d.trap),
         sexo: d.sexo || (pp && pp.sexo) || null,
         categoria: resumirCategoria(corrida, d, pp),
+        gradeAnterior: d.gradeAnterior || null,
         desceCategoria: d.movimentoGrade === 'desce',
+        sobeCategoria: d.movimentoGrade === 'sobe',
+        enfrentaNivelInferior: d.movimentoGrade === 'desce',
+        enfrentaNivelSuperior: d.movimentoGrade === 'sobe',
+        correuSuperiorN: nSup,
+        correuInferiorN: nInf,
+        indiceNivelCategoria: Math.round(indiceCat * 100) / 100,
         melhorTempo: melhorTempo,
         melhorTempoFmt: fmtT(melhorTempo),
         tempoProjetado: pp && typeof pp.muTecnico === 'number' ? pp.muTecnico : d.mu,
@@ -302,13 +334,35 @@
       }
     }
 
+    // Comparação de nível competitivo por categoria entre participantes
+    var descemLista = tabelaParticipantes.filter(function (x) { return x.enfrentaNivelInferior; });
+    var sobemLista = tabelaParticipantes.filter(function (x) { return x.enfrentaNivelSuperior; });
+    var comBagagemSup = tabelaParticipantes.filter(function (x) { return !x.enfrentaNivelInferior && x.correuSuperiorN >= 2; });
+    var partesCat = [];
+    if (descemLista.length) {
+      partesCat.push('Enfrentam adversários de nível inferior (queda de categoria): ' +
+        descemLista.map(function (x) { return '#' + x.trap + ' ' + x.nome + ' (' + x.gradeAnterior + '→' + corrida.grade + ')'; }).join(', ') + '.');
+    }
+    if (sobemLista.length) {
+      partesCat.push('Enfrentam adversários de nível superior (subida de categoria): ' +
+        sobemLista.map(function (x) { return '#' + x.trap + ' ' + x.nome + ' (' + x.gradeAnterior + '→' + corrida.grade + ')'; }).join(', ') + '.');
+    }
+    if (comBagagemSup.length) {
+      partesCat.push('Bagagem recente em nível superior: ' +
+        comBagagemSup.map(function (x) { return '#' + x.trap + ' ' + x.nome + ' (' + x.correuSuperiorN + 'x acima)'; }).join(', ') + '.');
+    }
+    var resumoCategoria = partesCat.length
+      ? partesCat.join(' ')
+      : 'Todos os participantes vêm do mesmo patamar competitivo (' + (corrida.grade || 'sem mudança de categoria') + ').';
+
     var dinamicaProvavel = {
       quemLargaMelhor: quemLargaMelhor,
       quemAssumeLideranca: quemAssumeLideranca,
       quemRecupera: quemRecupera,
       quemPerde: quemPerde,
       interferenciasCurvas: conflitosTxt,
-      notaGeneroSprint: notaGeneroSprint
+      notaGeneroSprint: notaGeneroSprint,
+      resumoCategoria: resumoCategoria
     };
 
     // D. Classificação prevista (formato exato Seção 9: "1º — Trap X — Nome do galgo")
@@ -319,7 +373,9 @@
       var tp = tabPorTrap[o.trap] || {};
       var motivos = [];
       if (tp.perfil && tp.perfilCodigo !== 'SEM_EVIDENCIA') motivos.push('perfil ' + tp.perfil);
-      if (tp.desceCategoria) motivos.push('descida de categoria');
+      if (tp.desceCategoria) motivos.push('desce de ' + tp.gradeAnterior + '→' + corrida.grade + ' (nível inferior hoje)');
+      else if (tp.sobeCategoria) motivos.push('sobe de ' + tp.gradeAnterior + '→' + corrida.grade + ' (nível superior hoje)');
+      else if (tp.correuSuperiorN >= 2) motivos.push(tp.correuSuperiorN + 'x recentes em nível superior');
       if (o.justificativaCurta) motivos.push(o.justificativaCurta);
       return {
         posicao: o.posPrevista,
@@ -365,6 +421,14 @@
       var justPartes = [];
       if (tpFav.perfilCodigo && tpFav.perfilCodigo !== 'SEM_EVIDENCIA') {
         justPartes.push('#' + av.a.trap + ' ' + av.a.nome + ' (' + tpFav.perfil + (tpAdv.perfilCodigo && tpAdv.perfilCodigo !== 'SEM_EVIDENCIA' ? ' vs ' + tpAdv.perfil + ' de #' + av.b.trap : '') + ')');
+      }
+      if (tpFav.desceCategoria && !tpAdv.desceCategoria) {
+        justPartes.push('Vantagem de categoria: #' + av.a.trap + ' cai de ' + tpFav.gradeAnterior + '→' + corrida.grade + ' enfrentando nível inferior' +
+          (tpAdv.sobeCategoria ? ', enquanto #' + av.b.trap + ' sobe de ' + tpAdv.gradeAnterior + '→' + corrida.grade : ''));
+      } else if (!tpFav.sobeCategoria && tpAdv.sobeCategoria) {
+        justPartes.push('Vantagem de categoria: #' + av.b.trap + ' sobe de ' + tpAdv.gradeAnterior + '→' + corrida.grade + ' enfrentando nível superior');
+      } else if ((tpFav.indiceNivelCategoria - tpAdv.indiceNivelCategoria) >= 0.7) {
+        justPartes.push('Maior bagagem competitiva recente em categorias superiores de #' + av.a.trap);
       }
       if (av.vantagemPrincipal) justPartes.push(av.vantagemPrincipal.replace(/\.$/, ''));
       if (av.influenciaCorrida) justPartes.push(av.influenciaCorrida.replace(/\.$/, ''));
@@ -433,11 +497,12 @@
     var evitarCorrida = motivosEvitar.length > 0 && (confBase === 'baixa' || !melhorAvb || corrida.handicap);
     var grauConfiancaGeral = evitarCorrida ? 'Baixa' : (confBase === 'alta' && melhorAvb && melhorAvb.forca === 'forte') ? 'Alta' : 'Moderada';
 
-    // Melhor oportunidade de Top 3: entre os 3 primeiros, quem combina maior pTop3 com menor exposição a conflito/perda
+    // Melhor oportunidade de Top 3: combina pTop3, vantagem de categoria (desce = bônus, sobe = cautela) e baixa perda de posição
     var candidatosTop3 = top3Analytics.slice().sort(function (a, b) {
-      var penA = (tabPorTrap[a.trap] && tabPorTrap[a.trap].perfilCodigo === 'PERDEDOR_POSICAO') ? 0.08 : 0;
-      var penB = (tabPorTrap[b.trap] && tabPorTrap[b.trap].perfilCodigo === 'PERDEDOR_POSICAO') ? 0.08 : 0;
-      return ((b.pTop3 || 0) - penB) - ((a.pTop3 || 0) - penA);
+      var ta = tabPorTrap[a.trap] || {}, tb = tabPorTrap[b.trap] || {};
+      var ajA = (ta.perfilCodigo === 'PERDEDOR_POSICAO' ? -0.08 : 0) + (ta.desceCategoria ? 0.03 : ta.sobeCategoria ? -0.025 : 0);
+      var ajB = (tb.perfilCodigo === 'PERDEDOR_POSICAO' ? -0.08 : 0) + (tb.desceCategoria ? 0.03 : tb.sobeCategoria ? -0.025 : 0);
+      return ((b.pTop3 || 0) + ajB) - ((a.pTop3 || 0) + ajA);
     });
     var melhorOpTop3 = candidatosTop3[0] || null;
     var primeiro = classificacaoPrevista[0] || null;
@@ -486,7 +551,8 @@
     L.push('- Pista: ' + id.pista + ' (' + (id.pais === 'AUS' ? 'Austrália' : id.pais === 'IRE' ? 'Irlanda' : 'Reino Unido') + ')');
     L.push('- Número da corrida: ' + (id.numero ? 'Corrida ' + id.numero : '–'));
     L.push('- Distância: ' + (id.distancia ? id.distancia + ' m' + (id.rotuloDistancia ? ' (' + id.rotuloDistancia + ')' : '') : '–'));
-    L.push('- Categoria: ' + id.categoria);
+    L.push('- Categoria: ' + id.categoria + (id.patamarCategoria && id.patamarCategoria !== id.categoria ? ' (' + id.patamarCategoria + ')' : ''));
+    L.push('- Regra regional de categoria: ' + id.regraCategoria);
     L.push('- Quantidade de participantes: ' + id.participantesAtivos);
 
     L.push('');
@@ -504,6 +570,7 @@
     L.push('- Quem pode recuperar posições: ' + an.dinamica.quemRecupera);
     L.push('- Quais galgos podem perder posições: ' + an.dinamica.quemPerde);
     L.push('- Interferências nas curvas: ' + an.dinamica.interferenciasCurvas.join(' '));
+    L.push('- Nível competitivo & categoria: ' + an.dinamica.resumoCategoria);
     if (an.dinamica.notaGeneroSprint) L.push('- Gênero e sprint: ' + an.dinamica.notaGeneroSprint);
 
     L.push('');

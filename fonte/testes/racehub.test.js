@@ -14,6 +14,7 @@ require('../motor/normalizar.js');
 require('../motor/racehub.js');
 require('../motor/perfil.js');
 require('../motor/modelo.js');
+require('../motor/metodo-analytics.js');
 require('../motor/protocolo-aus.js');
 require('../motor/protocolo.js');
 require('../motor/placar.js');
@@ -57,15 +58,22 @@ testar('1. Unificação de pistas e escala de categorias australianas (FFA, G1..
   assert.notStrictEqual(R.idPistaAus('Murray Bridge Straight'), R.idPistaAus('Murray Bridge'));
   assert.notStrictEqual(R.idPistaAus('Richmond Straight'), R.idPistaAus('Richmond'));
 
-  // Categorias AUS (incluindo GreyhoundAPI FF/SE, WA sufixos C/P/Y, VIC Tier 3 e SA Time-Graded por vitórias)
+  // Categorias AUS (incluindo GreyhoundAPI FF/SE, classes Y Country < P Provincial < C City, VIC Tier 3 e SA Time-Graded)
   assert.strictEqual(R.normalizarGradeAus('Free For All'), 'FFA');
   assert.strictEqual(R.normalizarGradeAus('FF'), 'FFA');
-  assert.strictEqual(R.normalizarGradeAus('FFAY'), 'FFA');
+  assert.strictEqual(R.normalizarGradeAus('FFAY'), 'FFAY');
+  assert.strictEqual(R.normalizarGradeAus('FFAC'), 'FFAC');
   assert.strictEqual(R.normalizarGradeAus('SE'), 'SE');
   assert.strictEqual(R.normalizarGradeAus('Grade 5 Heat'), 'G5');
-  assert.strictEqual(R.normalizarGradeAus('5Y'), 'G5');
-  assert.strictEqual(R.normalizarGradeAus('4P'), 'G4');
-  assert.strictEqual(R.normalizarGradeAus('MP'), 'MDN');
+  assert.strictEqual(R.normalizarGradeAus('5C'), 'GC5');
+  assert.strictEqual(R.normalizarGradeAus('4P'), 'GP4');
+  assert.strictEqual(R.normalizarGradeAus('5Y'), 'GY5');
+  assert.strictEqual(R.normalizarGradeAus('MC'), 'MDNC');
+  assert.strictEqual(R.normalizarGradeAus('MP'), 'MDNP');
+  assert.strictEqual(R.normalizarGradeAus('MY'), 'MDNY');
+  assert.strictEqual(R.normalizarGradeAus('Y'), 'CLSY');
+  assert.strictEqual(R.normalizarGradeAus('P'), 'CLSP');
+  assert.strictEqual(R.normalizarGradeAus('C'), 'CLSC');
   assert.strictEqual(R.normalizarGradeAus('Grade 5 T3'), 'TIER');
   assert.strictEqual(R.normalizarGradeAus('Bottom Up - Grade 5'), 'TIER');
   assert.strictEqual(R.normalizarGradeAus('Mixed 4/5'), 'MX4');
@@ -74,12 +82,22 @@ testar('1. Unificação de pistas e escala de categorias australianas (FFA, G1..
   assert.strictEqual(R.normalizarGradeAus('TG1-4W'), 'TGW1');
   assert.strictEqual(R.normalizarGradeAus('TG5+W'), 'TGW5');
 
-  // Subida e queda na escala AUS (e inversão correta em Time-Graded por vitórias: TG5+W > TG1-4W!)
+  // Subida e queda na escala AUS + classes Y (Country) < P (Provincial) < C (City/Metropolitano)
   assert.strictEqual(M.grades.comparar('G4', 'G5', 'AUS', 'AUS'), 'desce');
   assert.strictEqual(M.grades.comparar('G5', 'TIER', 'AUS', 'AUS'), 'desce');
   assert.strictEqual(M.grades.comparar('FFA', 'G3', 'AUS', 'AUS'), 'desce');
   assert.strictEqual(M.grades.comparar('MDN', 'RW', 'AUS', 'AUS'), 'sobe');
   assert.strictEqual(M.grades.comparar('RW', 'G5', 'AUS', 'AUS'), 'sobe');
+  assert.strictEqual(M.grades.comparar('GY5', 'GP5', 'AUS', 'AUS'), 'sobe', '5Y (Country) -> 5P (Provincial) = subida');
+  assert.strictEqual(M.grades.comparar('GP5', 'GC5', 'AUS', 'AUS'), 'sobe', '5P (Provincial) -> 5C (City) = subida');
+  assert.strictEqual(M.grades.comparar('GC5', 'G5', 'AUS', 'AUS'), 'desce', '5C (City) -> G5 padrão/provincial = queda');
+  assert.strictEqual(M.grades.comparar('GY5', 'G5', 'AUS', 'AUS'), 'sobe', '5Y (Country) -> G5 padrão/provincial = subida');
+  assert.strictEqual(M.grades.comparar('CLSY', 'CLSP', 'AUS', 'AUS'), 'sobe', 'Y (Country) -> P (Provincial) = subida');
+  assert.strictEqual(M.grades.comparar('CLSP', 'CLSC', 'AUS', 'AUS'), 'sobe', 'P (Provincial) -> C (City) = subida');
+  assert.strictEqual(M.grades.comparar('MDNY', 'MDNP', 'AUS', 'AUS'), 'sobe', 'MY -> MP = subida');
+  assert.strictEqual(M.grades.comparar('MDNP', 'MDNC', 'AUS', 'AUS'), 'sobe', 'MP -> MC = subida');
+  assert.strictEqual(M.grades.comparar('FFAY', 'FFAP', 'AUS', 'AUS'), 'sobe', 'FFAY -> FFAP = subida');
+  assert.strictEqual(M.grades.comparar('FFAP', 'FFAC', 'AUS', 'AUS'), 'sobe', 'FFAP -> FFAC = subida');
   assert.strictEqual(M.grades.comparar('TGW1', 'TGW5', 'AUS', 'AUS'), 'sobe');
   assert.strictEqual(M.grades.comparar('TGW5', 'TGW1', 'AUS', 'AUS'), 'desce');
   assert.strictEqual(M.grades.comparar('G5', 'A5', 'AUS', 'GB'), null);
@@ -711,6 +729,94 @@ testar('8. GAL-02 (6a): Calibração FATOR_SIGMA_SIM_AUS melhora Brier, LogLoss 
       assert.ok(mReal.cal.ece < mReal.sem.ece * 0.5, 'ECE fora da amostra deve cair pela metade ou mais: ' + mReal.sem.ece + ' -> ' + mReal.cal.ece);
     }
   }
+});
+
+testar('9. Regra definitiva de categorias (UK/IE vs AU Grades, Maiden sem vitórias, FFA elite, escalas especiais e impacto em Classificação/AVBs/Top 3)', function () {
+  // 1) UK/IE: menor número = melhor nível competitivo
+  assert.strictEqual(M.grades.comparar('A2', 'A1', 'GB', 'GB'), 'sobe');
+  assert.strictEqual(M.grades.comparar('A3', 'A2', 'GB', 'GB'), 'sobe');
+  assert.strictEqual(M.grades.comparar('A7', 'A6', 'GB', 'GB'), 'sobe');
+  assert.strictEqual(M.grades.comparar('A6', 'A7', 'GB', 'GB'), 'desce');
+  assert.strictEqual(M.grades.comparar('A7', 'A6', 'IRE', 'IRE'), 'sobe');
+  assert.strictEqual(M.grades.comparar('A6', 'A7', 'IRE', 'IRE'), 'desce');
+
+  // 2) Austrália (AU) — Grades convencionais: menor número = melhor nível competitivo
+  assert.strictEqual(M.grades.comparar('G7', 'G6', 'AUS', 'AUS'), 'sobe', 'Grade 7 -> Grade 6 = subida de nível');
+  assert.strictEqual(M.grades.comparar('G6', 'G5', 'AUS', 'AUS'), 'sobe', 'Grade 6 -> Grade 5 = subida de nível');
+  assert.strictEqual(M.grades.comparar('G5', 'G4', 'AUS', 'AUS'), 'sobe', 'Grade 5 -> Grade 4 = subida de nível');
+  assert.strictEqual(M.grades.comparar('G2', 'G1', 'AUS', 'AUS'), 'sobe', 'Grade 2 -> Grade 1 = subida de nível');
+  assert.strictEqual(M.grades.comparar('G1', 'G5', 'AUS', 'AUS'), 'desce', 'Grade 1 -> Grade 5 = queda de nível');
+
+  // 3) Tratamento especial de Maiden (sem vitórias), FFA (elite acima das grades) e convenções especiais
+  var patMdn = M.grades.patamar('MDN', 'AUS');
+  var patFfa = M.grades.patamar('FFA', 'AUS');
+  var patG1 = M.grades.patamar('G1', 'AUS');
+  var patG3 = M.grades.patamar('G3', 'AUS');
+  var patG5 = M.grades.patamar('G5', 'AUS');
+  var patG7 = M.grades.patamar('G7', 'AUS');
+  assert.strictEqual(patMdn.ehMaiden, true, 'Maiden reconhecida como condição sem vitórias');
+  assert.strictEqual(patFfa.ehFfa, true, 'FFA reconhecida como categoria de elite acima das grades');
+  assert.strictEqual(patG1.codigo, 'elite');
+  assert.strictEqual(patG3.codigo, 'avancada');
+  assert.strictEqual(patG5.codigo, 'intermediaria');
+  assert.strictEqual(patG7.codigo, 'base');
+  assert.strictEqual(M.grades.comparar('MDN', 'G7', 'AUS', 'AUS'), 'sobe');
+  assert.strictEqual(M.grades.comparar('G1', 'FFA', 'AUS', 'AUS'), 'sobe');
+  assert.strictEqual(M.grades.comparar('FFA', 'G1', 'AUS', 'AUS'), 'desce');
+
+  // Classificações especiais consultam sua própria convenção (Time-Graded por vitórias vs Masters/códigos próprios)
+  assert.strictEqual(M.grades.comparar('TGW1', 'TGW5', 'AUS', 'AUS'), 'sobe');
+  assert.strictEqual(M.grades.comparar('MST', 'G5', 'AUS', 'AUS'), null);
+  assert.strictEqual(M.grades.comparar('INV', 'G5', 'AUS', 'AUS'), null);
+
+  // 4) Aplicação direta na análise: dois galgos com tempos/splits/traps equivalentes hoje em Grade 5,
+  //    mas Box 1 cai de Grade 2 -> Grade 5 (enfrenta nível inferior) e Box 2 sobe de Grade 7 -> Grade 5 (enfrenta nível superior)
+  var runsDeGrade = function (gradeAnt) {
+    return [
+      { date: '2026-11-24T00:00:00.000Z', track: 'Wentworth Park', distance: 520, grade: gradeAnt, box: 1, finishPosition: 2, raceTime: '29.95', winTime: '29.85', firstSec: '5.50', pir: '222' },
+      { date: '2026-11-17T00:00:00.000Z', track: 'Wentworth Park', distance: 520, grade: gradeAnt, box: 2, finishPosition: 2, raceTime: '29.98', winTime: '29.88', firstSec: '5.51', pir: '222' },
+      { date: '2026-11-10T00:00:00.000Z', track: 'Wentworth Park', distance: 520, grade: gradeAnt, box: 1, finishPosition: 3, raceTime: '30.00', winTime: '29.90', firstSec: '5.52', pir: '223' }
+    ];
+  };
+  var pacImpacto = {
+    geradoEm: 1796145600000,
+    reunioes: [{
+      id: 'wp_cat', name: 'Wentworth Park', track: 'Wentworth Park', state: 'NSW', country: 'AU', date: '2026-12-02',
+      corridas: [{
+        raceId: 'rc_cat_impacto', raceNumber: 5, distance: 520, raceClass: 'Grade 5', startTime: '2026-12-02T10:00:00.000Z', status: 'OPEN',
+        runners: [
+          { entityId: 'c_cai', tabNo: 1, boxNumber: 1, name: 'ELITE DESCENDO', sex: 'Dog', dob: '2024-01-01', formEntries: runsDeGrade('Grade 2') },
+          { entityId: 'c_sobe', tabNo: 2, boxNumber: 2, name: 'BASE SUBINDO', sex: 'Dog', dob: '2024-01-01', formEntries: runsDeGrade('Grade 7') },
+          { entityId: 'c_out3', tabNo: 3, boxNumber: 3, name: 'RIVAL TRES', sex: 'Dog', dob: '2024-01-01', formEntries: [
+            { date: '2026-11-24T00:00:00.000Z', track: 'Wentworth Park', distance: 520, grade: 'Grade 5', box: 3, finishPosition: 5, raceTime: '30.35', winTime: '29.90', firstSec: '5.62', pir: '555' },
+            { date: '2026-11-17T00:00:00.000Z', track: 'Wentworth Park', distance: 520, grade: 'Grade 5', box: 3, finishPosition: 5, raceTime: '30.38', winTime: '29.92', firstSec: '5.63', pir: '555' }
+          ] },
+          { entityId: 'c_out4', tabNo: 4, boxNumber: 4, name: 'RIVAL QUATRO', sex: 'Dog', dob: '2024-01-01', formEntries: [
+            { date: '2026-11-24T00:00:00.000Z', track: 'Wentworth Park', distance: 520, grade: 'Grade 5', box: 4, finishPosition: 6, raceTime: '30.45', winTime: '29.90', firstSec: '5.66', pir: '666' },
+            { date: '2026-11-17T00:00:00.000Z', track: 'Wentworth Park', distance: 520, grade: 'Grade 5', box: 4, finishPosition: 6, raceTime: '30.48', winTime: '29.92', firstSec: '5.67', pir: '666' }
+          ] }
+        ],
+        results: []
+      }]
+    }]
+  };
+
+  var bImp = M.bancoVazio();
+  M.mesclar(bImp, R.normalizarPacote(pacImpacto));
+  var corImp = bImp.corridas['au:rc_cat_impacto'];
+  var acImp = criarAcesso(bImp);
+  var anImp = M.analisar(corImp, acImp);
+  var prImp = M.protocolo(corImp, anImp, acImp, {});
+
+  assert.strictEqual(prImp.ordemPrevista[0].trap, 1, 'Quem desce de Grade 2 para Grade 5 deve ficar à frente de quem sobe de Grade 7 para Grade 5');
+  assert.strictEqual(prImp.top3[0].trap, 1);
+  assert.ok(prImp.analytics, 'Greyhounds Analytics gerado junto ao protocolo');
+  var gaPart1 = prImp.analytics.participantes.filter(function (x) { return x.trap === 1; })[0];
+  var gaPart2 = prImp.analytics.participantes.filter(function (x) { return x.trap === 2; })[0];
+  assert.strictEqual(gaPart1.enfrentaNivelInferior, true);
+  assert.strictEqual(gaPart2.enfrentaNivelSuperior, true);
+  assert.ok(gaPart1.indiceNivelCategoria > gaPart2.indiceNivelCategoria);
+  assert.ok(prImp.analytics.identificacao.regraCategoria.indexOf('FFA > G1 elite > G2–G4 avançadas > G5 intermediária > G6–G7 base > Maiden') >= 0);
 });
 
 (async function rodar() {

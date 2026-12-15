@@ -119,6 +119,16 @@
       posMedia: supPos.length ? arred2(u.media(supPos)) : null
     };
 
+    var infRuns = comp.slice(0, 8).filter(function (r) {
+      if (!r.grade || !gradeHoje || !G.motor.grades) return false;
+      return G.motor.grades.comparar(r.grade, gradeHoje, paisHoje, paisHoje) === 'sobe';
+    });
+    var infPos = infRuns.filter(function (r) { return r.pos >= 1 && r.pos <= 8; }).map(function (r) { return r.pos; });
+    var correuInferior = {
+      n: infRuns.length,
+      posMedia: infPos.length ? arred2(u.media(infPos)) : null
+    };
+
     // 2. Evolução nas curvas (Bends) e finalização/resistência nas comparáveis recentes (ou últimas oficiais na falta)
     var basePercurso = compRecentes.length >= 2 ? compRecentes : oficiais.slice(0, 6);
     var iniList = [], fimCurvaList = [], ganhoCurvasList = [], ganhoRetaList = [], ganhoTotList = [];
@@ -230,6 +240,7 @@
       comp: comp,
       naClasse: naClasse,
       correuSuperior: correuSuperior,
+      correuInferior: correuInferior,
       largada: {
         splitMed: caoAnalise.splitMed,
         melhorSplit: melhorSplit,
@@ -448,7 +459,12 @@
       campoCronoUk.alertasPicoIsolado.forEach(function (pi) { trapsPicoIsoUk[pi.trap] = pi; });
     }
 
-    // Ajustes táticos leves de sustentação × distância (Seção 3.2: em sprint split pesa, mas precisa sustentar; em padrão/longa perder força no fim custa caro)
+    // Regra obrigatória de categoria UK/IE (menor número = categoria superior; valida escalas especiais antes de ajustar)
+    var regraCatUk = G.motor.grades && G.motor.grades.regraRegional
+      ? G.motor.grades.regraRegional(corrida.pais || 'GB', corrida.grade)
+      : { escalaComparavel: true };
+
+    // Ajustes táticos leves de sustentação × distância + impacto regional da categoria (Classificação, AVBs e Top 3)
     ativos.forEach(function (p) {
       var perc = p.hist.percurso;
       if (perc.perfilRitmo === 'ponteiro que perde força') {
@@ -459,7 +475,25 @@
       }
       if (trapsPotencialUk[p.trap]) p.deltaDinamica -= 0.015;
       if (trapsPicoIsoUk[p.trap]) p.deltaDinamica += 0.015;
-      p.deltaDinamica = Math.max(-0.06, Math.min(0.06, arred3(p.deltaDinamica)));
+
+      var dCat = 0;
+      if (regraCatUk.escalaComparavel && p.caoAnalise) {
+        var movC = p.caoAnalise.movimentoGrade;
+        var difDeg = (G.motor.grades && G.motor.grades.diferencaDegraus && p.caoAnalise.gradeAnterior && corrida.grade)
+          ? G.motor.grades.diferencaDegraus(p.caoAnalise.gradeAnterior, corrida.grade, corrida.pais || 'GB', corrida.pais || 'GB')
+          : null;
+        if (movC === 'desce') {
+          dCat -= (difDeg !== null && difDeg >= 2) ? 0.024 : 0.016;
+          if (p.hist.correuSuperior.n >= 2 && p.hist.correuSuperior.posMedia !== null && p.hist.correuSuperior.posMedia <= 3.5) dCat -= 0.008;
+        } else if (movC === 'sobe') {
+          dCat += (difDeg !== null && difDeg <= -2) ? 0.024 : 0.016;
+          if (p.hist.correuInferior && p.hist.correuInferior.n >= 2 && p.hist.correuInferior.posMedia !== null && p.hist.correuInferior.posMedia >= 3.8) dCat += 0.008;
+        } else if (p.hist.correuSuperior.n >= 2 && p.hist.correuSuperior.posMedia !== null && p.hist.correuSuperior.posMedia <= 3.3) {
+          dCat -= 0.010;
+        }
+      }
+      p.deltaCategoria = Math.max(-0.032, Math.min(0.032, arred3(dCat)));
+      p.deltaDinamica = Math.max(-0.07, Math.min(0.07, arred3(p.deltaDinamica + p.deltaCategoria)));
       p.muTecnico = typeof p.caoAnalise.mu === 'number' ? arred3(p.caoAnalise.mu + p.deltaDinamica) : 999;
       p.sigma = typeof p.caoAnalise.sigma === 'number' && p.caoAnalise.sigma > 0 ? p.caoAnalise.sigma : 0.35;
     });
@@ -607,7 +641,11 @@
         sexo: p.sexo, sexoTxt: p.sexoTxt, idadeMeses: p.idadeMeses, faixaEtaria: p.faixaEtaria,
         categoria: {
           atual: corrida.grade, anterior: d.gradeAnterior, movimento: mov,
-          naClasse: h.naClasse, correuSuperior: h.correuSuperior, leitura: txtCat
+          enfrentaNivelInferior: mov === 'desce',
+          enfrentaNivelSuperior: mov === 'sobe',
+          deltaCategoria: p.deltaCategoria || 0,
+          regraRegional: regraCatUk,
+          naClasse: h.naClasse, correuSuperior: h.correuSuperior, correuInferior: h.correuInferior, leitura: txtCat
         },
         tempos: {
           nComp: d.nComp || 0, nTotal: d.nTotal || 0, fonteTempo: d.fonteTempo,

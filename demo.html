@@ -525,6 +525,7 @@ details.mais[open] > summary::before { content: "▾ "; }
     <nav class="nav" id="nav">
       <a href="#/corridas" data-pagina="corridas">Corridas</a>
       <a href="#/scanner" data-pagina="scanner">Scanner AvB</a>
+      <a href="#/arquivoavb" data-pagina="arquivoavb">Histórico AvB</a>
       <a href="#/galgos" data-pagina="galgos">Galgos</a>
       <a href="#/resultados" data-pagina="resultados">Resultados</a>
       <a href="#/pistas" data-pagina="pistas">Pistas</a>
@@ -905,33 +906,65 @@ details.mais[open] > summary::before { content: "▾ "; }
       frase: function (numero) { return numero === null ? '' : fraseAberta(numero); },
       texto: 'Na Irlanda, o site marca como OR as corridas abertas (open race) e também o topo das escalas graduadas (A0, AA0, S0, DD0). Costuma ser o nível mais alto da pista.' }
   };
-  /* Na Austrália as corridas usam Grade 1 a Grade 5 (ou até 7), Free For All (FFA/FF/NG/Open), Special Event (SE),
-     Mixed (MX), Time-Graded por vitórias (TGW, onde maior nº de vitórias = mais forte), Restricted Win/Novice (RW),
-     Maiden (MDN), Tier 3/Bottom Up/Rank Limit (TIER) e Masters (MST). */
+  /* Na Austrália as grades numeradas convencionais seguem menor número = melhor nível competitivo:
+     FFA (Free-For-All, elite acima das grades numeradas) -> Grade 1 (elite) -> Grade 2, 3 e 4 (avançadas) ->
+     Grade 5 (intermediária) -> Grade 6 e Grade 7 (categorias de base) -> Maiden (condição especial sem vitórias).
+     Além disso, as siglas de classe de reunião seguem Y (Country/Interior, mais baixo) < P (Provincial, intermediário) < C (City/Metropolitano, elite).
+     Classificações especiais (Time-Graded por vitórias TGW, Tier 3 TIER, Restricted Win RW e Masters MST) consultam sua convenção própria. */
   var AUSTRALIA = {
-    FFA: { classe: 'aberta', nome: 'aberta (Free For All)', escada: 'AU', posFixa: 0, semNivel: true,
-      texto: 'Free For All (ou Open/NG): nível mais alto da pista na Austrália, acima de Grade 1 a Grade 5.' },
-    FF: { classe: 'aberta', nome: 'aberta (Free For All)', escada: 'AU', posFixa: 0, semNivel: true,
-      texto: 'Free For All (ou Open/NG): nível mais alto da pista na Austrália, acima de Grade 1 a Grade 5.' },
-    SE: { classe: 'aberta', nome: 'evento especial', escada: 'AU', posFixa: 1.5, semNivel: true,
-      texto: 'Special Event na Austrália: prova especial ou eliminatória de maior premiação.' },
+    FFAC: { classe: 'aberta', nome: 'elite City (FFA Metropolitano)', escada: 'AU', posFixa: -0.35, semNivel: true, escalaEspecial: true, patamar: 'elite_ffa', classeReuniao: 'C',
+      texto: 'Free-For-All City (Metropolitano): topo absoluto de elite e premiação nas corridas australianas.' },
+    FFA: { classe: 'aberta', nome: 'elite (Free-For-All)', escada: 'AU', posFixa: 0, semNivel: true, escalaEspecial: true, patamar: 'elite_ffa',
+      texto: 'Free-For-All (FFA / Open): categoria de elite na Austrália, acima das grades numeradas convencionais.' },
+    FF: { classe: 'aberta', nome: 'elite (Free-For-All)', escada: 'AU', posFixa: 0, semNivel: true, escalaEspecial: true, patamar: 'elite_ffa',
+      texto: 'Free-For-All (FFA / Open): categoria de elite na Austrália, acima das grades numeradas convencionais.' },
+    FFAP: { classe: 'aberta', nome: 'elite Provincial (FFA Provincial)', escada: 'AU', posFixa: 0, semNivel: true, escalaEspecial: true, patamar: 'elite_ffa', classeReuniao: 'P',
+      texto: 'Free-For-All Provincial: categoria aberta em reunião de nível Provincial (intermediário).' },
+    FFAY: { classe: 'aberta', nome: 'elite Country (FFA Interior)', escada: 'AU', posFixa: 0.30, semNivel: true, escalaEspecial: true, patamar: 'elite_ffa', classeReuniao: 'Y',
+      texto: 'Free-For-All Country (Interior): categoria aberta em reunião de nível Country (abaixo de Provincial e City).' },
+    SE: { classe: 'aberta', nome: 'evento especial', escada: 'AU', posFixa: 0.5, semNivel: true, escalaEspecial: true, patamar: 'elite_especial',
+      texto: 'Special Event na Austrália: prova especial ou eliminatória de alto nível.' },
+    GC: { classe: 'graduada', nome: 'graduada City (Metropolitano)', escada: 'AU', primeiro: 1, topo: 7, ajuste: -0.35, classeReuniao: 'C',
+      texto: 'Grade em reunião City (Cidade/Metropolitano — elite das corridas australianas, acima de Provincial P e Country Y).' },
     G: { classe: 'graduada', nome: 'graduada australiana', escada: 'AU', primeiro: 1, topo: 7,
-      texto: 'Corrida graduada na Austrália (Grade 1 é a mais forte; Grade 5 a Grade 7 são as de entrada).' },
-    MX: { classe: 'graduada', nome: 'graduada mista', escada: 'AU', primeiro: 1, topo: 7,
-      texto: 'Corrida mista entre duas categorias próximas na Austrália (como Mixed 4/5).' },
-    TGW: { classe: 'graduada', nome: 'faixa por vitórias (Time-Graded)', escada: 'AU', invertida: true, semNivel: true,
-      fraseFixa: 'Aqui o número indica a faixa de vitórias: quanto maior o número, mais forte.',
+      texto: 'Corrida graduada na Austrália (Grade 1 é elite; Grades 2 a 4 avançadas; Grade 5 intermediária; Grades 6 e 7 de base).' },
+    GP: { classe: 'graduada', nome: 'graduada Provincial', escada: 'AU', primeiro: 1, topo: 7, ajuste: 0, classeReuniao: 'P',
+      texto: 'Grade em reunião Provincial (nível intermediário na Austrália: acima de Country Y e abaixo de City C).' },
+    GY: { classe: 'graduada', nome: 'graduada Country (Interior)', escada: 'AU', primeiro: 1, topo: 7, ajuste: 0.35, classeReuniao: 'Y',
+      texto: 'Grade em reunião Country (Interior — nível mais baixo de reunião na Austrália, abaixo de Provincial P e City C).' },
+    MX: { classe: 'graduada', nome: 'graduada mista', escada: 'AU', primeiro: 1, topo: 7, ajuste: 0.5,
+      texto: 'Corrida mista entre duas grades próximas na Austrália (como Mixed 4/5, situada entre Grade 4 e Grade 5).' },
+    CLSC: { classe: 'graduada', nome: 'classe City (Metropolitano)', escada: 'AU', posFixa: 3.5, semNivel: true, escalaEspecial: true, classeReuniao: 'C',
+      texto: 'Classe C — City (Cidade/Metropolitano): nível técnico e premiação mais altos na Austrália (acima de P e Y).' },
+    CLSP: { classe: 'graduada', nome: 'classe Provincial', escada: 'AU', posFixa: 5.0, semNivel: true, escalaEspecial: true, classeReuniao: 'P',
+      texto: 'Classe P — Provincial: nível técnico e premiação intermediários na Austrália (acima de Y e abaixo de C).' },
+    CLSY: { classe: 'graduada', nome: 'classe Country (Interior)', escada: 'AU', posFixa: 6.2, semNivel: true, escalaEspecial: true, classeReuniao: 'Y',
+      texto: 'Classe Y — Country (Interior): nível técnico e premiação de entrada na Austrália (abaixo de P e C).' },
+    TGW: { classe: 'graduada', nome: 'faixa por vitórias (Time-Graded)', escada: 'AU', invertida: true, semNivel: true, escalaEspecial: true, patamar: 'especial_vitorias',
+      fraseFixa: 'Convenção especial por vitórias: quanto maior a faixa de vitórias, mais forte.',
       texto: 'Corrida Time-Graded por vitórias na Austrália (TG5+W fica acima de TG1-4W).' },
-    RW: { classe: 'novatos', nome: 'vitórias restritas', escada: 'AU', posFixa: 5.5, semNivel: true,
-      texto: 'Restricted Win / Novice na Austrália: galgos em início de carreira, com poucas vitórias.' },
-    T: { classe: 'trial', nome: nomeTrial, escada: null, semNivel: true, frase: fraseTrial,
+    RWC: { classe: 'novatos', nome: 'Novice City (Metropolitano)', escada: 'AU', posFixa: 5.20, semNivel: true, escalaEspecial: true, patamar: 'base', classeReuniao: 'C',
+      texto: 'Novice / Restricted Win em reunião City (Metropolitano — acima de Provincial P e Country Y).' },
+    RW: { classe: 'novatos', nome: 'vitórias restritas', escada: 'AU', posFixa: 5.5, semNivel: true, escalaEspecial: true, patamar: 'base',
+      texto: 'Restricted Win / Novice na Austrália: categoria de base para galgos com poucas vitórias.' },
+    RWP: { classe: 'novatos', nome: 'Novice Provincial', escada: 'AU', posFixa: 5.5, semNivel: true, escalaEspecial: true, patamar: 'base', classeReuniao: 'P',
+      texto: 'Novice / Restricted Win em reunião Provincial (intermediário).' },
+    RWY: { classe: 'novatos', nome: 'Novice Country (Interior)', escada: 'AU', posFixa: 5.80, semNivel: true, escalaEspecial: true, patamar: 'base', classeReuniao: 'Y',
+      texto: 'Novice / Restricted Win em reunião Country (Interior — nível de entrada).' },
+    T: { classe: 'trial', nome: nomeTrial, escada: null, semNivel: true, escalaEspecial: true, patamar: 'trial', frase: fraseTrial,
       texto: 'Trial: treino cronometrado, sem apostas; não vale como corrida.' },
-    TIER: { classe: 'graduada', nome: 'reunião de acesso', escada: 'AU', posFixa: 6.4, semNivel: true,
-      texto: 'Corrida de acesso (Tier 3 / Bottom Up / Rank Limit) na Austrália, abaixo da Grade 5 regular.' },
-    MDN: { classe: 'novatos', nome: 'estreantes (Maiden)', escada: 'AU', posFixa: 8, semNivel: true,
-      texto: 'Maiden na Austrália: corrida exclusiva para galgos que ainda não venceram nenhuma prova.' },
-    MST: { classe: 'outra', nome: 'veteranos (Masters)', escada: null, semNivel: true,
-      texto: 'Masters na Austrália: corrida reservada a galgos veteranos.' }
+    TIER: { classe: 'graduada', nome: 'reunião de acesso', escada: 'AU', posFixa: 6.4, semNivel: true, escalaEspecial: true, patamar: 'base',
+      texto: 'Corrida de acesso (Tier 3 / Bottom Up / Rank Limit) na Austrália: categoria de base abaixo da Grade 5 regular.' },
+    MDNC: { classe: 'novatos', nome: 'Maiden City (Metropolitano)', escada: 'AU', posFixa: 7.70, semNivel: true, escalaEspecial: true, patamar: 'maiden', classeReuniao: 'C',
+      texto: 'Maiden City (Metropolitano): condição de galgos sem vitórias em reunião metropolitana.' },
+    MDN: { classe: 'novatos', nome: 'sem vitórias (Maiden)', escada: 'AU', posFixa: 8, semNivel: true, escalaEspecial: true, patamar: 'maiden',
+      texto: 'Maiden na Austrália: condição especial para galgos que ainda não venceram nenhuma corrida oficial.' },
+    MDNP: { classe: 'novatos', nome: 'Maiden Provincial', escada: 'AU', posFixa: 8, semNivel: true, escalaEspecial: true, patamar: 'maiden', classeReuniao: 'P',
+      texto: 'Maiden Provincial: condição de galgos sem vitórias em reunião provincial.' },
+    MDNY: { classe: 'novatos', nome: 'Maiden Country (Interior)', escada: 'AU', posFixa: 8.30, semNivel: true, escalaEspecial: true, patamar: 'maiden', classeReuniao: 'Y',
+      texto: 'Maiden Country (Interior): condição de galgos sem vitórias em reunião do interior.' },
+    MST: { classe: 'outra', nome: 'veteranos (Masters)', escada: null, semNivel: true, escalaEspecial: true, patamar: 'masters',
+      texto: 'Masters na Austrália: classificação especial reservada a galgos veteranos (fora da escada convencional).' }
   };
 
   function definicao(familia, pais) {
@@ -970,7 +1003,7 @@ details.mais[open] > summary::before { content: "▾ "; }
     if (!def) {
       return { classe: 'outra', nivel: p.numero, rotulo: cod + SEP + 'categoria da pista',
         explicacao: 'Categoria ' + cod + ' da pista (o painel não conhece este código)' +
-          (p.numero === null ? '.' : '; em geral, quanto menor o número, mais forte.') };
+          (p.numero === null ? '.' : onde === 'AUS' ? '; classificação própria da pista (validar convenção antes de comparar).' : '; em geral, quanto menor o número, mais forte.') };
     }
     var frase = def.fraseFixa ? def.fraseFixa
       : def.frase ? def.frase(p.numero)
@@ -1006,18 +1039,133 @@ details.mais[open] > summary::before { content: "▾ "; }
   }
 
   /** Movimento de categoria entre a corrida anterior e a de hoje: 'sobe' = hoje enfrenta categoria MAIS FORTE
-      (número menor); 'desce' = mais fraca; 'igual'; null quando não dá para comparar (trial, aberta, handicap,
-      famílias diferentes, família desconhecida, código sem número). Os países são opcionais: se os dois forem
-      informados e diferentes, devolve null (as escalas não são as mesmas).
-      Limite conhecido: a função não sabe a pista; A8 de uma pista e A8 de outra saem como 'igual'. */
+      (UK/IE: A7->A6; AU: Maiden->G7->G6->G5->G4->G3->G2->G1->FFA, ou TGW1->TGW5 na convenção por vitórias);
+      'desce' = hoje enfrenta categoria MAIS FRACA (UK/IE: A6->A7; AU: FFA->G1, G1->G5, G4->G5); 'igual';
+      null quando não dá para comparar (trial, handicap, veteranos Masters, países diferentes ou código especial desconhecido). */
   grades.comparar = function (gradeAnterior, gradeHoje, paisAnterior, paisHoje) {
     var pa = paisDe(paisAnterior), ph = paisDe(paisHoje);
     if (pa && ph && pa !== ph) return null;
-    var paisRef = pa === 'AUS' && ph === 'AUS' ? 'AUS' : null;
+    var paisRef = (pa === 'AUS' || ph === 'AUS') ? 'AUS' : null;
     var antes = degrau(gradeAnterior, paisRef), hoje = degrau(gradeHoje, paisRef);
     if (!antes || !hoje || antes.escada !== hoje.escada) return null;
     return hoje.pos < antes.pos ? 'sobe' : hoje.pos > antes.pos ? 'desce' : 'igual';
   };
+
+  /** Diferença quantitativa de degraus entre a categoria anterior e a de hoje (respeitando a região, a pista e
+      a convenção de classificações especiais): > 0 indica queda de nível (enfrenta adversários de nível inferior hoje);
+      < 0 indica subida de nível (enfrenta adversários de nível superior hoje); 0 indica mesmo nível; null se não comparável. */
+  grades.diferencaDegraus = function (gradeAnterior, gradeHoje, paisAnterior, paisHoje) {
+    var pa = paisDe(paisAnterior), ph = paisDe(paisHoje);
+    if (pa && ph && pa !== ph) return null;
+    var paisRef = (pa === 'AUS' || ph === 'AUS') ? 'AUS' : null;
+    var antes = degrau(gradeAnterior, paisRef), hoje = degrau(gradeHoje, paisRef);
+    if (!antes || !hoje || antes.escada !== hoje.escada) return null;
+    return Math.round((hoje.pos - antes.pos) * 100) / 100;
+  };
+
+  /** Classifica o patamar funcional de uma categoria na sua região (ex. na Austrália: Maiden sem vitórias,
+      Base G7/G6, Intermediária G5, Avançadas G4–G2, Elite G1 e FFA acima das grades numeradas). */
+  grades.patamar = function (grade, pais) {
+    var onde = paisDe(pais) || 'GB';
+    var p = partes(grade);
+    if (!p.familia) return { codigo: 'indefinido', rotulo: 'Categoria não informada', ehMaiden: false, ehFfa: false };
+    if (onde === 'AUS') {
+      var da = definicao(p.familia, 'AUS');
+      if (!da) return { codigo: 'especial_pista', rotulo: 'Classificação própria da pista (' + p.familia + (p.numero !== null ? p.numero : '') + ')', ehMaiden: false, ehFfa: false };
+      var sufReuniao = da.classeReuniao === 'C' ? ' · City/Metropolitano'
+        : da.classeReuniao === 'P' ? ' · Provincial'
+        : da.classeReuniao === 'Y' ? ' · Country/Interior' : '';
+      if (da.patamar === 'maiden') return { codigo: 'maiden', rotulo: 'Maiden (condição sem vitórias' + sufReuniao + ')', ehMaiden: true, ehFfa: false, classeReuniao: da.classeReuniao || null };
+      if (da.patamar === 'elite_ffa') return { codigo: 'elite_ffa', rotulo: 'Nível de elite (FFA — acima das grades numeradas' + sufReuniao + ')', ehMaiden: false, ehFfa: true, classeReuniao: da.classeReuniao || null };
+      if (da.patamar === 'elite_especial') return { codigo: 'elite_especial', rotulo: 'Evento especial de elite', ehMaiden: false, ehFfa: false, classeReuniao: null };
+      if (da.patamar === 'especial_vitorias') return { codigo: 'especial_vitorias', rotulo: 'Time-Graded por faixa de vitórias', ehMaiden: false, ehFfa: false, classeReuniao: null };
+      if (da.patamar === 'base') return { codigo: 'base', rotulo: 'Categoria de base (' + da.nome + ')', ehMaiden: false, ehFfa: false, classeReuniao: da.classeReuniao || null };
+      if (da.patamar === 'masters') return { codigo: 'masters', rotulo: 'Classificação especial Masters (veteranos)', ehMaiden: false, ehFfa: false, classeReuniao: null };
+      if (da.patamar === 'trial') return { codigo: 'trial', rotulo: 'Trial (treino cronometrado)', ehMaiden: false, ehFfa: false, classeReuniao: null };
+      if (da.classeReuniao && p.numero === null) {
+        return { codigo: da.classeReuniao === 'C' ? 'elite' : da.classeReuniao === 'P' ? 'intermediaria' : 'base',
+          rotulo: da.nome + ' (Y Country < P Provincial < C City)', ehMaiden: false, ehFfa: false, classeReuniao: da.classeReuniao };
+      }
+      if (p.familia === 'G' || p.familia === 'GC' || p.familia === 'GP' || p.familia === 'GY' || p.familia === 'MX') {
+        var n = p.numero;
+        if (n === 1) return { codigo: 'elite', rotulo: 'Nível de elite (Grade 1' + sufReuniao + ')', ehMaiden: false, ehFfa: false, classeReuniao: da.classeReuniao || null };
+        if (n >= 2 && n <= 4) return { codigo: 'avancada', rotulo: 'Categoria avançada (Grade ' + n + sufReuniao + ')', ehMaiden: false, ehFfa: false, classeReuniao: da.classeReuniao || null };
+        if (n === 5) return { codigo: 'intermediaria', rotulo: 'Categoria intermediária (Grade 5' + sufReuniao + ')', ehMaiden: false, ehFfa: false, classeReuniao: da.classeReuniao || null };
+        if (n >= 6) return { codigo: 'base', rotulo: 'Categoria de base (Grade ' + n + sufReuniao + ')', ehMaiden: false, ehFfa: false, classeReuniao: da.classeReuniao || null };
+      }
+    }
+    var def = definicao(p.familia, onde);
+    if (!def) return { codigo: 'especial_pista', rotulo: 'Classificação própria da pista', ehMaiden: false, ehFfa: false };
+    if (def.classe === 'aberta') return { codigo: 'elite_aberta', rotulo: 'Nível aberto / elite (' + p.familia + (p.numero !== null ? p.numero : '') + ')', ehMaiden: false, ehFfa: false };
+    if (def.classe === 'trial') return { codigo: 'trial', rotulo: 'Trial (treino)', ehMaiden: false, ehFfa: false };
+    if (def.classe === 'handicap') return { codigo: 'handicap', rotulo: 'Handicap (largada escalonada)', ehMaiden: false, ehFfa: false };
+    if (def.classe === 'novatos' || def.classe === 'filhotes') return { codigo: 'base', rotulo: 'Categoria de entrada (' + def.nome + ')', ehMaiden: false, ehFfa: false };
+    if (def.escada && p.numero !== null) {
+      if (p.numero <= 2) return { codigo: 'topo', rotulo: 'Topo graduado (' + p.familia + p.numero + ')', ehMaiden: false, ehFfa: false };
+      if (p.numero <= 5) return { codigo: 'avancada', rotulo: 'Nível graduado forte (' + p.familia + p.numero + ')', ehMaiden: false, ehFfa: false };
+      if (p.numero <= 7) return { codigo: 'intermediaria', rotulo: 'Nível graduado intermediário (' + p.familia + p.numero + ')', ehMaiden: false, ehFfa: false };
+      return { codigo: 'base', rotulo: 'Nível graduado de base (' + p.familia + p.numero + ')', ehMaiden: false, ehFfa: false };
+    }
+    return { codigo: 'especial', rotulo: typeof def.nome === 'function' ? def.nome(p.numero) : def.nome, ehMaiden: false, ehFfa: false };
+  };
+
+  /** Identifica a região (UK, Irlanda ou Austrália), a pista e o sistema de classificação antes de interpretar categorias.
+      Consulta a convenção própria quando encontra classificações especiais (Maiden, FFA, Time-Graded, Tier 3, Open, Handicap). */
+  grades.regraRegional = function (pais, grade, pista) {
+    var onde = paisDe(pais) || 'GB';
+    var regiaoNome = onde === 'AUS' ? 'Austrália (AU)' : onde === 'IRE' ? 'Irlanda (IE)' : 'Reino Unido (UK)';
+    var pistaTxt = typeof pista === 'string' && pista.trim() ? ' · ' + pista.trim() : '';
+    var p = partes(grade);
+    var def = p.familia ? definicao(p.familia, onde) : null;
+    var pat = grades.patamar(grade, onde);
+
+    if (onde === 'AUS') {
+      if (!p.familia) {
+        return { pais: 'AUS', regiao: regiaoNome, patamar: pat, escalaComparavel: false, escalaEspecial: true,
+          convencao: 'sem_categoria', resumo: regiaoNome + pistaTxt + ': categoria não informada.' };
+      }
+      if (!def) {
+        return { pais: 'AUS', regiao: regiaoNome, patamar: pat, escalaComparavel: false, escalaEspecial: true,
+          convencao: 'propria_pista', resumo: regiaoNome + pistaTxt + ' (' + p.familia + (p.numero !== null ? p.numero : '') + '): classificação especial da pista — sem comparação numérica automática.' };
+      }
+      if (!def.escada) {
+        return { pais: 'AUS', regiao: regiaoNome, patamar: pat, escalaComparavel: false, escalaEspecial: true,
+          convencao: 'especial_nao_graduada', resumo: regiaoNome + pistaTxt + ' (' + p.familia + ' — ' + pat.rotulo + '): convenção especial fora da escada graduada.' };
+      }
+      if (pat.ehMaiden) {
+        return { pais: 'AUS', regiao: regiaoNome, patamar: pat, escalaComparavel: true, escalaEspecial: true,
+          convencao: 'maiden_sem_vitoria', resumo: regiaoNome + pistaTxt + ': Maiden (condição de galgos ainda sem vitórias, abaixo de G7/G6 → G5 → G4–G2 → G1 → FFA).' };
+      }
+      if (pat.ehFfa) {
+        return { pais: 'AUS', regiao: regiaoNome, patamar: pat, escalaComparavel: true, escalaEspecial: true,
+          convencao: 'ffa_elite', resumo: regiaoNome + pistaTxt + ': FFA (categoria de elite, acima de Grade 1 e das demais grades numeradas).' };
+      }
+      if (daEhInvertida(def)) {
+        return { pais: 'AUS', regiao: regiaoNome, patamar: pat, escalaComparavel: true, escalaEspecial: true,
+          convencao: 'time_graded_vitorias', resumo: regiaoNome + pistaTxt + ': Time-Graded por faixa de vitórias (convenção própria: TG5+W > TG1-4W).' };
+      }
+      return { pais: 'AUS', regiao: regiaoNome, patamar: pat, escalaComparavel: true, escalaEspecial: !!def.escalaEspecial,
+        convencao: 'grades_au', resumo: regiaoNome + pistaTxt + ' — ' + pat.rotulo + ' (hierarquia AU: FFA > G1 elite > G2–G4 avançadas > G5 intermediária > G6–G7 base > Maiden; classes C City > P Provincial > Y Country).' };
+    }
+
+    // Reino Unido (GB) e Irlanda (IRE)
+    if (!p.familia) {
+      return { pais: onde, regiao: regiaoNome, patamar: pat, escalaComparavel: false, escalaEspecial: true,
+        convencao: 'sem_categoria', resumo: regiaoNome + pistaTxt + ': categoria não informada.' };
+    }
+    if (!def) {
+      return { pais: onde, regiao: regiaoNome, patamar: pat, escalaComparavel: false, escalaEspecial: true,
+        convencao: 'propria_pista', resumo: regiaoNome + pistaTxt + ' (' + p.familia + (p.numero !== null ? p.numero : '') + '): classificação própria da pista — sem comparação numérica automática.' };
+    }
+    if (!def.escada) {
+      return { pais: onde, regiao: regiaoNome, patamar: pat, escalaComparavel: false, escalaEspecial: true,
+        convencao: 'especial_nao_graduada', resumo: regiaoNome + pistaTxt + ' (' + pat.rotulo + '): classificação especial fora da escada graduada comum.' };
+    }
+    return { pais: onde, regiao: regiaoNome, patamar: pat, escalaComparavel: true, escalaEspecial: false,
+      convencao: 'grades_uk_ie', resumo: regiaoNome + pistaTxt + ' — ' + pat.rotulo + ' (hierarquia UK/IE: menor número = superior, ex.: A1 > A2, A6 > A7).' };
+  };
+
+  function daEhInvertida(def) { return !!(def && def.invertida); }
 
   /** Resumo para a tela de ajuda: uma linha por família. */
   grades.lista = [
@@ -1038,7 +1186,7 @@ details.mais[open] > summary::before { content: "▾ "; }
     { codigo: 'A0–A10 (Irlanda)', explicacao: 'Graduada irlandesa de 4 curvas, na distância padrão de 525 jardas (cerca de 480 m) ou perto dela. A0 é a mais forte; acima dela, só a AA0. No site, A0 e AA0 costumam aparecer como OR.' },
     { codigo: 'S e D (Irlanda)', explicacao: 'Na Irlanda as letras trocam de sentido: S é sprint (2 curvas) e D costuma ser prova longa (em geral, 6 curvas).' },
     { codigo: 'N1–N3 e ON (Irlanda)', explicacao: 'Novatos: galgos em início de carreira. ON é a corrida aberta para novatos (open novice). Em geral, quanto menor o número, mais forte.' },
-    { codigo: 'FFA, G1–G5, MDN (AUS)', explicacao: 'Na Austrália (8 boxes): FFA é o topo da pista; depois vêm G1 a G5 (quanto menor o número, mais forte), RW (poucas vitórias) e MDN (Maiden, sem vitórias).' }
+    { codigo: 'FFA, G1–G7, C/P/Y (AUS)', explicacao: 'Na Austrália: FFA (elite) > G1 (elite) > G2–G4 (avançadas) > G5 (intermediária) > G6–G7 (base) > MDN (Maiden, sem vitórias). Classes de reunião: C (City/Metropolitano) > P (Provincial) > Y (Country/Interior).' }
   ];
 
   // ---------- distância ----------
@@ -5535,8 +5683,9 @@ details.mais[open] > summary::before { content: "▾ "; }
   }
 
   /** Converte categorias variadas da Austrália ('Grade 5', 'Mixed 4/5', 'Free For All', 'Tier 3 - Maiden',
-      'Grade 5 T3', 'TG1-4W', 'TG5+W', '5Y', '4P', 'FF', 'SE', 'X67') nos códigos canônicos da escala AUS
-      em `dominio.js` (FFA, SE, G1..G7, MX1..MX7, TGW1..TGW6, RW, TIER, MDN, MST). */
+      'Grade 5 T3', 'TG1-4W', 'TG5+W', '5C', '5P', '5Y', 'FFAY', 'MP', 'Y/P/C', 'FF', 'SE', 'X67') nos códigos
+      canônicos da escala AUS em `dominio.js` (FFAC/FFA/FFAP/FFAY, SE, GC1..7/G1..7/GP1..7/GY1..7, MX1..7,
+      CLSC/CLSP/CLSY, TGW1..6, RWC/RW/RWP/RWY, TIER, MDNC/MDN/MDNP/MDNY, MST). */
   function normalizarGradeAus(raceClass, gradeCode) {
     var bruto = String(raceClass || gradeCode || '').trim();
     var cod = String(gradeCode || '').trim().toUpperCase();
@@ -5544,9 +5693,14 @@ details.mais[open] > summary::before { content: "▾ "; }
     var s = bruto.toUpperCase();
 
     if (/\bTRIAL\b|^T\d?$/.test(s)) return 'T';
-    if (/\bFREE FOR ALL\b|\bFFA[CPY]?\b|^FF$|\bOPEN\b|\bGROUP\s*(?:[123]|LISTED)\b|\bNON\s*GRADED\b|^NG\b|^NG1/i.test(s) || cod === 'FFA' || cod === 'FF' || cod === 'NG') return 'FFA';
+    var mFfaSuf = /^FFA([CPY])$/.exec(s) || /^FFA([CPY])$/.exec(cod);
+    if (mFfaSuf) return 'FFA' + mFfaSuf[1];
+    if (/\bFREE FOR ALL\b|\bFFA\b|^FF$|\bOPEN\b|\bGROUP\s*(?:[123]|LISTED)\b|\bNON\s*GRADED\b|^NG\b|^NG1/i.test(s) || cod === 'FFA' || cod === 'FF' || cod === 'NG') return 'FFA';
     if (/^SE$|\bSPECIAL\s*EVENT\b/i.test(s) || cod === 'SE') return 'SE';
-    if (/\bMAIDEN\b|^M[CPY]?$|^MDN$|^J\/M$/i.test(s) || /\bMAIDEN\b/i.test(bruto) || cod === 'M' || cod === 'MDN') return 'MDN';
+
+    var mMdnSuf = /^(?:M|MDN)([CPY])$/.exec(s) || /^(?:M|MDN)([CPY])$/.exec(cod);
+    if (mMdnSuf) return 'MDN' + mMdnSuf[1];
+    if (/\bMAIDEN\b|^M$|^MDN$|^J\/M$/i.test(s) || /\bMAIDEN\b/i.test(bruto) || cod === 'M' || cod === 'MDN') return 'MDN';
     if (/\bMASTERS\b|^M[1-5]$|^M[1-3]\/M[2-3]|^MI4\/5MA|\bFTAMA\b/i.test(s)) return 'MST';
 
     // Time-Graded por número de vitórias (SA: TG1-4W vs TG5+W -> maior nº de vitórias = mais forte)
@@ -5556,15 +5710,31 @@ details.mais[open] > summary::before { content: "▾ "; }
     // Reuniões de acesso (Tier 3 / Bottom Up / Rank Limit) ficam abaixo da Grade 5 regular
     if (/\bTIER\s*3\b|\bT3\b|\bBOTTOM\s*UP\b|\bRANK\s*LIMIT\b/i.test(s)) return 'TIER';
 
-    if (/\bRESTRICTED\s*WIN\b|\bR\/W\b|\bNOVICE\b|^NOV$/i.test(s) || cod === 'NOV' || cod === 'RW') return 'RW';
+    var mNovSuf = /^(?:NOV|RW)([CPY])$/.exec(s) || /^(?:NOV|RW)([CPY])$/.exec(cod);
+    if (mNovSuf) return 'RW' + mNovSuf[1];
+    if (/\bRESTRICTED\s*WIN\b|\bR\/W\b|\bNOVICE\b|^NOV$|^RW$/i.test(s) || cod === 'NOV' || cod === 'RW') return 'RW';
 
     var mMix = /(?:MIXED(?:\s+GRADE)?|MX|X)\s*([1-7])\s*[\/&-]\s*([1-7])/i.exec(s) || /^([1-7])\s*\/\s*([1-7])(?:\s*\/\s*[1-7])?$/.exec(s) || /^X([1-7])([1-7])$/.exec(cod || s);
     if (mMix) return 'MX' + Math.min(Number(mMix[1]), Number(mMix[2]));
     if (/^M\/6$|^6\/M$/.test(s)) return 'MX6';
     if (/^5\/M$|^M\/5$|^MX$/.test(s)) return 'MX5';
 
-    var mGrade = /\b(?:GRADE|CLASS)\s*([1-7])\b/i.exec(s) || /^([1-7])[CPY]?$/.exec(s) || /^[GP]([1-7])[CPY]?$/.exec(s) || /^TG([1-7])$/.exec(s) || /^([1-7])[CPY]?$/.exec(cod);
+    // Grades com sigla de classe australiana: Y (Country/Interior) < P (Provincial) < C (City/Metropolitano)
+    var mGrSuf = /^G?([1-7])([CPY])$/.exec(s) || /^G([CPY])([1-7])$/.exec(s) || /^G?([1-7])([CPY])$/.exec(cod);
+    if (mGrSuf) {
+      var ehLetraPrimeiro = /^[CPY]$/.test(mGrSuf[1]);
+      var numG = ehLetraPrimeiro ? mGrSuf[2] : mGrSuf[1];
+      var clsG = ehLetraPrimeiro ? mGrSuf[1] : mGrSuf[2];
+      return 'G' + clsG + numG;
+    }
+
+    var mGrade = /\b(?:GRADE|CLASS)\s*([1-7])\b/i.exec(s) || /^([1-7])$/.exec(s) || /^G([1-7])$/.exec(s) || /^TG([1-7])$/.exec(s) || /^([1-7])$/.exec(cod);
     if (mGrade) return 'G' + mGrade[1];
+
+    // Siglas puras de nível de reunião (Y = Country/Interior < P = Provincial < C = City/Metropolitano)
+    if (/^(?:C|CITY|CLSC)$/.test(s) || cod === 'C') return 'CLSC';
+    if (/^(?:P|PROVINCIAL|CLSP)$/.test(s) || cod === 'P') return 'CLSP';
+    if (/^(?:Y|COUNTRY|CLSY)$/.test(s) || cod === 'Y') return 'CLSY';
 
     var limpo = s.replace(/[^A-Z0-9]/g, '').slice(0, 6);
     return limpo || null;
@@ -8404,12 +8574,21 @@ details.mais[open] > summary::before { content: "▾ "; }
 
   function resumirCategoria(corrida, caoAn, partProt) {
     var grHoje = corrida.grade || '–';
+    var pais = corrida.pais || 'GB';
+    var patHoje = G.motor.grades && G.motor.grades.patamar ? G.motor.grades.patamar(grHoje, pais) : null;
+    var rotBase = grHoje;
+    if (pais === 'AUS' && patHoje) {
+      if (patHoje.ehMaiden) rotBase = grHoje + ' [Maiden s/ vitórias]';
+      else if (patHoje.ehFfa) rotBase = grHoje + ' [FFA Elite]';
+    }
     var mov = caoAn ? caoAn.movimentoGrade : (partProt && partProt.categoria && partProt.categoria.movimento);
     var ant = caoAn ? caoAn.gradeAnterior : (partProt && partProt.categoria && partProt.categoria.anterior);
-    if (mov === 'desce' && ant) return grHoje + ' (↓ desce de ' + ant + ')';
-    if (mov === 'sobe' && ant) return grHoje + ' (↑ sobe de ' + ant + ')';
-    if (ant && ant === grHoje) return grHoje + ' (mantém)';
-    return grHoje;
+    var patAnt = ant && G.motor.grades && G.motor.grades.patamar ? G.motor.grades.patamar(ant, pais) : null;
+    var antRot = ant && pais === 'AUS' && patAnt && patAnt.ehMaiden ? (ant + ' Maiden') : ant;
+    if (mov === 'desce' && ant) return rotBase + ' (↓ desce de ' + antRot + ')';
+    if (mov === 'sobe' && ant) return rotBase + ' (↑ sobe de ' + antRot + ')';
+    if (ant && ant === grHoje) return rotBase + ' (mantém)';
+    return rotBase;
   }
 
   function resumirAdaptacaoTrap(corrida, caoAn, partProt) {
@@ -8431,7 +8610,10 @@ details.mais[open] > summary::before { content: "▾ "; }
   function resumirPontosFortesFracos(corrida, caoAn, partProt, perfil, rankSplit) {
     var fortes = [], fracos = [];
     if (caoAn.movimentoGrade === 'desce' && caoAn.gradeAnterior) {
-      fortes.push('desce de ' + caoAn.gradeAnterior + ' para ' + corrida.grade);
+      fortes.push('desce de ' + caoAn.gradeAnterior + '→' + corrida.grade + ' (enfrenta adversários de nível inferior)');
+    } else if (partProt && partProt.categoria && partProt.categoria.correuSuperior && partProt.categoria.correuSuperior.n >= 2 &&
+               (partProt.categoria.correuSuperior.posMedia === null || partProt.categoria.correuSuperior.posMedia <= 3.6)) {
+      fortes.push('experiência competitiva em categoria superior (' + partProt.categoria.correuSuperior.n + 'x)');
     }
     if (rankSplit === 1 && caoAn.splitMed) {
       fortes.push('melhor split (' + fmtT(caoAn.splitMed) + ')');
@@ -8469,7 +8651,7 @@ details.mais[open] > summary::before { content: "▾ "; }
       fracos.push('queda recente de rendimento');
     }
     if (caoAn.movimentoGrade === 'sobe' && caoAn.gradeAnterior) {
-      fracos.push('sobe de categoria (' + caoAn.gradeAnterior + '→' + corrida.grade + ')');
+      fracos.push('sobe de ' + caoAn.gradeAnterior + '→' + corrida.grade + ' (enfrenta adversários de nível superior)');
     }
     if (partProt && partProt.remarks && partProt.remarks.comProblema >= 3) {
       fracos.push('trânsito frequente (' + partProt.remarks.comProblema + '/' + partProt.remarks.de + ')');
@@ -8503,7 +8685,11 @@ details.mais[open] > summary::before { content: "▾ "; }
     var rankSplit = Object.create(null);
     comSplit.forEach(function (d, idx) { rankSplit[d.trap] = idx + 1; });
 
-    // A. Identificação da corrida
+    // A. Identificação da corrida + Regra Obrigatória de Identificação Regional de Categoria
+    var regraCat = G.motor.grades && G.motor.grades.regraRegional
+      ? G.motor.grades.regraRegional(corrida.pais || 'GB', corrida.grade, corrida.pista)
+      : { resumo: (ehAus ? 'Austrália (AU): FFA > G1 > G2–G4 > G5 > G6–G7 > Maiden' : 'UK/IE: menor número = categoria superior'), patamar: { rotulo: corrida.grade || '–' } };
+
     var identificacao = {
       pista: corrida.pista || 'Pista',
       pais: corrida.pais || 'GB',
@@ -8513,10 +8699,12 @@ details.mais[open] > summary::before { content: "▾ "; }
       rotuloDistancia: infoDist.rotulo || infoDist.classe || '',
       ehSprint: ehSprint,
       categoria: corrida.grade || '–',
+      patamarCategoria: regraCat.patamar ? regraCat.patamar.rotulo : (corrida.grade || '–'),
+      regraCategoria: regraCat.resumo,
       participantesAtivos: ativosAn.length
     };
 
-    // B. Análise dos participantes (Tabela oficial)
+    // B. Análise dos participantes (Tabela oficial + nível competitivo por categoria)
     var perfilPorTrap = Object.create(null);
     var tabelaParticipantes = ativosAn.map(function (d) {
       var pp = partProtPorTrap[d.trap] || null;
@@ -8528,6 +8716,13 @@ details.mais[open] > summary::before { content: "▾ "; }
       var pf = resumirPontosFortesFracos(corrida, d, pp, perfil, rankSplit[d.trap] || null);
       var melhorTempo = d.melhor || (pp && pp.tempos && pp.tempos.melhor) || null;
       var splitVal = d.splitMed || (pp && pp.largada && pp.largada.splitMed) || null;
+      var catProt = pp && pp.categoria ? pp.categoria : {};
+      var nSup = catProt.correuSuperior ? (catProt.correuSuperior.n || 0) : 0;
+      var nInf = catProt.correuInferior ? (catProt.correuInferior.n || 0) : 0;
+      var difDeg = (G.motor.grades && G.motor.grades.diferencaDegraus && d.gradeAnterior && corrida.grade)
+        ? G.motor.grades.diferencaDegraus(d.gradeAnterior, corrida.grade, corrida.pais, corrida.pais)
+        : 0;
+      var indiceCat = (typeof difDeg === 'number' ? difDeg : 0) + 0.35 * nSup - 0.30 * nInf;
 
       return {
         trap: d.trap,
@@ -8535,7 +8730,14 @@ details.mais[open] > summary::before { content: "▾ "; }
         nome: d.nome || (rotTrap + ' ' + d.trap),
         sexo: d.sexo || (pp && pp.sexo) || null,
         categoria: resumirCategoria(corrida, d, pp),
+        gradeAnterior: d.gradeAnterior || null,
         desceCategoria: d.movimentoGrade === 'desce',
+        sobeCategoria: d.movimentoGrade === 'sobe',
+        enfrentaNivelInferior: d.movimentoGrade === 'desce',
+        enfrentaNivelSuperior: d.movimentoGrade === 'sobe',
+        correuSuperiorN: nSup,
+        correuInferiorN: nInf,
+        indiceNivelCategoria: Math.round(indiceCat * 100) / 100,
         melhorTempo: melhorTempo,
         melhorTempoFmt: fmtT(melhorTempo),
         tempoProjetado: pp && typeof pp.muTecnico === 'number' ? pp.muTecnico : d.mu,
@@ -8598,13 +8800,35 @@ details.mais[open] > summary::before { content: "▾ "; }
       }
     }
 
+    // Comparação de nível competitivo por categoria entre participantes
+    var descemLista = tabelaParticipantes.filter(function (x) { return x.enfrentaNivelInferior; });
+    var sobemLista = tabelaParticipantes.filter(function (x) { return x.enfrentaNivelSuperior; });
+    var comBagagemSup = tabelaParticipantes.filter(function (x) { return !x.enfrentaNivelInferior && x.correuSuperiorN >= 2; });
+    var partesCat = [];
+    if (descemLista.length) {
+      partesCat.push('Enfrentam adversários de nível inferior (queda de categoria): ' +
+        descemLista.map(function (x) { return '#' + x.trap + ' ' + x.nome + ' (' + x.gradeAnterior + '→' + corrida.grade + ')'; }).join(', ') + '.');
+    }
+    if (sobemLista.length) {
+      partesCat.push('Enfrentam adversários de nível superior (subida de categoria): ' +
+        sobemLista.map(function (x) { return '#' + x.trap + ' ' + x.nome + ' (' + x.gradeAnterior + '→' + corrida.grade + ')'; }).join(', ') + '.');
+    }
+    if (comBagagemSup.length) {
+      partesCat.push('Bagagem recente em nível superior: ' +
+        comBagagemSup.map(function (x) { return '#' + x.trap + ' ' + x.nome + ' (' + x.correuSuperiorN + 'x acima)'; }).join(', ') + '.');
+    }
+    var resumoCategoria = partesCat.length
+      ? partesCat.join(' ')
+      : 'Todos os participantes vêm do mesmo patamar competitivo (' + (corrida.grade || 'sem mudança de categoria') + ').';
+
     var dinamicaProvavel = {
       quemLargaMelhor: quemLargaMelhor,
       quemAssumeLideranca: quemAssumeLideranca,
       quemRecupera: quemRecupera,
       quemPerde: quemPerde,
       interferenciasCurvas: conflitosTxt,
-      notaGeneroSprint: notaGeneroSprint
+      notaGeneroSprint: notaGeneroSprint,
+      resumoCategoria: resumoCategoria
     };
 
     // D. Classificação prevista (formato exato Seção 9: "1º — Trap X — Nome do galgo")
@@ -8615,7 +8839,9 @@ details.mais[open] > summary::before { content: "▾ "; }
       var tp = tabPorTrap[o.trap] || {};
       var motivos = [];
       if (tp.perfil && tp.perfilCodigo !== 'SEM_EVIDENCIA') motivos.push('perfil ' + tp.perfil);
-      if (tp.desceCategoria) motivos.push('descida de categoria');
+      if (tp.desceCategoria) motivos.push('desce de ' + tp.gradeAnterior + '→' + corrida.grade + ' (nível inferior hoje)');
+      else if (tp.sobeCategoria) motivos.push('sobe de ' + tp.gradeAnterior + '→' + corrida.grade + ' (nível superior hoje)');
+      else if (tp.correuSuperiorN >= 2) motivos.push(tp.correuSuperiorN + 'x recentes em nível superior');
       if (o.justificativaCurta) motivos.push(o.justificativaCurta);
       return {
         posicao: o.posPrevista,
@@ -8661,6 +8887,14 @@ details.mais[open] > summary::before { content: "▾ "; }
       var justPartes = [];
       if (tpFav.perfilCodigo && tpFav.perfilCodigo !== 'SEM_EVIDENCIA') {
         justPartes.push('#' + av.a.trap + ' ' + av.a.nome + ' (' + tpFav.perfil + (tpAdv.perfilCodigo && tpAdv.perfilCodigo !== 'SEM_EVIDENCIA' ? ' vs ' + tpAdv.perfil + ' de #' + av.b.trap : '') + ')');
+      }
+      if (tpFav.desceCategoria && !tpAdv.desceCategoria) {
+        justPartes.push('Vantagem de categoria: #' + av.a.trap + ' cai de ' + tpFav.gradeAnterior + '→' + corrida.grade + ' enfrentando nível inferior' +
+          (tpAdv.sobeCategoria ? ', enquanto #' + av.b.trap + ' sobe de ' + tpAdv.gradeAnterior + '→' + corrida.grade : ''));
+      } else if (!tpFav.sobeCategoria && tpAdv.sobeCategoria) {
+        justPartes.push('Vantagem de categoria: #' + av.b.trap + ' sobe de ' + tpAdv.gradeAnterior + '→' + corrida.grade + ' enfrentando nível superior');
+      } else if ((tpFav.indiceNivelCategoria - tpAdv.indiceNivelCategoria) >= 0.7) {
+        justPartes.push('Maior bagagem competitiva recente em categorias superiores de #' + av.a.trap);
       }
       if (av.vantagemPrincipal) justPartes.push(av.vantagemPrincipal.replace(/\.$/, ''));
       if (av.influenciaCorrida) justPartes.push(av.influenciaCorrida.replace(/\.$/, ''));
@@ -8729,11 +8963,12 @@ details.mais[open] > summary::before { content: "▾ "; }
     var evitarCorrida = motivosEvitar.length > 0 && (confBase === 'baixa' || !melhorAvb || corrida.handicap);
     var grauConfiancaGeral = evitarCorrida ? 'Baixa' : (confBase === 'alta' && melhorAvb && melhorAvb.forca === 'forte') ? 'Alta' : 'Moderada';
 
-    // Melhor oportunidade de Top 3: entre os 3 primeiros, quem combina maior pTop3 com menor exposição a conflito/perda
+    // Melhor oportunidade de Top 3: combina pTop3, vantagem de categoria (desce = bônus, sobe = cautela) e baixa perda de posição
     var candidatosTop3 = top3Analytics.slice().sort(function (a, b) {
-      var penA = (tabPorTrap[a.trap] && tabPorTrap[a.trap].perfilCodigo === 'PERDEDOR_POSICAO') ? 0.08 : 0;
-      var penB = (tabPorTrap[b.trap] && tabPorTrap[b.trap].perfilCodigo === 'PERDEDOR_POSICAO') ? 0.08 : 0;
-      return ((b.pTop3 || 0) - penB) - ((a.pTop3 || 0) - penA);
+      var ta = tabPorTrap[a.trap] || {}, tb = tabPorTrap[b.trap] || {};
+      var ajA = (ta.perfilCodigo === 'PERDEDOR_POSICAO' ? -0.08 : 0) + (ta.desceCategoria ? 0.03 : ta.sobeCategoria ? -0.025 : 0);
+      var ajB = (tb.perfilCodigo === 'PERDEDOR_POSICAO' ? -0.08 : 0) + (tb.desceCategoria ? 0.03 : tb.sobeCategoria ? -0.025 : 0);
+      return ((b.pTop3 || 0) + ajB) - ((a.pTop3 || 0) + ajA);
     });
     var melhorOpTop3 = candidatosTop3[0] || null;
     var primeiro = classificacaoPrevista[0] || null;
@@ -8782,7 +9017,8 @@ details.mais[open] > summary::before { content: "▾ "; }
     L.push('- Pista: ' + id.pista + ' (' + (id.pais === 'AUS' ? 'Austrália' : id.pais === 'IRE' ? 'Irlanda' : 'Reino Unido') + ')');
     L.push('- Número da corrida: ' + (id.numero ? 'Corrida ' + id.numero : '–'));
     L.push('- Distância: ' + (id.distancia ? id.distancia + ' m' + (id.rotuloDistancia ? ' (' + id.rotuloDistancia + ')' : '') : '–'));
-    L.push('- Categoria: ' + id.categoria);
+    L.push('- Categoria: ' + id.categoria + (id.patamarCategoria && id.patamarCategoria !== id.categoria ? ' (' + id.patamarCategoria + ')' : ''));
+    L.push('- Regra regional de categoria: ' + id.regraCategoria);
     L.push('- Quantidade de participantes: ' + id.participantesAtivos);
 
     L.push('');
@@ -8800,6 +9036,7 @@ details.mais[open] > summary::before { content: "▾ "; }
     L.push('- Quem pode recuperar posições: ' + an.dinamica.quemRecupera);
     L.push('- Quais galgos podem perder posições: ' + an.dinamica.quemPerde);
     L.push('- Interferências nas curvas: ' + an.dinamica.interferenciasCurvas.join(' '));
+    L.push('- Nível competitivo & categoria: ' + an.dinamica.resumoCategoria);
     if (an.dinamica.notaGeneroSprint) L.push('- Gênero e sprint: ' + an.dinamica.notaGeneroSprint);
 
     L.push('');
@@ -9178,7 +9415,7 @@ details.mais[open] > summary::before { content: "▾ "; }
       notaDistancia = 'Sobe de distância hoje frente ao histórico recente em provas mais curtas — exige confirmar fôlego nos metros finais.';
     }
 
-    // 5. Categoria (Seção 5 — complementar!)
+    // 5. Categoria (hierarquia AU: FFA elite > G1 elite > G2–G4 avançadas > G5 intermediária > G6–G7 base > Maiden sem vitórias)
     var naGrade = oficiais.filter(function (r) { return gradeHoje && r.grade === gradeHoje; });
     var supRuns = oficiais.slice(0, 8).filter(function (r) {
       return r.grade && gradeHoje && G.motor.grades && G.motor.grades.comparar(r.grade, gradeHoje, 'AUS', 'AUS') === 'desce';
@@ -9186,6 +9423,10 @@ details.mais[open] > summary::before { content: "▾ "; }
     var infRuns = oficiais.slice(0, 8).filter(function (r) {
       return r.grade && gradeHoje && G.motor.grades && G.motor.grades.comparar(r.grade, gradeHoje, 'AUS', 'AUS') === 'sobe';
     });
+    var supPosList = supRuns.filter(function (r) { return r.pos >= 1 && r.pos <= 8; }).map(function (r) { return r.pos; });
+    var infPosList = infRuns.filter(function (r) { return r.pos >= 1 && r.pos <= 8; }).map(function (r) { return r.pos; });
+    var supPosMed = supPosList.length ? arred2(u.media(supPosList)) : null;
+    var infPosMed = infPosList.length ? arred2(u.media(infPosList)) : null;
 
     // 6. Remarks verificados (Seção 9 — sem inventar códigos!)
     var obsPreenchidas = oficiais.slice(0, 6).filter(function (r) { return r.obs && String(r.obs).trim() !== ''; });
@@ -9245,7 +9486,9 @@ details.mais[open] > summary::before { content: "▾ "; }
         naGradeN: naGrade.length,
         naGradeVit: naGrade.filter(function (r) { return r.pos === 1; }).length,
         superiorN: supRuns.length,
-        inferiorN: infRuns.length
+        superiorPosMedia: supPosMed,
+        inferiorN: infRuns.length,
+        inferiorPosMedia: infPosMed
       },
       remarks: {
         observadas: obsPreenchidas.length,
@@ -9481,14 +9724,35 @@ details.mais[open] > summary::before { content: "▾ "; }
       lid.deltaDinamica -= 0.02;
     }
 
-    // Consolida muTecnico final (já incorporando Nível 1/2/3 e Pilar 1 de `modelo.js` + ajuste fino de dinâmica/sustentação)
+    var regraCatAus = G.motor.grades && G.motor.grades.regraRegional
+      ? G.motor.grades.regraRegional('AUS', corrida.grade, corrida.pista)
+      : { escalaComparavel: true };
+
+    // Consolida muTecnico final (incorporando Nível 1/2/3, Pilar 1, dinâmica/sustentação e vantagem competitiva de categoria AU)
     ativos.forEach(function (p) {
       if (p.aus.resistencia.perfil === 'larga bem mas perde rendimento' && infoDist.classe !== 'sprint') {
         p.deltaDinamica += 0.025;
       } else if (p.aus.resistencia.perfil === 'recuperador' && conflitosGerais.length >= 1 && !ehReta) {
         p.deltaDinamica -= 0.02;
       }
-      p.deltaDinamica = Math.max(-0.06, Math.min(0.06, arred3(p.deltaDinamica)));
+      var dCat = 0;
+      if (regraCatAus.escalaComparavel && p.aus && p.aus.categoria) {
+        var catA = p.aus.categoria;
+        var difDegAus = (G.motor.grades && G.motor.grades.diferencaDegraus && catA.anterior && catA.atual)
+          ? G.motor.grades.diferencaDegraus(catA.anterior, catA.atual, 'AUS', 'AUS')
+          : null;
+        if (catA.movimento === 'desce') {
+          dCat -= (difDegAus !== null && difDegAus >= 2) ? 0.024 : 0.016;
+          if (catA.superiorN >= 2 && catA.superiorPosMedia !== null && catA.superiorPosMedia <= 3.6) dCat -= 0.008;
+        } else if (catA.movimento === 'sobe') {
+          dCat += (difDegAus !== null && difDegAus <= -2) ? 0.024 : 0.016;
+          if (catA.inferiorN >= 2 && catA.inferiorPosMedia !== null && catA.inferiorPosMedia >= 3.8) dCat += 0.008;
+        } else if (catA.superiorN >= 2 && catA.superiorPosMedia !== null && catA.superiorPosMedia <= 3.3) {
+          dCat -= 0.010;
+        }
+      }
+      p.deltaCategoria = Math.max(-0.032, Math.min(0.032, arred3(dCat)));
+      p.deltaDinamica = Math.max(-0.07, Math.min(0.07, arred3(p.deltaDinamica + p.deltaCategoria)));
       p.muTecnico = typeof p.caoAnalise.mu === 'number' ? arred3(p.caoAnalise.mu + p.deltaDinamica) : 999;
       p.sigma = typeof p.caoAnalise.sigma === 'number' && p.caoAnalise.sigma > 0 ? p.caoAnalise.sigma : 0.35;
     });
@@ -9597,12 +9861,15 @@ details.mais[open] > summary::before { content: "▾ "; }
           : 'Amostra curta de parciais PIR (' + a.resistencia.nPir + ') para cravar resistência.';
       if (a.resistencia.notaDistancia) txtRes += ' ' + a.resistencia.notaDistancia;
 
-      var movCat = a.categoria.movimento === 'desce' ? 'cai de categoria (' + a.categoria.anterior + ' → ' + a.categoria.atual + ')'
-        : a.categoria.movimento === 'sobe' ? 'sobe de categoria (' + a.categoria.anterior + ' → ' + a.categoria.atual + ')'
-        : a.categoria.anterior ? 'mantém categoria (' + a.categoria.atual + ')' : 'categoria ' + (a.categoria.atual || '–');
-      var txtCat = 'Complementar: ' + movCat +
+      var patHojeAus = G.motor.grades && G.motor.grades.patamar ? G.motor.grades.patamar(a.categoria.atual, 'AUS') : null;
+      var patAntAus = a.categoria.anterior && G.motor.grades && G.motor.grades.patamar ? G.motor.grades.patamar(a.categoria.anterior, 'AUS') : null;
+      var movCat = a.categoria.movimento === 'desce' ? 'queda de nível (' + a.categoria.anterior + ' → ' + a.categoria.atual + ', enfrentando adversários de nível inferior)'
+        : a.categoria.movimento === 'sobe' ? 'subida de nível (' + a.categoria.anterior + ' → ' + a.categoria.atual + ', enfrentando adversários de nível superior' + (patAntAus && patAntAus.ehMaiden ? ' após sair da condição Maiden sem vitórias' : '') + ')'
+        : a.categoria.anterior ? 'mantém categoria (' + a.categoria.atual + (patHojeAus ? ' — ' + patHojeAus.rotulo : '') + ')' : 'categoria ' + (a.categoria.atual || '–') + (patHojeAus ? ' (' + patHojeAus.rotulo + ')' : '');
+      var txtCat = 'Hierarquia AU: ' + movCat +
         (a.categoria.naGradeN > 0 ? ' · nesta classe: ' + a.categoria.naGradeVit + '/' + a.categoria.naGradeN + ' vitórias' : '') +
-        (a.categoria.superiorN > 0 ? ' · ' + a.categoria.superiorN + 'x contra nível superior' : '') + '.';
+        (a.categoria.superiorN > 0 ? ' · ' + a.categoria.superiorN + 'x contra nível superior' : '') +
+        (a.categoria.inferiorN > 0 ? ' · ' + a.categoria.inferiorN + 'x em nível inferior' : '') + '.';
 
       var txtReg = (comp.desvioN1 !== null ? 'Consistência de relógio ±' + fmtT(comp.desvioN1) + ' s' : 'Consistência ainda sem amostra Nível 1 suficiente') +
         (d.tendencia !== null ? (d.tendencia <= -0.06 ? ' · tempos em evolução (' + d.tendencia.toFixed(2) + ' s/corrida)' : d.tendencia >= 0.06 ? ' · tempos em queda de rendimento (+' + d.tendencia.toFixed(2) + ' s/corrida)' : ' · ritmo estável') : '') +
@@ -9637,7 +9904,18 @@ details.mais[open] > summary::before { content: "▾ "; }
         comparabilidade: comp,
         destaqueTempoPosicao: p.destaqueTempoPosicao,
         alertaVitoriaFraca: p.alertaVitoriaFraca,
-        categoria: { leitura: txtCat, movimento: a.categoria.movimento },
+        categoria: {
+          leitura: txtCat,
+          atual: a.categoria.atual,
+          anterior: a.categoria.anterior,
+          movimento: a.categoria.movimento,
+          enfrentaNivelInferior: a.categoria.movimento === 'desce',
+          enfrentaNivelSuperior: a.categoria.movimento === 'sobe',
+          deltaCategoria: p.deltaCategoria || 0,
+          regraRegional: regraCatAus,
+          correuSuperior: { n: a.categoria.superiorN, posMedia: a.categoria.superiorPosMedia },
+          correuInferior: { n: a.categoria.inferiorN, posMedia: a.categoria.inferiorPosMedia }
+        },
         tempos: { leitura: txtTempos, melhor: comp.melhorN1, nivel: comp.nivel },
         largada: { leitura: txtSplit, splitMed: a.splits.splitMed, posCurva1: a.resistencia.mediaIni },
         percurso: {
@@ -11367,6 +11645,16 @@ details.mais[open] > summary::before { content: "▾ "; }
       posMedia: supPos.length ? arred2(u.media(supPos)) : null
     };
 
+    var infRuns = comp.slice(0, 8).filter(function (r) {
+      if (!r.grade || !gradeHoje || !G.motor.grades) return false;
+      return G.motor.grades.comparar(r.grade, gradeHoje, paisHoje, paisHoje) === 'sobe';
+    });
+    var infPos = infRuns.filter(function (r) { return r.pos >= 1 && r.pos <= 8; }).map(function (r) { return r.pos; });
+    var correuInferior = {
+      n: infRuns.length,
+      posMedia: infPos.length ? arred2(u.media(infPos)) : null
+    };
+
     // 2. Evolução nas curvas (Bends) e finalização/resistência nas comparáveis recentes (ou últimas oficiais na falta)
     var basePercurso = compRecentes.length >= 2 ? compRecentes : oficiais.slice(0, 6);
     var iniList = [], fimCurvaList = [], ganhoCurvasList = [], ganhoRetaList = [], ganhoTotList = [];
@@ -11478,6 +11766,7 @@ details.mais[open] > summary::before { content: "▾ "; }
       comp: comp,
       naClasse: naClasse,
       correuSuperior: correuSuperior,
+      correuInferior: correuInferior,
       largada: {
         splitMed: caoAnalise.splitMed,
         melhorSplit: melhorSplit,
@@ -11696,7 +11985,12 @@ details.mais[open] > summary::before { content: "▾ "; }
       campoCronoUk.alertasPicoIsolado.forEach(function (pi) { trapsPicoIsoUk[pi.trap] = pi; });
     }
 
-    // Ajustes táticos leves de sustentação × distância (Seção 3.2: em sprint split pesa, mas precisa sustentar; em padrão/longa perder força no fim custa caro)
+    // Regra obrigatória de categoria UK/IE (menor número = categoria superior; valida escalas especiais antes de ajustar)
+    var regraCatUk = G.motor.grades && G.motor.grades.regraRegional
+      ? G.motor.grades.regraRegional(corrida.pais || 'GB', corrida.grade)
+      : { escalaComparavel: true };
+
+    // Ajustes táticos leves de sustentação × distância + impacto regional da categoria (Classificação, AVBs e Top 3)
     ativos.forEach(function (p) {
       var perc = p.hist.percurso;
       if (perc.perfilRitmo === 'ponteiro que perde força') {
@@ -11707,7 +12001,25 @@ details.mais[open] > summary::before { content: "▾ "; }
       }
       if (trapsPotencialUk[p.trap]) p.deltaDinamica -= 0.015;
       if (trapsPicoIsoUk[p.trap]) p.deltaDinamica += 0.015;
-      p.deltaDinamica = Math.max(-0.06, Math.min(0.06, arred3(p.deltaDinamica)));
+
+      var dCat = 0;
+      if (regraCatUk.escalaComparavel && p.caoAnalise) {
+        var movC = p.caoAnalise.movimentoGrade;
+        var difDeg = (G.motor.grades && G.motor.grades.diferencaDegraus && p.caoAnalise.gradeAnterior && corrida.grade)
+          ? G.motor.grades.diferencaDegraus(p.caoAnalise.gradeAnterior, corrida.grade, corrida.pais || 'GB', corrida.pais || 'GB')
+          : null;
+        if (movC === 'desce') {
+          dCat -= (difDeg !== null && difDeg >= 2) ? 0.024 : 0.016;
+          if (p.hist.correuSuperior.n >= 2 && p.hist.correuSuperior.posMedia !== null && p.hist.correuSuperior.posMedia <= 3.5) dCat -= 0.008;
+        } else if (movC === 'sobe') {
+          dCat += (difDeg !== null && difDeg <= -2) ? 0.024 : 0.016;
+          if (p.hist.correuInferior && p.hist.correuInferior.n >= 2 && p.hist.correuInferior.posMedia !== null && p.hist.correuInferior.posMedia >= 3.8) dCat += 0.008;
+        } else if (p.hist.correuSuperior.n >= 2 && p.hist.correuSuperior.posMedia !== null && p.hist.correuSuperior.posMedia <= 3.3) {
+          dCat -= 0.010;
+        }
+      }
+      p.deltaCategoria = Math.max(-0.032, Math.min(0.032, arred3(dCat)));
+      p.deltaDinamica = Math.max(-0.07, Math.min(0.07, arred3(p.deltaDinamica + p.deltaCategoria)));
       p.muTecnico = typeof p.caoAnalise.mu === 'number' ? arred3(p.caoAnalise.mu + p.deltaDinamica) : 999;
       p.sigma = typeof p.caoAnalise.sigma === 'number' && p.caoAnalise.sigma > 0 ? p.caoAnalise.sigma : 0.35;
     });
@@ -11855,7 +12167,11 @@ details.mais[open] > summary::before { content: "▾ "; }
         sexo: p.sexo, sexoTxt: p.sexoTxt, idadeMeses: p.idadeMeses, faixaEtaria: p.faixaEtaria,
         categoria: {
           atual: corrida.grade, anterior: d.gradeAnterior, movimento: mov,
-          naClasse: h.naClasse, correuSuperior: h.correuSuperior, leitura: txtCat
+          enfrentaNivelInferior: mov === 'desce',
+          enfrentaNivelSuperior: mov === 'sobe',
+          deltaCategoria: p.deltaCategoria || 0,
+          regraRegional: regraCatUk,
+          naClasse: h.naClasse, correuSuperior: h.correuSuperior, correuInferior: h.correuInferior, leitura: txtCat
         },
         tempos: {
           nComp: d.nComp || 0, nTotal: d.nTotal || 0, fonteTempo: d.fonteTempo,
@@ -15309,6 +15625,217 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
 })(window.G);
 
 /* ===== ui/pag-corrida.js ===== */
+// Mesmo validador no painel e na CLI. O arquivo só contém eventos AvB.
+(function () {
+  'use strict';
+  const esquema='avb-1', chave='galgos:historico:avb-1';
+  const vazio=()=>({schema:esquema,quotes:[],results:[]});
+  const id=q=>JSON.stringify([q.e,q.a,q.b]);
+  function exigir(ok, texto) { if (!ok) throw Error(texto); }
+  const texto=(v,n=120)=>typeof v==='string' && v.length>0 && v.length<=n && v.trim()===v && !/[\x00-\x1f]/.test(v);
+  const tempo=t=>Number.isSafeInteger(t) && t>1e12 && t<4e12;
+  const odd=n=>Number.isFinite(n) && n>1 && n<10000;
+  function campos(o, lista) {
+    const keys=lista.split(' ');
+    exigir(o && Object.keys(o).length===keys.length && keys.every(k=>Object.hasOwn(o,k)), 'Campos inválidos.');
+    return Object.fromEntries(keys.map(k=>[k,o[k]]));
+  }
+  function mesclar(arquivos, agora=Date.now()) {
+    const j=vazio(), pares=new Map(), ultimos=new Map(), apurados=new Map(), eventos=new Map();
+    const cotacoes=[], resultados=[];
+    for (const file of arquivos) {
+      exigir(file && file.schema===esquema && Array.isArray(file.quotes) && Array.isArray(file.results), 'Esperado arquivo AvB v1.');
+      for (const q of file.quotes) cotacoes.push(campos(q,'e pista data start a b ia ib p modelo book t oa ob close'));
+      for (const r of file.results) resultados.push(campos(r,'e a b ia ib t y reason'));
+    }
+    for (const q of cotacoes.sort((x,y)=>x.t-y.t)) {
+      const k=id(q), bk=JSON.stringify([k,q.book]), ultimo=ultimos.get(bk);
+      exigir(texto(q.e) && texto(q.pista) && /^\p{L}/u.test(q.pista) && texto(q.ia) && texto(q.ib) && q.ia!==q.ib, 'Identidade de corrida ou galgo inválida.');
+      exigir(Number.isInteger(q.a) && Number.isInteger(q.b) && q.a>=1 && q.b<=10 && q.a<q.b, 'Boxes inválidos.');
+      exigir(tempo(q.start) && tempo(q.t) && q.t<=agora && q.t<q.start, 'Somente antes da largada e com horário válido.');
+      exigir(texto(q.data,10) && /^\d{4}-\d{2}-\d{2}$/.test(q.data) && Math.abs(Date.parse(q.data)-q.start)<36*3600000 &&
+             new Date(q.data).toISOString().slice(0,10)===q.data,'Data de corrida inválida.');
+      exigir(texto(q.book,40) && /^[\p{L}\d][\p{L}\d ._-]*$/u.test(q.book) && q.book===q.book.toLowerCase(), 'Informe a casa, sem dados pessoais.');
+      exigir(odd(q.oa) && odd(q.ob), 'Digite as duas odds decimais maiores que 1.');
+      exigir(Number.isFinite(q.p) && q.p>=0 && q.p<=1 && /^matriz_[a-f0-9]{8,16}$/.test(q.modelo) && typeof q.close==='boolean','Modelo ou marcador inválido.');
+      const evento=JSON.stringify([q.data,q.start,q.pista]);
+      exigir(!eventos.has(q.e) || eventos.get(q.e)===evento,'Horário ou pista divergente. Revise a corrida.');
+      eventos.set(q.e,evento);
+      const base=pares.get(k);
+      exigir(!base || (base.ia===q.ia && base.ib===q.ib),'Galgo substituído. Não combine as cotações.');
+      if (ultimo && ultimo.t===q.t) {
+        exigir(JSON.stringify(ultimo)===JSON.stringify(q),'Duas cotações incompatíveis no mesmo instante.');
+        continue;
+      }
+      if (ultimo && ultimo.oa===q.oa && ultimo.ob===q.ob && ultimo.close===q.close) continue;
+      exigir(!ultimo || !ultimo.close,'Fechamento já registrado para esta casa.');
+      exigir(!q.close || (ultimo && q.t>ultimo.t && q.start-q.t<=300000),'O fechamento exige captura anterior da mesma casa e até 5 min para largar.');
+      if (!base) pares.set(k,q);
+      else exigir(base.t!==q.t,'Duas primeiras casas no mesmo instante.');
+      ultimos.set(bk,q);
+      j.quotes.push(q);
+    }
+    for (const r of resultados.sort((a,b)=>a.t-b.t)) {
+      const k=id(r), q=pares.get(k), anterior=apurados.get(k);
+      exigir(q && q.ia===r.ia && q.ib===r.ib && tempo(r.t) && r.t>=q.start && r.t<=agora,'Resultado fora da corrida ou do prazo.');
+      exigir((r.y===null && ['empate','devolucao','retirada','anulada'].includes(r.reason)) ||
+             ([0,1].includes(r.y) && ['manual','painel'].includes(r.reason)), 'Resultado inválido.');
+      exigir(!anterior || anterior.y===r.y,'Resultados incompatíveis. Revise os arquivos.');
+      if (!anterior) { apurados.set(k,r); j.results.push(r); }
+    }
+    return j;
+  }
+
+  function prever(c,x,oa,ob,book,close,modelo,t) {
+    const ordem=x.a.trap<x.b.trap;
+    const [a,b]=ordem?[x.a,x.b]:[x.b,x.a];
+    exigir(c.id && a.dogId && b.dogId && Number.isFinite(x.pA) && Number.isFinite(x.pB),'Sem identificadores ou previsão.');
+    return {e:String(c.id),pista:c.pista,data:c.data,start:c.inicio,a:a.trap,b:b.trap,ia:String(a.dogId),ib:String(b.dogId),
+      p:ordem?x.pA:x.pB,modelo,book:book.trim().toLowerCase().replace(/ +/g,' '),t,oa:ordem?oa:ob,ob:ordem?ob:oa,close};
+  }
+  function resultado(q,y,reason,t) {
+    return {e:q.e,a:q.a,b:q.b,ia:q.ia,ib:q.ib,t,y,reason};
+  }
+  function apurar(q,res,t) {
+    if (!res || String(res.id)!==q.e || !Array.isArray(res.ordem) || !res.completo || t<q.start ||
+        (res.inicio && (res.inicio>t || res.inicio<=q.t))) return null;
+    const retirado=d=>d && ([q.a,q.b].includes(d.trap) || [q.ia,q.ib].includes(String(d.dogId)));
+    if ((res.naoCorreram||[]).some(retirado)) return resultado(q,null,'retirada',t);
+    const pos=(trap,dog)=>{
+      const candidatos=res.ordem.filter(x=>x.trap===trap || String(x.dogId)===dog);
+      const a=candidatos[0];
+      return candidatos.length===1 && !a.naoCorreu && a.trap===trap && String(a.dogId)===dog &&
+             Number.isInteger(a.pos) && a.pos>0 && a.pos<=8 ? a.pos : null;
+    };
+    const a=pos(q.a,q.ia), b=pos(q.b,q.ib);
+    if (!a || !b) return null;
+    return a===b?resultado(q,null,'empate',t):resultado(q,Number(a<b),'painel',t);
+  }
+
+  if (typeof window==='undefined') {
+    module.exports={vazio,mesclar,prever,resultado,apurar};
+    if (require.main===module) {
+      const fs=require('node:fs');
+      process.stdout.write(JSON.stringify(mesclar(process.argv.slice(2).map(f=>JSON.parse(fs.readFileSync(f,'utf8'))))));
+    }
+    return;
+  }
+  const G=window.G, h=G.h, el=G.c;
+  const ler=()=>mesclar([JSON.parse(localStorage.getItem(chave)||JSON.stringify(vazio()))]);
+  async function gravar(novo) {
+    const persistir=()=>{
+      const j=ler(), unido=mesclar([j,novo]);
+      localStorage.setItem(chave,JSON.stringify(unido));
+      return unido.quotes.length+unido.results.length-j.quotes.length-j.results.length;
+    };
+    return navigator.locks ? navigator.locks.request(chave,persistir) : persistir();
+  }
+  let casa='', aviso='';
+  const erro=e=>e.name==='QuotaExceededError'?'Espaço esgotado. Exporte o histórico antes de liberar espaço.':e.message;
+  function decimal(id) {
+    const s=document.getElementById(id).value.trim();
+    return /^\d+([.,]\d+)?$/.test(s)?Number(s.replace(',','.')):NaN;
+  }
+  G.capturaAvb=function(c,x,st,modelo,analise) {
+    if (/demo/i.test(G.NOME_BANCO||'')) return null;
+    const campo=h('input',{id:'avb-casa',placeholder:'Casa',maxlength:40,value:casa,oninput:e=>{casa=e.target.value;}});
+    const msg=h('span',{role:'status',id:'avb-status',class:'pequeno'});
+    const salvar=async close=>{
+      try {
+        exigir(!G.banco.resultado(c.id) && !/demo/i.test(G.NOME_BANCO||'') &&
+               !/simulad/i.test(G.banco.dados.meta?.exemploRotulo||''),'Resultado existente ou demonstração.');
+        exigir(!st.fora?.length,'Restaure as exclusões manuais antes de gravar.');
+        const a=decimal('odd-a'),b=decimal('odd-b');
+        exigir(Number(document.getElementById('sel-a').value)===x.a.trap && Number(document.getElementById('sel-b').value)===x.b.trap,'Confira os galgos selecionados.');
+        const q=prever(c,x,a,b,campo.value,close,modelo,Date.now());
+        q.p=analise.matriz[q.a][q.b];
+        const n=await gravar({...vazio(),quotes:[q]});
+        msg.textContent=n?'Salvo às '+new Date(q.t).toLocaleTimeString()+' · sem margem para A '+(100*b/(a+b)).toFixed(2)+'%':'Preço já registrado.';
+      } catch(e) { msg.textContent=erro(e); }
+    };
+    return h('div',{class:'pilha pilha--p'},
+      h('div',{class:'linha'},el.campo('Casa do AvB',campo),
+        el.botao('Gravar as duas odds',()=>salvar(false),{id:'avb-gravar',pequeno:true}),
+        el.botao('Fechamento ≤ 5 min',()=>salvar(true),{id:'avb-fechar',pequeno:true})),
+      h('span',{class:'fraco pequeno'},'Confira as duas odds simultâneas da mesma casa antes da largada. ',
+        h('a',{href:'#/arquivoavb'},'Abrir histórico')),msg);
+  };
+  async function incluir(novo) {
+    try { const n=await gravar(novo); aviso=n===1?'1 registro adicionado.':n+' registros adicionados.'; }
+    catch(e) { aviso=erro(e); }
+    G.atualizar();
+  }
+  function exportar() {
+    const blob=new Blob([JSON.stringify(ler())],{type:'application/json'});
+    const url=URL.createObjectURL(blob);
+    const a=h('a',{href:url,download:'avb-'+Date.now()+'.json'});
+    a.click(); setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }
+  function render() {
+    const titulo='Histórico AvB';
+    let j;
+    try { j=ler(); } catch(e) { return {titulo,corpo:h('p',null,'Histórico indisponível. '+erro(e))}; }
+    const res=new Map(j.results.map(r=>[id(r),r]));
+    const grupos=new Map();
+    for (const q of j.quotes) {
+      if (!grupos.has(id(q))) grupos.set(id(q),[]);
+      grupos.get(id(q)).push(q);
+    }
+    const importar=async e=>{
+      try {
+        const f=e.target.files[0];
+        if (!f) return;
+        exigir(f.size<=10000000,'Arquivo maior que 10 MB.');
+        await incluir(mesclar([JSON.parse(await f.text())]));
+      } catch(ex) { aviso=erro(ex); G.atualizar(); }
+    };
+    const conferir=()=>{
+      const resultados=[];
+      for (const [k,[q]] of grupos) {
+        if (res.has(k)) continue;
+        const r=apurar(q,G.banco.resultado(q.e),Date.now());
+        if (r) resultados.push(r);
+      }
+      return incluir({...vazio(),results:resultados});
+    };
+    const linha=qs=>{
+      const q=qs[0], r=res.get(id(q));
+      let estado=r?(r.y===null?r.reason:'Venceu #'+(r.y?q.a:q.b)+' · '+r.reason):'Pendente';
+      let manual=null;
+      if (!r && q.start<=Date.now()) {
+        const op=h('select',{'aria-label':'Resultado do duelo',class:'avb-escolha'},
+          h('option',{value:''},'Escolher resultado'),h('option',{value:'1'},'Venceu #'+q.a),
+          h('option',{value:'0'},'Venceu #'+q.b),['empate','devolucao','retirada','anulada'].map(v=>h('option',{value:v},v)));
+        manual=h('div',{class:'linha'},op,el.botao('Confirmar resultado',()=>{
+          const v=op.value;
+          if (!v || !window.confirm(q.pista+' · #'+q.a+' × #'+q.b+' · '+op.selectedOptions[0].text+'?')) return;
+          const bin=v==='0'||v==='1';
+          return incluir({...vazio(),results:[resultado(q,bin?Number(v):null,bin?'manual':v,Date.now())]});
+        },{pequeno:true}));
+      }
+      return h('div',{class:'painel pilha pilha--p'},
+        h('div',{class:'linha'},h('a',{href:G.url('corrida',q.e)+'?a='+q.a+'&b='+q.b},
+          q.pista+' · '+new Date(q.start).toLocaleString()+' · #'+q.a+' × #'+q.b),el.chip(estado,'contorno')),
+        manual,h('details',null,h('summary',null,qs.length+(qs.length===1?' cotação · ':' cotações · primeira ')+q.book+' · '+q.oa+' × '+q.ob),
+          qs.map(s=>h('p',{class:'pequeno'},new Date(s.t).toLocaleString()+' · '+s.book+' · '+s.oa+' × '+s.ob+
+            ' · modelo #'+s.a+' '+(s.p*100).toFixed(1)+'%'+(s.close?' · fechamento':'')))));
+    };
+    return {titulo,corpo:h('div',{class:'pilha'},
+      h('p',null,grupos.size+(grupos.size===1?' duelo · ':' duelos · ')+j.quotes.length+(j.quotes.length===1?' cotação · ':' cotações · ')+(grupos.size-res.size)+((grupos.size-res.size)===1?' pendente. ':' pendentes. ')+'Dados salvos só neste navegador.'),
+      h('div',{class:'linha'},el.botao('Apurar com o painel',conferir,{id:'avb-apurar'}),
+        el.botao('Exportar JSON',exportar,{id:'avb-exportar'}),
+        el.campo('Importar e combinar',h('input',{id:'avb-importar',type:'file',accept:'.json',onchange:importar}))),
+      h('p',{role:'status',id:'avb-retorno'},aviso),
+      h('p',{class:'mudo pequeno'},'Use resultados completos com os dois galgos confirmados. Registre devoluções e anulações antes da apuração geral.'),
+      [...grupos.values()].reverse().map(linha))};
+  }
+  if (/demo/i.test(G.NOME_BANCO||'')) {
+    document.querySelector('[data-pagina=arquivoavb]')?.remove();
+    return;
+  }
+  G.registrar('arquivoavb',{titulo:'Histórico AvB',render});
+})();
+
 /* Tela de uma corrida: ranking, confrontos A × B, tempo esperado, ritmo, forma de cada galgo e resultado. */
 (function (G) {
   'use strict';
@@ -15735,9 +16262,9 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
     return h('div', { class: 'painel pilha', id: 'confronto' },
       barraAbas,
       h('div', { class: 'linha' },
-        c.campo('Galgo A', c.selecao('sel-a', opcoes, st.a, function (v) { st.a = Number(v); if (st.a === st.b) st.b = trapsOk.filter(function (t) { return t !== st.a; })[0]; sincronizarAbaAtiva(st); G.atualizar(); })),
+        c.campo('Galgo A', c.selecao('sel-a', opcoes, st.a, function (v) { st.oddA = st.oddB = ''; st.a = Number(v); if (st.a === st.b) st.b = trapsOk.filter(function (t) { return t !== st.a; })[0]; sincronizarAbaAtiva(st); G.atualizar(); })),
         h('span', { class: 'fraco forte', style: { 'align-self': 'flex-end', 'padding-bottom': '6px' } }, '×'),
-        c.campo('Galgo B', c.selecao('sel-b', opcoes, st.b, function (v) { st.b = Number(v); if (st.a === st.b) st.a = trapsOk.filter(function (t) { return t !== st.b; })[0]; sincronizarAbaAtiva(st); G.atualizar(); })),
+        c.campo('Galgo B', c.selecao('sel-b', opcoes, st.b, function (v) { st.oddA = st.oddB = ''; st.b = Number(v); if (st.a === st.b) st.a = trapsOk.filter(function (t) { return t !== st.b; })[0]; sincronizarAbaAtiva(st); G.atualizar(); })),
         c.botao('inverter', function () { var t = st.a; st.a = st.b; st.b = t; var o = st.oddA; st.oddA = st.oddB; st.oddB = o; sincronizarAbaAtiva(st); G.atualizar(); }, { tipo: 'fantasma', pequeno: true, id: 'inverter' })),
       h('div', { class: 'vs' },
         h('div', { class: 'vs__lado' }, c.cao(x.a.trap, x.a.nome, x.a.dogId, { tam: 'g' }), h('div', { class: 'vs__prob marcador-a' }, f.pct(x.pA)), h('div', { class: 'mudo num' }, 'odd justa ' + f.odd(x.oddJustaA))),
@@ -15754,6 +16281,7 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
         h('div', { class: 'pilha pilha--p' }, h('div', { class: 'rotulo' }, 'A odd oferecida vale a pena?'),
           h('div', { class: 'linha' }, c.campo('Odd de ' + x.a.nome, h('input', { type: 'text', inputmode: 'decimal', id: 'odd-a', value: st.oddA || '', placeholder: 'ex.: 1.65', style: { width: '110px' }, oninput: function (e) { st.oddA = e.target.value; sincronizarAbaAtiva(st); G.atualizar(); } })), blocoValor(oa)),
           h('div', { class: 'linha' }, c.campo('Odd de ' + x.b.nome, h('input', { type: 'text', inputmode: 'decimal', id: 'odd-b', value: st.oddB || '', placeholder: 'ex.: 2.10', style: { width: '110px' }, oninput: function (e) { st.oddB = e.target.value; sincronizarAbaAtiva(st); G.atualizar(); } })), blocoValor(ob)),
+          G.capturaAvb(corrida, x, st, 'matriz_23be138377b62824', analise),
           margem !== null ? h('span', { class: 'fraco pequeno' }, 'Margem da casa neste confronto: ' + (margem * 100).toFixed(1) + '%.') : null,
           h('span', { class: 'fraco pequeno' }, 'O valor esperado compara a odd com a chance estimada pelo modelo. É uma estimativa, não uma garantia.'))),
       h('details', { class: 'mais', id: 'det-fatores', open: st.verFatores, ontoggle: function (e) { st.verFatores = e.target.open; } }, h('summary', null, 'Comparar fator por fator'),
@@ -15970,6 +16498,7 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
       conc.evitarCorrida ? c.aviso('alerta', h('strong', null, 'Recomendação técnica — Evitar corrida: '), conc.vereditoCorrida) : null,
       c.def([
         ['A. Corrida', an.identificacao.pista + (an.identificacao.numero ? ' · Corrida ' + an.identificacao.numero : '') + ' · ' + an.identificacao.distancia + ' m' + (an.identificacao.rotuloDistancia ? ' (' + an.identificacao.rotuloDistancia + ')' : '') + ' · Cat. ' + an.identificacao.categoria + ' · ' + an.identificacao.participantesAtivos + ' participantes'],
+        ['Regra de categoria', an.identificacao.regraCategoria],
         ['Melhor seleção', conc.melhorSelecao],
         ['Melhor AVB (V1/V2)', conc.melhorAvb],
         ['Melhor Top 3', conc.melhorTop3],
@@ -15984,7 +16513,11 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
         compacta: true,
         colunas: [
           { chave: 'cao', rotulo: 'Trap / Galgo', valor: function (p) { return p.trap; }, celula: function (p) { return c.cao(p.trap, p.nome, p.dogId, { tam: 'p', pais: corrida.pais }); } },
-          { chave: 'cat', rotulo: 'Categoria', celula: function (p) { return p.desceCategoria ? c.chip(p.categoria, 'bom', 'Descendo de categoria: enfrenta adversários em tese mais acessíveis') : h('span', null, p.categoria); } },
+          { chave: 'cat', rotulo: 'Categoria', celula: function (p) {
+            if (p.desceCategoria) return c.chip(p.categoria, 'bom', 'Queda de nível: enfrenta adversários de nível inferior ao da última corrida');
+            if (p.sobeCategoria) return c.chip(p.categoria, 'alerta', 'Subida de nível: enfrenta adversários de nível superior ao da última corrida');
+            return h('span', null, p.categoria);
+          } },
           { chave: 'melhor', rotulo: 'Melhor', classe: 'num', valor: function (p) { return p.melhorTempo; }, celula: function (p) { return h('span', { class: 'forte' }, p.melhorTempoFmt); } },
           { chave: 'split', rotulo: 'Split', classe: 'num', valor: function (p) { return p.split; }, celula: function (p) { return h('span', null, p.splitFmt, p.rankSplit === 1 ? h('span', { class: 'fraco pequeno' }, ' · 1º') : null); } },
           { chave: 'perfil', rotulo: 'Perfil de corrida', celula: function (p) { return chipPerfilAnalytics(p.perfilCodigo, p.perfil); } },
@@ -16004,6 +16537,7 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
           ['Recupera nas curvas', an.dinamica.quemRecupera],
           ['Pode perder posição', an.dinamica.quemPerde],
           ['Interferências', an.dinamica.interferenciasCurvas.join(' ')],
+          ['Nível & Categoria', an.dinamica.resumoCategoria],
           ['Gênero & Sprint', an.dinamica.notaGeneroSprint]
         ])),
       h('div', { class: 'painel pilha pilha--p', id: 'ga-classificacao' },
@@ -18194,7 +18728,7 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
   function secaoGrades() {
     var lista = (G.motor && G.motor.grades && G.motor.grades.lista) || [];
     if (!lista.length) return null;
-    return c.secao('Categorias (grades)', 'quanto menor o número, mais forte a categoria',
+    return c.secao('Categorias (grades)', 'UK/IE (A1 > A2) e AU (FFA > G1 elite > G2–G4 > G5 > G6–G7 > Maiden sem vitórias)',
       tabela2('Código', 'O que significa', lista.map(function (g) { return [g.codigo, g.explicacao]; })));
   }
 

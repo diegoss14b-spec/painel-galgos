@@ -334,7 +334,7 @@
       notaDistancia = 'Sobe de distância hoje frente ao histórico recente em provas mais curtas — exige confirmar fôlego nos metros finais.';
     }
 
-    // 5. Categoria (Seção 5 — complementar!)
+    // 5. Categoria (hierarquia AU: FFA elite > G1 elite > G2–G4 avançadas > G5 intermediária > G6–G7 base > Maiden sem vitórias)
     var naGrade = oficiais.filter(function (r) { return gradeHoje && r.grade === gradeHoje; });
     var supRuns = oficiais.slice(0, 8).filter(function (r) {
       return r.grade && gradeHoje && G.motor.grades && G.motor.grades.comparar(r.grade, gradeHoje, 'AUS', 'AUS') === 'desce';
@@ -342,6 +342,10 @@
     var infRuns = oficiais.slice(0, 8).filter(function (r) {
       return r.grade && gradeHoje && G.motor.grades && G.motor.grades.comparar(r.grade, gradeHoje, 'AUS', 'AUS') === 'sobe';
     });
+    var supPosList = supRuns.filter(function (r) { return r.pos >= 1 && r.pos <= 8; }).map(function (r) { return r.pos; });
+    var infPosList = infRuns.filter(function (r) { return r.pos >= 1 && r.pos <= 8; }).map(function (r) { return r.pos; });
+    var supPosMed = supPosList.length ? arred2(u.media(supPosList)) : null;
+    var infPosMed = infPosList.length ? arred2(u.media(infPosList)) : null;
 
     // 6. Remarks verificados (Seção 9 — sem inventar códigos!)
     var obsPreenchidas = oficiais.slice(0, 6).filter(function (r) { return r.obs && String(r.obs).trim() !== ''; });
@@ -401,7 +405,9 @@
         naGradeN: naGrade.length,
         naGradeVit: naGrade.filter(function (r) { return r.pos === 1; }).length,
         superiorN: supRuns.length,
-        inferiorN: infRuns.length
+        superiorPosMedia: supPosMed,
+        inferiorN: infRuns.length,
+        inferiorPosMedia: infPosMed
       },
       remarks: {
         observadas: obsPreenchidas.length,
@@ -637,14 +643,35 @@
       lid.deltaDinamica -= 0.02;
     }
 
-    // Consolida muTecnico final (já incorporando Nível 1/2/3 e Pilar 1 de `modelo.js` + ajuste fino de dinâmica/sustentação)
+    var regraCatAus = G.motor.grades && G.motor.grades.regraRegional
+      ? G.motor.grades.regraRegional('AUS', corrida.grade, corrida.pista)
+      : { escalaComparavel: true };
+
+    // Consolida muTecnico final (incorporando Nível 1/2/3, Pilar 1, dinâmica/sustentação e vantagem competitiva de categoria AU)
     ativos.forEach(function (p) {
       if (p.aus.resistencia.perfil === 'larga bem mas perde rendimento' && infoDist.classe !== 'sprint') {
         p.deltaDinamica += 0.025;
       } else if (p.aus.resistencia.perfil === 'recuperador' && conflitosGerais.length >= 1 && !ehReta) {
         p.deltaDinamica -= 0.02;
       }
-      p.deltaDinamica = Math.max(-0.06, Math.min(0.06, arred3(p.deltaDinamica)));
+      var dCat = 0;
+      if (regraCatAus.escalaComparavel && p.aus && p.aus.categoria) {
+        var catA = p.aus.categoria;
+        var difDegAus = (G.motor.grades && G.motor.grades.diferencaDegraus && catA.anterior && catA.atual)
+          ? G.motor.grades.diferencaDegraus(catA.anterior, catA.atual, 'AUS', 'AUS')
+          : null;
+        if (catA.movimento === 'desce') {
+          dCat -= (difDegAus !== null && difDegAus >= 2) ? 0.024 : 0.016;
+          if (catA.superiorN >= 2 && catA.superiorPosMedia !== null && catA.superiorPosMedia <= 3.6) dCat -= 0.008;
+        } else if (catA.movimento === 'sobe') {
+          dCat += (difDegAus !== null && difDegAus <= -2) ? 0.024 : 0.016;
+          if (catA.inferiorN >= 2 && catA.inferiorPosMedia !== null && catA.inferiorPosMedia >= 3.8) dCat += 0.008;
+        } else if (catA.superiorN >= 2 && catA.superiorPosMedia !== null && catA.superiorPosMedia <= 3.3) {
+          dCat -= 0.010;
+        }
+      }
+      p.deltaCategoria = Math.max(-0.032, Math.min(0.032, arred3(dCat)));
+      p.deltaDinamica = Math.max(-0.07, Math.min(0.07, arred3(p.deltaDinamica + p.deltaCategoria)));
       p.muTecnico = typeof p.caoAnalise.mu === 'number' ? arred3(p.caoAnalise.mu + p.deltaDinamica) : 999;
       p.sigma = typeof p.caoAnalise.sigma === 'number' && p.caoAnalise.sigma > 0 ? p.caoAnalise.sigma : 0.35;
     });
@@ -753,12 +780,15 @@
           : 'Amostra curta de parciais PIR (' + a.resistencia.nPir + ') para cravar resistência.';
       if (a.resistencia.notaDistancia) txtRes += ' ' + a.resistencia.notaDistancia;
 
-      var movCat = a.categoria.movimento === 'desce' ? 'cai de categoria (' + a.categoria.anterior + ' → ' + a.categoria.atual + ')'
-        : a.categoria.movimento === 'sobe' ? 'sobe de categoria (' + a.categoria.anterior + ' → ' + a.categoria.atual + ')'
-        : a.categoria.anterior ? 'mantém categoria (' + a.categoria.atual + ')' : 'categoria ' + (a.categoria.atual || '–');
-      var txtCat = 'Complementar: ' + movCat +
+      var patHojeAus = G.motor.grades && G.motor.grades.patamar ? G.motor.grades.patamar(a.categoria.atual, 'AUS') : null;
+      var patAntAus = a.categoria.anterior && G.motor.grades && G.motor.grades.patamar ? G.motor.grades.patamar(a.categoria.anterior, 'AUS') : null;
+      var movCat = a.categoria.movimento === 'desce' ? 'queda de nível (' + a.categoria.anterior + ' → ' + a.categoria.atual + ', enfrentando adversários de nível inferior)'
+        : a.categoria.movimento === 'sobe' ? 'subida de nível (' + a.categoria.anterior + ' → ' + a.categoria.atual + ', enfrentando adversários de nível superior' + (patAntAus && patAntAus.ehMaiden ? ' após sair da condição Maiden sem vitórias' : '') + ')'
+        : a.categoria.anterior ? 'mantém categoria (' + a.categoria.atual + (patHojeAus ? ' — ' + patHojeAus.rotulo : '') + ')' : 'categoria ' + (a.categoria.atual || '–') + (patHojeAus ? ' (' + patHojeAus.rotulo + ')' : '');
+      var txtCat = 'Hierarquia AU: ' + movCat +
         (a.categoria.naGradeN > 0 ? ' · nesta classe: ' + a.categoria.naGradeVit + '/' + a.categoria.naGradeN + ' vitórias' : '') +
-        (a.categoria.superiorN > 0 ? ' · ' + a.categoria.superiorN + 'x contra nível superior' : '') + '.';
+        (a.categoria.superiorN > 0 ? ' · ' + a.categoria.superiorN + 'x contra nível superior' : '') +
+        (a.categoria.inferiorN > 0 ? ' · ' + a.categoria.inferiorN + 'x em nível inferior' : '') + '.';
 
       var txtReg = (comp.desvioN1 !== null ? 'Consistência de relógio ±' + fmtT(comp.desvioN1) + ' s' : 'Consistência ainda sem amostra Nível 1 suficiente') +
         (d.tendencia !== null ? (d.tendencia <= -0.06 ? ' · tempos em evolução (' + d.tendencia.toFixed(2) + ' s/corrida)' : d.tendencia >= 0.06 ? ' · tempos em queda de rendimento (+' + d.tendencia.toFixed(2) + ' s/corrida)' : ' · ritmo estável') : '') +
@@ -793,7 +823,18 @@
         comparabilidade: comp,
         destaqueTempoPosicao: p.destaqueTempoPosicao,
         alertaVitoriaFraca: p.alertaVitoriaFraca,
-        categoria: { leitura: txtCat, movimento: a.categoria.movimento },
+        categoria: {
+          leitura: txtCat,
+          atual: a.categoria.atual,
+          anterior: a.categoria.anterior,
+          movimento: a.categoria.movimento,
+          enfrentaNivelInferior: a.categoria.movimento === 'desce',
+          enfrentaNivelSuperior: a.categoria.movimento === 'sobe',
+          deltaCategoria: p.deltaCategoria || 0,
+          regraRegional: regraCatAus,
+          correuSuperior: { n: a.categoria.superiorN, posMedia: a.categoria.superiorPosMedia },
+          correuInferior: { n: a.categoria.inferiorN, posMedia: a.categoria.inferiorPosMedia }
+        },
         tempos: { leitura: txtTempos, melhor: comp.melhorN1, nivel: comp.nivel },
         largada: { leitura: txtSplit, splitMed: a.splits.splitMed, posCurva1: a.resistencia.mediaIni },
         percurso: {
