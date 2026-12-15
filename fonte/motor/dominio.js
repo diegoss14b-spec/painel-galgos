@@ -153,21 +153,29 @@
       frase: function (numero) { return numero === null ? '' : fraseAberta(numero); },
       texto: 'Na Irlanda, o site marca como OR as corridas abertas (open race) e também o topo das escalas graduadas (A0, AA0, S0, DD0). Costuma ser o nível mais alto da pista.' }
   };
-  /* Na Austrália as corridas usam Grade 1 a Grade 5 (ou até 7), Free For All (FFA/NG/Open), Mixed (MX),
-     Restricted Win/Novice (RW), Maiden (MDN), Tier 3 (T3) e Masters (MST). */
+  /* Na Austrália as corridas usam Grade 1 a Grade 5 (ou até 7), Free For All (FFA/FF/NG/Open), Special Event (SE),
+     Mixed (MX), Time-Graded por vitórias (TGW, onde maior nº de vitórias = mais forte), Restricted Win/Novice (RW),
+     Maiden (MDN), Tier 3/Bottom Up/Rank Limit (TIER) e Masters (MST). */
   var AUSTRALIA = {
     FFA: { classe: 'aberta', nome: 'aberta (Free For All)', escada: 'AU', posFixa: 0, semNivel: true,
       texto: 'Free For All (ou Open/NG): nível mais alto da pista na Austrália, acima de Grade 1 a Grade 5.' },
+    FF: { classe: 'aberta', nome: 'aberta (Free For All)', escada: 'AU', posFixa: 0, semNivel: true,
+      texto: 'Free For All (ou Open/NG): nível mais alto da pista na Austrália, acima de Grade 1 a Grade 5.' },
+    SE: { classe: 'aberta', nome: 'evento especial', escada: 'AU', posFixa: 1.5, semNivel: true,
+      texto: 'Special Event na Austrália: prova especial ou eliminatória de maior premiação.' },
     G: { classe: 'graduada', nome: 'graduada australiana', escada: 'AU', primeiro: 1, topo: 7,
       texto: 'Corrida graduada na Austrália (Grade 1 é a mais forte; Grade 5 a Grade 7 são as de entrada).' },
     MX: { classe: 'graduada', nome: 'graduada mista', escada: 'AU', primeiro: 1, topo: 7,
       texto: 'Corrida mista entre duas categorias próximas na Austrália (como Mixed 4/5).' },
+    TGW: { classe: 'graduada', nome: 'faixa por vitórias (Time-Graded)', escada: 'AU', invertida: true, semNivel: true,
+      fraseFixa: 'Aqui o número indica a faixa de vitórias: quanto maior o número, mais forte.',
+      texto: 'Corrida Time-Graded por vitórias na Austrália (TG5+W fica acima de TG1-4W).' },
     RW: { classe: 'novatos', nome: 'vitórias restritas', escada: 'AU', posFixa: 5.5, semNivel: true,
       texto: 'Restricted Win / Novice na Austrália: galgos em início de carreira, com poucas vitórias.' },
     T: { classe: 'trial', nome: nomeTrial, escada: null, semNivel: true, frase: fraseTrial,
       texto: 'Trial: treino cronometrado, sem apostas; não vale como corrida.' },
-    TIER: { classe: 'graduada', nome: 'reunião de acesso', escada: 'AU', posFixa: 6, semNivel: true,
-      texto: 'Corrida de acesso (Tier 3) na Austrália, voltada a campos menos visados.' },
+    TIER: { classe: 'graduada', nome: 'reunião de acesso', escada: 'AU', posFixa: 6.4, semNivel: true,
+      texto: 'Corrida de acesso (Tier 3 / Bottom Up / Rank Limit) na Austrália, abaixo da Grade 5 regular.' },
     MDN: { classe: 'novatos', nome: 'estreantes (Maiden)', escada: 'AU', posFixa: 8, semNivel: true,
       texto: 'Maiden na Austrália: corrida exclusiva para galgos que ainda não venceram nenhuma prova.' },
     MST: { classe: 'outra', nome: 'veteranos (Masters)', escada: null, semNivel: true,
@@ -236,6 +244,7 @@
       if (!da.escada) return null;
       if (typeof da.posFixa === 'number') return { escada: da.escada, pos: da.posFixa };
       if (p.numero === null) return null;
+      if (da.invertida) return { escada: da.escada, pos: 6.5 - 0.25 * Math.min(Math.max(p.numero, 0), 6) };
       return { escada: da.escada, pos: p.numero + (da.ajuste || 0) };
     }
     if (p.numero === null || !tem(FAMILIAS, p.familia)) return null;

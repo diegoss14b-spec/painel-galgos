@@ -127,8 +127,9 @@
     return capitalizarPalavras(nome || sl || 'Pista AUS');
   }
 
-  /** Converte categorias variadas da Austrália ('Grade 5', 'Mixed 4/5', 'Free For All', 'Tier 3 - Maiden', '5', 'X67')
-      nos códigos canônicos da escala AUS em `dominio.js` (FFA, G1..G7, MX1..MX7, RW, MDN, MST). */
+  /** Converte categorias variadas da Austrália ('Grade 5', 'Mixed 4/5', 'Free For All', 'Tier 3 - Maiden',
+      'Grade 5 T3', 'TG1-4W', 'TG5+W', '5Y', '4P', 'FF', 'SE', 'X67') nos códigos canônicos da escala AUS
+      em `dominio.js` (FFA, SE, G1..G7, MX1..MX7, TGW1..TGW6, RW, TIER, MDN, MST). */
   function normalizarGradeAus(raceClass, gradeCode) {
     var bruto = String(raceClass || gradeCode || '').trim();
     var cod = String(gradeCode || '').trim().toUpperCase();
@@ -136,20 +137,28 @@
     var s = bruto.toUpperCase();
 
     if (/\bTRIAL\b|^T\d?$/.test(s)) return 'T';
-    if (/\bFREE FOR ALL\b|\bFFA\b|\bOPEN\b|\bGROUP\s*[123]\b|^NG\b|^NG1/i.test(s) || cod === 'FFA' || cod === 'NG') return 'FFA';
-    if (/\bMAIDEN\b|^M$|^MDN$/i.test(s) || /\bMAIDEN\b/i.test(bruto) || cod === 'M' || cod === 'MDN') return 'MDN';
-    if (/\bMASTERS\b|^M[123]$|^M1\/M2|^MI4\/5MA/i.test(s)) return 'MST';
-    if (/\bRESTRICTED\s*WIN\b|\bR\/W\b|\bNOVICE\b|^NOV$|^TG1-[46]W$/i.test(s) || cod === 'NOV' || cod === 'RW') return 'RW';
+    if (/\bFREE FOR ALL\b|\bFFA[CPY]?\b|^FF$|\bOPEN\b|\bGROUP\s*(?:[123]|LISTED)\b|\bNON\s*GRADED\b|^NG\b|^NG1/i.test(s) || cod === 'FFA' || cod === 'FF' || cod === 'NG') return 'FFA';
+    if (/^SE$|\bSPECIAL\s*EVENT\b/i.test(s) || cod === 'SE') return 'SE';
+    if (/\bMAIDEN\b|^M[CPY]?$|^MDN$|^J\/M$/i.test(s) || /\bMAIDEN\b/i.test(bruto) || cod === 'M' || cod === 'MDN') return 'MDN';
+    if (/\bMASTERS\b|^M[1-5]$|^M[1-3]\/M[2-3]|^MI4\/5MA|\bFTAMA\b/i.test(s)) return 'MST';
 
-    var mMix = /(?:MIXED|MX|X)\s*([1-7])\s*[\/&-]\s*([1-7])/i.exec(s) || /^([1-7])\s*\/\s*([1-7])$/.exec(s) || /^X([1-7])([1-7])$/.exec(cod || s);
+    // Time-Graded por número de vitórias (SA: TG1-4W vs TG5+W -> maior nº de vitórias = mais forte)
+    var mTgW = /^TG\s*(\d+)\s*(?:-\s*\d+|\+)\s*W\b/i.exec(s) || /^TG\s*(\d+)\s*(?:-\s*\d+|\+)\s*W\b/i.exec(cod);
+    if (mTgW) return 'TGW' + mTgW[1];
+
+    // Reuniões de acesso (Tier 3 / Bottom Up / Rank Limit) ficam abaixo da Grade 5 regular
+    if (/\bTIER\s*3\b|\bT3\b|\bBOTTOM\s*UP\b|\bRANK\s*LIMIT\b/i.test(s)) return 'TIER';
+
+    if (/\bRESTRICTED\s*WIN\b|\bR\/W\b|\bNOVICE\b|^NOV$/i.test(s) || cod === 'NOV' || cod === 'RW') return 'RW';
+
+    var mMix = /(?:MIXED(?:\s+GRADE)?|MX|X)\s*([1-7])\s*[\/&-]\s*([1-7])/i.exec(s) || /^([1-7])\s*\/\s*([1-7])(?:\s*\/\s*[1-7])?$/.exec(s) || /^X([1-7])([1-7])$/.exec(cod || s);
     if (mMix) return 'MX' + Math.min(Number(mMix[1]), Number(mMix[2]));
     if (/^M\/6$|^6\/M$/.test(s)) return 'MX6';
-    if (/^5\/M$|^M\/5$|^MX$/i.test(s)) return 'MX5';
+    if (/^5\/M$|^M\/5$|^MX$/.test(s)) return 'MX5';
 
-    var mGrade = /\bGRADE\s*([1-7])\b/i.exec(s) || /^([1-7])$/.exec(s) || /^[GP]([1-7])$/.exec(s) || /^TG([1-7])/.exec(s) || /^([1-7])$/.exec(cod);
+    var mGrade = /\b(?:GRADE|CLASS)\s*([1-7])\b/i.exec(s) || /^([1-7])[CPY]?$/.exec(s) || /^[GP]([1-7])[CPY]?$/.exec(s) || /^TG([1-7])$/.exec(s) || /^([1-7])[CPY]?$/.exec(cod);
     if (mGrade) return 'G' + mGrade[1];
 
-    if (/\bTIER\s*3\b|\bT3\b/i.test(s)) return 'TIER';
     var limpo = s.replace(/[^A-Z0-9]/g, '').slice(0, 6);
     return limpo || null;
   }

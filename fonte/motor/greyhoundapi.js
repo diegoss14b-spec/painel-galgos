@@ -554,8 +554,11 @@
             var spParsed = u.odds(sp);
             if (spParsed && spParsed.dec) spD = arred2(spParsed.dec);
           }
-          var gr = typeof rr.gr === 'string' && rr.gr.trim() ? rr.gr.trim() : null;
-          var ehTrial = !!(rr.tr || (gr ? /^T\d?$/i.test(gr) : false));
+          var grBruto = typeof rr.gr === 'string' && rr.gr.trim() ? rr.gr.trim() : null;
+          var ehTrial = !!(rr.tr || (grBruto ? /^T\d?$/i.test(grBruto) : false));
+          var gr = pRun.pais === 'AUS' && grBruto && !ehTrial && G.motor.racehub && G.motor.racehub.normalizarGradeAus
+            ? G.motor.racehub.normalizarGradeAus(grBruto, null)
+            : grBruto;
           var raceIdRun = ehTrial ? null : (rr.rpRid && /^\d+$/.test(String(rr.rpRid)) ? String(rr.rpRid) : (rr.rid ? (raceIdPorGapiRid[String(rr.rid)] || ('gapi:' + String(rr.rid))) : null));
           var maxTpRun = pRun.pais === 'AUS' ? 8 : 6;
 
@@ -592,7 +595,7 @@
             fonte: 'dog'
           };
           if (usouBruto) runObj.calcBruto = true;
-          if (inteiro(rr.ps) >= 1 && inteiro(rr.ps) <= 6) runObj.posSplit = inteiro(rr.ps);
+          if (inteiro(rr.ps) >= 1 && inteiro(rr.ps) <= maxTpRun) runObj.posSplit = inteiro(rr.ps);
           if (u.num(rr.bfB) > ODD_MIN_VALIDA) runObj.bfBack = arred2(u.num(rr.bfB));
           if (u.num(rr.bfL) > ODD_MIN_VALIDA) runObj.bfLay = arred2(u.num(rr.bfL));
           if (u.num(rr.kmh) > 0) runObj.velKmh = arred2(u.num(rr.kmh));

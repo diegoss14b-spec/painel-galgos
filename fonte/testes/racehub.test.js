@@ -57,18 +57,31 @@ testar('1. Unificação de pistas e escala de categorias australianas (FFA, G1..
   assert.notStrictEqual(R.idPistaAus('Murray Bridge Straight'), R.idPistaAus('Murray Bridge'));
   assert.notStrictEqual(R.idPistaAus('Richmond Straight'), R.idPistaAus('Richmond'));
 
-  // Categorias AUS
+  // Categorias AUS (incluindo GreyhoundAPI FF/SE, WA sufixos C/P/Y, VIC Tier 3 e SA Time-Graded por vitórias)
   assert.strictEqual(R.normalizarGradeAus('Free For All'), 'FFA');
+  assert.strictEqual(R.normalizarGradeAus('FF'), 'FFA');
+  assert.strictEqual(R.normalizarGradeAus('FFAY'), 'FFA');
+  assert.strictEqual(R.normalizarGradeAus('SE'), 'SE');
   assert.strictEqual(R.normalizarGradeAus('Grade 5 Heat'), 'G5');
+  assert.strictEqual(R.normalizarGradeAus('5Y'), 'G5');
+  assert.strictEqual(R.normalizarGradeAus('4P'), 'G4');
+  assert.strictEqual(R.normalizarGradeAus('MP'), 'MDN');
+  assert.strictEqual(R.normalizarGradeAus('Grade 5 T3'), 'TIER');
+  assert.strictEqual(R.normalizarGradeAus('Bottom Up - Grade 5'), 'TIER');
   assert.strictEqual(R.normalizarGradeAus('Mixed 4/5'), 'MX4');
   assert.strictEqual(R.normalizarGradeAus('Tier 3 - Maiden'), 'MDN');
   assert.strictEqual(R.normalizarGradeAus('Restricted Win'), 'RW');
+  assert.strictEqual(R.normalizarGradeAus('TG1-4W'), 'TGW1');
+  assert.strictEqual(R.normalizarGradeAus('TG5+W'), 'TGW5');
 
-  // Subida e queda na escala AUS
+  // Subida e queda na escala AUS (e inversão correta em Time-Graded por vitórias: TG5+W > TG1-4W!)
   assert.strictEqual(M.grades.comparar('G4', 'G5', 'AUS', 'AUS'), 'desce');
+  assert.strictEqual(M.grades.comparar('G5', 'TIER', 'AUS', 'AUS'), 'desce');
   assert.strictEqual(M.grades.comparar('FFA', 'G3', 'AUS', 'AUS'), 'desce');
   assert.strictEqual(M.grades.comparar('MDN', 'RW', 'AUS', 'AUS'), 'sobe');
   assert.strictEqual(M.grades.comparar('RW', 'G5', 'AUS', 'AUS'), 'sobe');
+  assert.strictEqual(M.grades.comparar('TGW1', 'TGW5', 'AUS', 'AUS'), 'sobe');
+  assert.strictEqual(M.grades.comparar('TGW5', 'TGW1', 'AUS', 'AUS'), 'desce');
   assert.strictEqual(M.grades.comparar('G5', 'A5', 'AUS', 'GB'), null);
 });
 
