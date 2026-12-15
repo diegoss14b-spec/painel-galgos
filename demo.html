@@ -3773,6 +3773,7 @@ details.mais[open] > summary::before { content: "▾ "; }
   }
   function juntarStats(st, inc, fs, fi) {
     if (!inc.stats) return;
+    var antStats = (ehAusObj(st) || ehAusObj(inc)) && ehObjeto(st.stats) ? st.stats : null;
     var troca;
     if (!ehObjeto(st.stats)) troca = true;
     else if (igual(st.stats, inc.stats)) troca = false;
@@ -3781,6 +3782,26 @@ details.mais[open] > summary::before { content: "▾ "; }
     else if (fi.stats > 0 || fs.stats > 0) troca = fi.stats > 0;
     else troca = maior(st.stats, inc.stats) !== st.stats;
     if (troca) st.stats = inc.stats;                           // retrato de um momento: troca inteiro, não mistura
+    // Na Austrália, RaceHub traz `porCao` vitalício e GreyhoundAPI traz `trapsRecentes` (8 boxes) + `grade`/`trapGrade`: preserva o complemento
+    if (ehAusObj(st) || ehAusObj(inc)) {
+      var comp = troca ? antStats : inc.stats;
+      if (ehObjeto(st.stats) && ehObjeto(comp)) {
+        if ((!ehObjeto(st.stats.trapsRecentes) || !Object.keys(st.stats.trapsRecentes).length) && ehObjeto(comp.trapsRecentes) && Object.keys(comp.trapsRecentes).length) {
+          st.stats.trapsRecentes = clonar(comp.trapsRecentes);
+        }
+        if (ehObjeto(comp.porCao)) {
+          if (!ehObjeto(st.stats.porCao)) st.stats.porCao = {};
+          Object.keys(comp.porCao).forEach(function (tp) {
+            var cE = comp.porCao[tp], sE = st.stats.porCao[tp];
+            if (!ehObjeto(cE)) return;
+            if (!ehObjeto(sE)) { st.stats.porCao[tp] = clonar(cE); return; }
+            if (!cE.dogId || !sE.dogId || String(cE.dogId) === String(sE.dogId)) {
+              ['pista', 'trap', 'grade', 'trapGrade'].forEach(function (k) { if (!sE[k] && cE[k]) sE[k] = clonar(cE[k]); });
+            }
+          });
+        }
+      }
+    }
   }
   /** Estatística por cão só vale para o cão que está no trap: se entrou outro depois, aquela linha sai. */
   function conferirStats(st) {
@@ -3835,6 +3856,13 @@ details.mais[open] > summary::before { content: "▾ "; }
   var CAMPOS_RUN = ['raceId', 'data', 'hora', 'inicio', 'pistaId', 'pista', 'dist', 'estado', 'trap', 'split', 'curvas', 'outro',
     'tempoVenc', 'going', 'peso', 'calc', 'obs', 'trial', 'tipo', 'titulo'];
   function pesoFonte(f) { return typeof f === 'string' && proprio(PESO_FONTE, f) ? PESO_FONTE[f] : 0; }
+  function ehHoraPlaceholderRun(r) {
+    if (!r) return true;
+    if (!r.hora || r.hora === '00:00') return true;
+    // No RaceHub AUS, formEntries não trazem horário e usam '12:00' sem raceId (fonte 'form')
+    if (r.hora === '12:00' && !r.raceId && r.fonte === 'form' && /^au:/i.test(String(r.pistaId || ''))) return true;
+    return false;
+  }
   /** Precedência campo a campo: dog > form > resultado. A fonte menor só preenche o que falta. */
   function juntarRun(st, inc) {
     var ps = pesoFonte(st.fonte), pi = pesoFonte(inc.fonte);
@@ -3842,11 +3870,12 @@ details.mais[open] > summary::before { content: "▾ "; }
     // Exceção (dog/ESQUEMA 9.2): distância batida e grade de trial valem as da aba Form quando as fontes divergem.
     // O run não guarda de onde veio cada campo; então a ficha do cão nunca troca um valor que pode ter vindo do Form.
     var cede = inc.fonte === 'form' || (ps <= 1 && manda);
+    var incPl = ehHoraPlaceholderRun(inc), stTemHoraReal = !vazio(st.hora) && !ehHoraPlaceholderRun(st);
     CAMPOS_RUN.forEach(function (k) {
       var vi = inc[k];
       if (vi === null) return;
-      // Em páginas Form/Dog do novo site sem horário, hora='00:00' é espaço reservado e nunca apaga uma hora real.
-      if ((k === 'hora' || k === 'inicio') && !inc.trial && inc.hora === '00:00' && st.hora && st.hora !== '00:00') return;
+      // Em páginas Form/Dog sem horário ('00:00' no RP novo ou '12:00' sem raceId no RaceHub AUS), o placeholder nunca apaga uma hora real.
+      if ((k === 'hora' || k === 'inicio') && !inc.trial && incPl && stTemHoraReal) return;
       if (vazio(st[k]) || (manda && st[k] !== vi)) st[k] = vi;
     });
     // posição: número, empate e texto andam juntos
@@ -3982,6 +4011,156 @@ details.mais[open] > summary::before { content: "▾ "; }
   function prepararBanco(banco) {
     ['corridas', 'caes', 'runs', 'resultados', 'pistas', 'meta'].forEach(function (k) { if (!ehObjeto(banco[k])) banco[k] = {}; });
   }
+  function mesclarRunNoBanco(banco, dogIdBruto, runRaw, m) {
+    var dogId = idLivre(dogIdBruto), inc = limparRun(runRaw), ch = chaveDoRun(inc);
+    if (dogId === null || ch === null) return;
+    if (!proprio(banco.runs, dogId) || !ehObjeto(banco.runs[dogId])) banco.runs[dogId] = {};
+    var mapa = banco.runs[dogId], st = proprio(mapa, ch) && ehObjeto(mapa[ch]) ? mapa[ch] : null, antes = null;
+    if (!st && !inc.trial) {
+      // Mesma corrida oficial vinda de Form/Dog (hora placeholder '00:00' no RP ou '12:00' sem raceId no RaceHub AUS) e de Resultado/GBGB/GAPI (hora real): unifica por raceId ou por (data, pistaId, trap, dist).
+      var ks = Object.keys(mapa), j, ex;
+      for (j = 0; j < ks.length; j++) {
+        ex = mapa[ks[j]];
+        if (!ehObjeto(ex) || ex.trial || ex.data !== inc.data || String(ex.pistaId) !== String(inc.pistaId)) continue;
+        var mesmoRid = !!(inc.raceId && ex.raceId === inc.raceId);
+        var incPl = ehHoraPlaceholderRun(inc), exPl = ehHoraPlaceholderRun(ex);
+        var umEhPlaceholder = incPl !== exPl;
+        var ridCompativel = !inc.raceId || !ex.raceId || inc.raceId === ex.raceId || /^gapi:/.test(String(inc.raceId)) || /^gapi:/.test(String(ex.raceId)) || /^au:gapi-/.test(String(inc.raceId)) || /^au:gapi-/.test(String(ex.raceId));
+        var trapCompativel = !inc.trap || !ex.trap || inc.trap === ex.trap;
+        var distCompativel = !inc.dist || !ex.dist || Math.abs(inc.dist - ex.dist) <= 5;
+        if (mesmoRid || (umEhPlaceholder && ridCompativel && trapCompativel && distCompativel)) {
+          st = ex;
+          if (!incPl && exPl) {
+            antes = JSON.stringify(ex);
+            delete mapa[ks[j]];
+            ex.hora = inc.hora; ex.inicio = inc.inicio; ex.chave = ch;
+            mapa[ch] = ex;
+          } else {
+            ch = ks[j];
+          }
+          break;
+        }
+      }
+    }
+    if (st === runRaw) return;
+    if (st && antes === null) antes = JSON.stringify(st);
+    if (!st) { st = moldeRun(); mapa[ch] = st; }
+    var ridAntigo = st.raceId;
+    juntarRun(st, inc);
+    if (ridAntigo && !/^(?:au:)?gapi[-:]/.test(String(ridAntigo)) && /^(?:au:)?gapi[-:]/.test(String(st.raceId || ''))) st.raceId = ridAntigo;
+    st.chave = ch;                                           // deduplicação: uma linha por (cão, data e hora, pista)
+    // Auto-limpeza: se o banco local tinha sobra placeholder ('00:00|pistaId' ou '12:00|au:...|dist') duplicada da mesma corrida oficial, absorve e remove!
+    if (!st.trial && !ehHoraPlaceholderRun(st) && st.data && st.pistaId) {
+      Object.keys(mapa).forEach(function (kEx) {
+        if (kEx === ch) return;
+        var exP = mapa[kEx];
+        if (!ehObjeto(exP) || exP.trial || exP.data !== st.data || String(exP.pistaId) !== String(st.pistaId)) return;
+        if (!ehHoraPlaceholderRun(exP)) return;
+        if (exP.trap && st.trap && exP.trap !== st.trap) return;
+        if (exP.dist && st.dist && Math.abs(exP.dist - st.dist) > 5) return;
+        if (exP.raceId && st.raceId && exP.raceId !== st.raceId && !/^(?:au:)?gapi[-:]/.test(String(exP.raceId)) && !/^(?:au:)?gapi[-:]/.test(String(st.raceId))) return;
+        var ridCanon = (exP.raceId && !/^(?:au:)?gapi[-:]/.test(String(exP.raceId))) ? exP.raceId : st.raceId;
+        juntarRun(st, exP);
+        if (ridCanon) st.raceId = ridCanon;
+        st.chave = ch;
+        delete mapa[kEx];
+        antes = null;
+      });
+    }
+    if (antes === null || JSON.stringify(st) !== antes) m.runs[dogId] = true;
+  }
+
+  function chaveNomeAusDup(s) {
+    return typeof s === 'string' ? s.toLowerCase().replace(/[^a-z0-9]+/g, '') : '';
+  }
+
+  /** Unifica registros `au:gapi-*` com seus equivalentes canônicos `au:<racehub>` quando os dois pacotes
+      chegam fora de ordem ou quando o IndexedDB local já tinha `au:gapi-*` gravado antes do RaceHub. */
+  function consolidarDuplicatasAusGapi(banco, m) {
+    var canonPorChave = Object.create(null);
+    var gapiIds = [];
+    Object.keys(banco.corridas).forEach(function (cid) {
+      var c = banco.corridas[cid];
+      if (!ehObjeto(c) || c.pais !== 'AUS' || !c.pistaId || !c.data) return;
+      if (/^au:gapi-/i.test(cid)) {
+        gapiIds.push(cid);
+      } else {
+        if (c.numero) canonPorChave[c.pistaId + '|' + c.data + '|N' + c.numero] = c;
+        if (c.hora) canonPorChave[c.pistaId + '|' + c.data + '|H' + c.hora] = c;
+      }
+    });
+    if (!gapiIds.length) return;
+
+    var dogMapGapiParaCanon = Object.create(null);
+    gapiIds.forEach(function (gid) {
+      var gCor = banco.corridas[gid];
+      if (!ehObjeto(gCor)) return;
+      var cCor = (gCor.hora && canonPorChave[gCor.pistaId + '|' + gCor.data + '|H' + gCor.hora])
+        || (gCor.numero && canonPorChave[gCor.pistaId + '|' + gCor.data + '|N' + gCor.numero])
+        || null;
+      if (!cCor || cCor.id === gid) return;
+
+      var canonTrapDog = Object.create(null);
+      lista(cCor.corredores).forEach(function (cr) {
+        if (ehObjeto(cr) && cr.trap && cr.dogId && !/^au:gapi-/i.test(String(cr.dogId))) {
+          canonTrapDog[cr.trap] = { dogId: String(cr.dogId), kn: chaveNomeAusDup(cr.nome) };
+        }
+      });
+
+      lista(gCor.corredores).forEach(function (gr) {
+        if (!ehObjeto(gr) || !gr.trap || !gr.dogId) return;
+        var gDid = String(gr.dogId);
+        var alvo = canonTrapDog[gr.trap];
+        if (!alvo || alvo.dogId === gDid) return;
+        if (alvo.kn && gr.nome && chaveNomeAusDup(gr.nome) !== alvo.kn) return;
+        dogMapGapiParaCanon[gDid] = alvo.dogId;
+        gr.dogId = alvo.dogId;
+        if (ehObjeto(gCor.stats) && ehObjeto(gCor.stats.porCao) && ehObjeto(gCor.stats.porCao[gr.trap])) {
+          gCor.stats.porCao[gr.trap].dogId = alvo.dogId;
+        }
+      });
+
+      var antesCanon = retrato(cCor, 'corrida');
+      juntarCorrida(cCor, limparCorrida(gCor));
+      cCor.id = String(cCor.id);
+      delete banco.corridas[gid];
+      m.corridas[gid] = true;
+      if (retrato(cCor, 'corrida') !== antesCanon) m.corridas[cCor.id] = true;
+
+      if (proprio(banco.resultados, gid) && ehObjeto(banco.resultados[gid])) {
+        var gRes = banco.resultados[gid];
+        lista(gRes.ordem).forEach(function (li) {
+          if (ehObjeto(li) && li.dogId && dogMapGapiParaCanon[li.dogId]) li.dogId = dogMapGapiParaCanon[li.dogId];
+        });
+        lista(gRes.naoCorreram).forEach(function (nr) {
+          if (ehObjeto(nr) && nr.dogId && dogMapGapiParaCanon[nr.dogId]) nr.dogId = dogMapGapiParaCanon[nr.dogId];
+        });
+        gRes.id = cCor.id;
+        guardar(banco.resultados, gRes, moldeResultado, limparResultado, juntarResultado, null, m.resultados);
+        delete banco.resultados[gid];
+        m.resultados[gid] = true;
+      }
+    });
+
+    Object.keys(dogMapGapiParaCanon).forEach(function (gDid) {
+      var cDid = dogMapGapiParaCanon[gDid];
+      if (!cDid || cDid === gDid) return;
+      if (proprio(banco.caes, gDid) && ehObjeto(banco.caes[gDid])) {
+        var gCao = clonar(banco.caes[gDid]);
+        gCao.id = cDid;
+        guardar(banco.caes, gCao, moldeCao, limparCao, juntarCao, 'cao', m.caes);
+        delete banco.caes[gDid];
+        m.caes[gDid] = true;
+      }
+      if (proprio(banco.runs, gDid) && ehObjeto(banco.runs[gDid])) {
+        var runsG = valores(banco.runs[gDid]);
+        runsG.forEach(function (rn) { mesclarRunNoBanco(banco, cDid, clonar(rn), m); });
+        delete banco.runs[gDid];
+        m.runs[gDid] = true;
+      }
+    });
+  }
+
   function aplicarLote(banco, lote) {
     var m = { corridas: {}, caes: {}, runs: {}, resultados: {}, pistas: {} };
     lista(lote.pistas).forEach(function (x) { guardar(banco.pistas, x, moldePista, limparPista, juntarPista, null, m.pistas); });
@@ -3990,57 +4169,9 @@ details.mais[open] > summary::before { content: "▾ "; }
     lista(lote.resultados).forEach(function (x) { guardar(banco.resultados, x, moldeResultado, limparResultado, juntarResultado, null, m.resultados); });
     lista(lote.runs).forEach(function (it) {
       if (!ehObjeto(it) || !ehObjeto(it.run)) return;
-      var dogId = idLivre(it.dogId), inc = limparRun(it.run), ch = chaveDoRun(inc);
-      if (dogId === null || ch === null) return;
-      if (!proprio(banco.runs, dogId) || !ehObjeto(banco.runs[dogId])) banco.runs[dogId] = {};
-      var mapa = banco.runs[dogId], st = proprio(mapa, ch) && ehObjeto(mapa[ch]) ? mapa[ch] : null, antes = null;
-      if (!st && !inc.trial) {
-        // Mesma corrida oficial vinda de Form/Dog (hora '00:00' no novo site) e de Resultado/GBGB/GAPI (hora real): unifica por raceId ou por (data, pistaId, trap) quando um lado é '00:00' e não há conflito de raceId numérico.
-        var ks = Object.keys(mapa), j, ex;
-        for (j = 0; j < ks.length; j++) {
-          ex = mapa[ks[j]];
-          if (!ehObjeto(ex) || ex.trial || ex.data !== inc.data || String(ex.pistaId) !== String(inc.pistaId)) continue;
-          var mesmoRid = !!(inc.raceId && ex.raceId === inc.raceId);
-          var umEhZero = (inc.hora === '00:00' || !inc.hora) !== (ex.hora === '00:00' || !ex.hora);
-          var ridCompativel = !inc.raceId || !ex.raceId || inc.raceId === ex.raceId || /^gapi:/.test(String(inc.raceId)) || /^gapi:/.test(String(ex.raceId));
-          var trapCompativel = !inc.trap || !ex.trap || inc.trap === ex.trap;
-          if (mesmoRid || (umEhZero && ridCompativel && trapCompativel)) {
-            st = ex;
-            if (inc.hora && inc.hora !== '00:00' && (!ex.hora || ex.hora === '00:00')) {
-              antes = JSON.stringify(ex);
-              delete mapa[ks[j]];
-              ex.hora = inc.hora; ex.inicio = inc.inicio; ex.chave = ch;
-              mapa[ch] = ex;
-            } else {
-              ch = ks[j];
-            }
-            break;
-          }
-        }
-      }
-      if (st === it.run) return;
-      if (st && antes === null) antes = JSON.stringify(st);
-      if (!st) { st = moldeRun(); mapa[ch] = st; }
-      var ridAntigo = st.raceId;
-      juntarRun(st, inc);
-      if (ridAntigo && !/^gapi:/.test(String(ridAntigo)) && /^gapi:/.test(String(st.raceId || ''))) st.raceId = ridAntigo;
-      st.chave = ch;                                           // deduplicação: uma linha por (cão, data e hora, pista)
-      // Auto-limpeza: se o banco local (IndexedDB) tinha sobra '00:00|pistaId' duplicada da mesma corrida oficial, absorve e remove!
-      if (!st.trial && st.hora && st.hora !== '00:00' && st.data && st.pistaId) {
-        var chZero = st.data + ' 00:00|' + st.pistaId;
-        var exZero = chZero !== ch && proprio(mapa, chZero) && ehObjeto(mapa[chZero]) ? mapa[chZero] : null;
-        if (exZero && !exZero.trial && (!exZero.trap || !st.trap || exZero.trap === st.trap) &&
-            (!exZero.raceId || !st.raceId || exZero.raceId === st.raceId || /^gapi:/.test(String(exZero.raceId)) || /^gapi:/.test(String(st.raceId)))) {
-          var ridNum = (exZero.raceId && !/^gapi:/.test(String(exZero.raceId))) ? exZero.raceId : ((st.raceId && !/^gapi:/.test(String(st.raceId))) ? st.raceId : st.raceId);
-          juntarRun(st, exZero);
-          if (ridNum) st.raceId = ridNum;
-          st.chave = ch;
-          delete mapa[chZero];
-          antes = null; // força marcação de mudança para regravar o IndexedDB limpo
-        }
-      }
-      if (antes === null || JSON.stringify(st) !== antes) m.runs[dogId] = true;
+      mesclarRunNoBanco(banco, it.dogId, it.run, m);
     });
+    consolidarDuplicatasAusGapi(banco, m);
     return { corridas: Object.keys(m.corridas), caes: Object.keys(m.caes), runs: Object.keys(m.runs), resultados: Object.keys(m.resultados), pistas: Object.keys(m.pistas) };
   }
 
@@ -4670,11 +4801,12 @@ details.mais[open] > summary::before { content: "▾ "; }
   }
 
   /** '(2-4) £8.15' -> { traps: [2, 4], valor: 8.15 } (ignora £0.00 / €0.00). */
-  function lerCombinada(v) {
+  function lerCombinada(v, maxTrap) {
     if (!v || typeof v !== 'string') return null;
     var m = /\(([\d-]+)\)\s*[£€$]?\s*(\d+(?:\.\d+)?)/.exec(v);
     if (!m) return null;
-    var traps = m[1].split('-').map(Number).filter(function (n) { return n >= 1 && n <= 6; });
+    var lim = maxTrap || 6;
+    var traps = m[1].split('-').map(Number).filter(function (n) { return n >= 1 && n <= lim; });
     var valor = Number(m[2]);
     return traps.length >= 2 && isFinite(valor) && valor > 0 ? { traps: traps, valor: arred2(valor) } : null;
   }
@@ -5041,13 +5173,18 @@ details.mais[open] > summary::before { content: "▾ "; }
           var pRun = garantirPista(rr.p, rr.reg, null);
           if (!pRun) return;
           var horaRun = typeof rr.h === 'string' && /^\d{2}:\d{2}/.test(rr.h) ? rr.h.slice(0, 5) : '00:00';
-          var iniRun = horaRun !== '00:00' ? u.ukParaUtc(rr.dt, horaRun) : Date.parse(rr.dt + 'T00:00:00Z');
+          var uSecRun = u.num(rr.u);
+          var iniRun = (uSecRun !== null && uSecRun > 0)
+            ? Math.round(uSecRun * 1000)
+            : (horaRun !== '00:00' ? u.ukParaUtc(rr.dt, horaRun) : Date.parse(rr.dt + 'T00:00:00Z'));
           if (!iniRun || !isFinite(iniRun)) return;
+          var ehAusRun = pRun.pais === 'AUS';
           var gng = lerGoingGapi(rr.gng);
+          if (ehAusRun && gng === null) gng = 0;
           var rt = u.num(rr.rt);
           var cAdj = u.num(rr.c);
           var calc = (cAdj !== null && cAdj > 0) ? arred2(cAdj) : (rt !== null && rt > 0 ? arred2(gng !== null ? rt + gng / 100 : rt) : null);
-          var usouBruto = !(cAdj !== null && cAdj > 0) && rt !== null && rt > 0 && gng === null;
+          var usouBruto = !ehAusRun && !(cAdj !== null && cAdj > 0) && rt !== null && rt > 0 && gng === null;
           var pos = inteiro(rr.pos);
           var emp = !!rr.emp;
           var sp = typeof rr.sp === 'string' && rr.sp.trim() ? rr.sp.trim() : '';
@@ -5247,10 +5384,18 @@ details.mais[open] > summary::before { content: "▾ "; }
           var vP = 0, cP = 0, vT = 0, cT = 0, vTG = 0, cTG = 0;
           var brt = null, brtGr = null, brtDt = null;
           var knPista = chaveNome(pInfo.nome);
+          var corteSec = inicio > 0 ? Math.round(inicio / 1000) : 0;
           pc.runs.forEach(function (rr) {
-            if (!rr || !rr.dt || rr.dt > rc.dt) return;
-            if (rr.dt === rc.dt && rr.h && rr.h >= hora) return;
-            var mesmaPista = chaveNome(rr.p) === knPista;
+            if (!rr || !rr.dt) return;
+            var uR = u.num(rr.u);
+            if (uR !== null && uR > 0 && corteSec > 0) {
+              if (uR >= corteSec) return;
+            } else {
+              if (rr.dt > rc.dt) return;
+              if (rr.dt === rc.dt && rr.h && rr.h >= hora) return;
+            }
+            var pRunSt = resolverPistaGapi(rr.p, rr.reg, pistaPorChaveBanco);
+            var mesmaPista = pRunSt ? pRunSt.id === pInfo.id : (chaveNome(rr.p) === knPista);
             var posR = inteiro(rr.pos);
             if (!posR) return;
             if (mesmaPista) {
@@ -5305,9 +5450,11 @@ details.mais[open] > summary::before { content: "▾ "; }
       });
 
       if (temBfValido) {
+        var volBf = mkt && u.num(mkt.vol) > 0 ? Math.round(u.num(mkt.vol)) : null;
         mercadoBfOut = {
           marketId: mkt && mkt.id ? String(mkt.id) : null,
           atualizadoEm: (mkt && mkt.ts) ? mkt.ts : ts,
+          volume: volBf,
           runners: runnersBfOut
         };
       }
@@ -5418,6 +5565,7 @@ details.mais[open] > summary::before { content: "▾ "; }
       if (!inicio || !isFinite(inicio)) return;
 
       var gng = lerGoingGapi(res.gng);
+      if (ehAusRes && gng === null) gng = 0;
       var premio = parsearPremio(res.pr);
       var tipo = res.tp === 'H' ? 'H' : 'F';
 
@@ -5561,8 +5709,8 @@ details.mais[open] > summary::before { content: "▾ "; }
         completo: true,
         ordem: ordem,
         naoCorreram: naoCorreram,
-        forecast: lerCombinada(res.fc),
-        tricast: lerCombinada(res.tc)
+        forecast: lerCombinada(res.fc, maxTrapRes),
+        tricast: lerCombinada(res.tc, maxTrapRes)
       });
 
       // Se esta corrida encerrada não veio em `corridas` nem existia no banco, cria registro básico (sem forjar fontes.form)
@@ -14006,10 +14154,22 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
 
   function gravar(mud) {
     return transacao(function (tx) {
-      (mud.corridas || []).forEach(function (id) { if (B.dados.corridas[id]) tx.objectStore('corridas').put(B.dados.corridas[id]); });
-      (mud.caes || []).forEach(function (id) { if (B.dados.caes[id]) tx.objectStore('caes').put(B.dados.caes[id]); });
-      (mud.runs || []).forEach(function (id) { if (B.dados.runs[id]) tx.objectStore('runs').put({ id: String(id), runs: B.dados.runs[id] }); });
-      (mud.resultados || []).forEach(function (id) { if (B.dados.resultados[id]) tx.objectStore('resultados').put(B.dados.resultados[id]); });
+      (mud.corridas || []).forEach(function (id) {
+        if (B.dados.corridas[id]) tx.objectStore('corridas').put(B.dados.corridas[id]);
+        else tx.objectStore('corridas').delete(id);
+      });
+      (mud.caes || []).forEach(function (id) {
+        if (B.dados.caes[id]) tx.objectStore('caes').put(B.dados.caes[id]);
+        else tx.objectStore('caes').delete(id);
+      });
+      (mud.runs || []).forEach(function (id) {
+        if (B.dados.runs[id]) tx.objectStore('runs').put({ id: String(id), runs: B.dados.runs[id] });
+        else tx.objectStore('runs').delete(String(id));
+      });
+      (mud.resultados || []).forEach(function (id) {
+        if (B.dados.resultados[id]) tx.objectStore('resultados').put(B.dados.resultados[id]);
+        else tx.objectStore('resultados').delete(id);
+      });
       (mud.pistas || []).forEach(function (id) { if (B.dados.pistas[id]) tx.objectStore('pistas').put(B.dados.pistas[id]); });
       tx.objectStore('meta').put({ id: 'meta', valor: B.dados.meta });
     });
@@ -14897,7 +15057,17 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
 
   function iniciar() {
     if (typeof window === 'undefined' || typeof window.fetch !== 'function') return;
-    setTimeout(function () { sincronizar({ silencioso: true }); }, 400);
+    setTimeout(function () {
+      var disparado = false;
+      function rodar() { if (!disparado) { disparado = true; sincronizar({ silencioso: true }); } }
+      var pAus = G.aus && typeof G.aus.aguardarAtual === 'function' ? G.aus.aguardarAtual() : null;
+      if (pAus && typeof pAus.then === 'function') {
+        setTimeout(rodar, 3500);
+        pAus.then(rodar, rodar);
+      } else {
+        rodar();
+      }
+    }, 350);
     setInterval(function () {
       if (!document.hidden) sincronizar({ silencioso: true });
     }, INTERVALO_MS);
@@ -15006,18 +15176,20 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
     return buscarJson(URL_REMOTA, fnFetch);
   }
 
+  var promessaAtual = null;
+
   /** Sincroniza corridas, fichas e resultados da Austrália.
       opc: { forcar: bool, silencioso: bool, fetch: fn, agora: ms } */
   function sincronizar(opc) {
     opc = opc || {};
-    if (estado.rodando) return Promise.resolve(estado);
+    if (estado.rodando) return promessaAtual || Promise.resolve(estado);
     if (!G.motor || !G.motor.racehub || !G.banco || typeof G.banco.mesclarLote !== 'function') return Promise.resolve(estado);
 
     estado.rodando = true;
     estado.ultimoErro = null;
     G.atualizar();
 
-    return carregarPacote(opc.fetch).then(function (pacote) {
+    promessaAtual = carregarPacote(opc.fetch).then(function (pacote) {
       var agora = typeof opc.agora === 'number' && isFinite(opc.agora) ? opc.agora : Date.now();
       var geradoEm = pacote && typeof pacote.geradoEm === 'number' && pacote.geradoEm > 0 ? pacote.geradoEm : 0;
 
@@ -15065,11 +15237,12 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
       G.atualizar();
       return estado;
     });
+    return promessaAtual;
   }
 
   function iniciar() {
     if (typeof window === 'undefined' || typeof window.fetch !== 'function') return;
-    setTimeout(function () { sincronizar({ silencioso: true }); }, 600);
+    setTimeout(function () { sincronizar({ silencioso: true }); }, 200);
     setInterval(function () {
       if (!document.hidden) sincronizar({ silencioso: true });
     }, INTERVALO_MS);
@@ -15079,6 +15252,7 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
     estado: estado,
     infoIdade: infoIdade,
     sincronizar: sincronizar,
+    aguardarAtual: function () { return promessaAtual; },
     iniciar: iniciar
   };
 })(typeof window !== 'undefined' ? (window.G = window.G || {}) : (globalThis.G = globalThis.G || {}));
@@ -15610,7 +15784,7 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
       { rotulo: 'Confrontos encontrados', valor: String(filtrados.length), nota: nCorridasNoFiltro + (nCorridasNoFiltro === 1 ? ' corrida' : ' corridas') + ' em ' + f.data(st.data) },
       { rotulo: 'Chance média (A vence B)', valor: mediaP !== null ? f.pct(mediaP) : '–', nota: mediaP !== null ? 'odd justa média ' + f.odd(1 / mediaP) : 'sem confrontos no filtro' },
       { rotulo: 'Contra adversário Fumante', valor: String(nContraFum), nota: 'duelos onde B costuma ceder na reta' },
-      { rotulo: 'Placar nos encerrados', valor: nAvaliados ? (nAcertos + '/' + nAvaliados + ' (' + Math.round(nAcertos / nAvaliados * 100) + '%)') : '–', nota: nAvaliados ? 'confrontos filtrados já apurados no dia' : 'nenhuma corrida filtrada encerrada ainda' }
+      { rotulo: 'Placar nos encerrados', valor: nAvaliados ? (nAcertos + '/' + nAvaliados + ' (' + Math.round(nAcertos / nAvaliados * 100) + '%)') : '–', nota: nAvaliados ? (nAcertos > 0 ? ('odd mín. eq. ' + f.odd(1 / (nAcertos / nAvaliados)) + ' (5% com.: ' + f.odd(1 + (1 / (nAcertos / nAvaliados) - 1) / 0.95) + ')') : 'confrontos filtrados apurados no dia') : 'nenhuma corrida filtrada encerrada ainda' }
     ]);
 
     var tabela = c.tabela({
@@ -15974,6 +16148,7 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
       pfPista && pfPista.trapDestaque ? c.chip(pfPista.trapDestaque.rotulo, 'contorno', 'Caixa com taxa histórica de vitória acima do esperado nesta pista') : null,
       chipClima(corrida.clima),
       corrida.premio ? h('span', { class: 'mudo' }, 'prêmio ' + moeda + corrida.premio) : null,
+      corrida.mercadoBf && corrida.mercadoBf.volume > 0 ? c.chip('Betfair £' + Number(corrida.mercadoBf.volume).toLocaleString('pt-BR'), 'contorno', 'Volume correspondido no mercado de vencedor da Betfair Exchange') : null,
       corrida.postPick && corrida.postPick.length ? h('span', { class: 'linha', style: { gap: '4px' } }, h('span', { class: 'mudo' }, rotPick), c.ordemTraps(corrida.postPick, 'Seleção dos analistas para os primeiros lugares', corrida.pais)) : null,
       h('span', { class: 'chips', style: { 'margin-left': 'auto' } },
         c.chip('Card', fontes.card ? 'bom' : 'contorno', fontes.card ? 'Aba Card capturada' : 'Aba Card ainda não capturada'),
@@ -16006,16 +16181,22 @@ window.G.EXEMPLO = {"rotulo":"capturas reais de 28/11 + forma pré-corrida simul
       { chave: 'odd', rotulo: 'Odd justa', classe: 'num', dica: 'Odd que corresponde à chance de vencer (1 ÷ chance). Uma odd oferecida acima disso tem valor segundo o modelo.', celula: function (d) { return d.fora ? '–' : h('span', { class: 'forte' }, f.odd(d.oddJusta)); } }
     ];
     if (temBf) {
+      var bfRawTs = corrida.mercadoBf && corrida.mercadoBf.atualizadoEm;
+      var bfTsMs = typeof bfRawTs === 'string' ? Date.parse(bfRawTs) : (typeof bfRawTs === 'number' ? (bfRawTs < 1e11 ? bfRawTs * 1000 : bfRawTs) : null);
+      var bfPreLargada = !!(bfTsMs && corrida.inicio && isFinite(bfTsMs) && bfTsMs < corrida.inicio);
       colunas.push({
         chave: 'bf', rotulo: 'Betfair', classe: 'num',
-        dica: 'Cotação ao vivo na Betfair Exchange (Back / Lay). Em verde quando o Back supera a odd justa do modelo.',
+        dica: 'Cotação na Betfair Exchange (Back / Lay). Em âmbar quando há divergência vs. Betfair pré-largada (descontando 5% de comissão e exigindo ≥ 2 corridas comparáveis — alerta de divergência, não selo de valor).',
         celula: function (d) {
           if (d.fora) return '–';
           var rbf = bfRunners[d.trap];
           if (!rbf || (!rbf.back && !rbf.lay)) return h('span', { class: 'fraco' }, '–');
-          var temValor = rbf.back && d.oddJusta && rbf.back > d.oddJusta * 1.05;
-          return h('span', { title: 'Betfair Exchange' + (temValor ? ' · acima da odd justa do modelo' : '') },
-            h('span', { class: temValor ? 'forte' : null, style: temValor ? { color: 'var(--bom)' } : null }, rbf.back ? rbf.back.toFixed(2) : '–'),
+          var oddLiq = rbf.back ? (1 + (rbf.back - 1) * 0.95) : null;
+          var temDiv = !!(bfPreLargada && (d.nComp || 0) >= 2 && oddLiq && d.oddJusta && oddLiq > d.oddJusta * 1.05);
+          var notaTs = (!bfPreLargada && bfTsMs && corrida.inicio) ? ' · captura pós-largada' : '';
+          var dicaCel = 'Betfair Exchange' + notaTs + (temDiv ? (' · divergência vs. Betfair (líq. 5% com. ' + oddLiq.toFixed(2) + ' vs. justa ' + d.oddJusta.toFixed(2) + ')') : '');
+          return h('span', { title: dicaCel },
+            h('span', { class: temDiv ? 'forte' : null, style: temDiv ? { color: 'var(--alerta)' } : null }, rbf.back ? rbf.back.toFixed(2) : '–'),
             rbf.lay ? h('span', { class: 'fraco pequeno' }, ' / ' + rbf.lay.toFixed(2)) : null);
         }
       });

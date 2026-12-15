@@ -284,6 +284,7 @@
       pfPista && pfPista.trapDestaque ? c.chip(pfPista.trapDestaque.rotulo, 'contorno', 'Caixa com taxa histórica de vitória acima do esperado nesta pista') : null,
       chipClima(corrida.clima),
       corrida.premio ? h('span', { class: 'mudo' }, 'prêmio ' + moeda + corrida.premio) : null,
+      corrida.mercadoBf && corrida.mercadoBf.volume > 0 ? c.chip('Betfair £' + Number(corrida.mercadoBf.volume).toLocaleString('pt-BR'), 'contorno', 'Volume correspondido no mercado de vencedor da Betfair Exchange') : null,
       corrida.postPick && corrida.postPick.length ? h('span', { class: 'linha', style: { gap: '4px' } }, h('span', { class: 'mudo' }, rotPick), c.ordemTraps(corrida.postPick, 'Seleção dos analistas para os primeiros lugares', corrida.pais)) : null,
       h('span', { class: 'chips', style: { 'margin-left': 'auto' } },
         c.chip('Card', fontes.card ? 'bom' : 'contorno', fontes.card ? 'Aba Card capturada' : 'Aba Card ainda não capturada'),
@@ -316,16 +317,22 @@
       { chave: 'odd', rotulo: 'Odd justa', classe: 'num', dica: 'Odd que corresponde à chance de vencer (1 ÷ chance). Uma odd oferecida acima disso tem valor segundo o modelo.', celula: function (d) { return d.fora ? '–' : h('span', { class: 'forte' }, f.odd(d.oddJusta)); } }
     ];
     if (temBf) {
+      var bfRawTs = corrida.mercadoBf && corrida.mercadoBf.atualizadoEm;
+      var bfTsMs = typeof bfRawTs === 'string' ? Date.parse(bfRawTs) : (typeof bfRawTs === 'number' ? (bfRawTs < 1e11 ? bfRawTs * 1000 : bfRawTs) : null);
+      var bfPreLargada = !!(bfTsMs && corrida.inicio && isFinite(bfTsMs) && bfTsMs < corrida.inicio);
       colunas.push({
         chave: 'bf', rotulo: 'Betfair', classe: 'num',
-        dica: 'Cotação ao vivo na Betfair Exchange (Back / Lay). Em verde quando o Back supera a odd justa do modelo.',
+        dica: 'Cotação na Betfair Exchange (Back / Lay). Em âmbar quando há divergência vs. Betfair pré-largada (descontando 5% de comissão e exigindo ≥ 2 corridas comparáveis — alerta de divergência, não selo de valor).',
         celula: function (d) {
           if (d.fora) return '–';
           var rbf = bfRunners[d.trap];
           if (!rbf || (!rbf.back && !rbf.lay)) return h('span', { class: 'fraco' }, '–');
-          var temValor = rbf.back && d.oddJusta && rbf.back > d.oddJusta * 1.05;
-          return h('span', { title: 'Betfair Exchange' + (temValor ? ' · acima da odd justa do modelo' : '') },
-            h('span', { class: temValor ? 'forte' : null, style: temValor ? { color: 'var(--bom)' } : null }, rbf.back ? rbf.back.toFixed(2) : '–'),
+          var oddLiq = rbf.back ? (1 + (rbf.back - 1) * 0.95) : null;
+          var temDiv = !!(bfPreLargada && (d.nComp || 0) >= 2 && oddLiq && d.oddJusta && oddLiq > d.oddJusta * 1.05);
+          var notaTs = (!bfPreLargada && bfTsMs && corrida.inicio) ? ' · captura pós-largada' : '';
+          var dicaCel = 'Betfair Exchange' + notaTs + (temDiv ? (' · divergência vs. Betfair (líq. 5% com. ' + oddLiq.toFixed(2) + ' vs. justa ' + d.oddJusta.toFixed(2) + ')') : '');
+          return h('span', { title: dicaCel },
+            h('span', { class: temDiv ? 'forte' : null, style: temDiv ? { color: 'var(--alerta)' } : null }, rbf.back ? rbf.back.toFixed(2) : '–'),
             rbf.lay ? h('span', { class: 'fraco pequeno' }, ' / ' + rbf.lay.toFixed(2)) : null);
         }
       });

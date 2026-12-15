@@ -322,7 +322,7 @@
       { rotulo: 'Confrontos encontrados', valor: String(filtrados.length), nota: nCorridasNoFiltro + (nCorridasNoFiltro === 1 ? ' corrida' : ' corridas') + ' em ' + f.data(st.data) },
       { rotulo: 'Chance média (A vence B)', valor: mediaP !== null ? f.pct(mediaP) : '–', nota: mediaP !== null ? 'odd justa média ' + f.odd(1 / mediaP) : 'sem confrontos no filtro' },
       { rotulo: 'Contra adversário Fumante', valor: String(nContraFum), nota: 'duelos onde B costuma ceder na reta' },
-      { rotulo: 'Placar nos encerrados', valor: nAvaliados ? (nAcertos + '/' + nAvaliados + ' (' + Math.round(nAcertos / nAvaliados * 100) + '%)') : '–', nota: nAvaliados ? 'confrontos filtrados já apurados no dia' : 'nenhuma corrida filtrada encerrada ainda' }
+      { rotulo: 'Placar nos encerrados', valor: nAvaliados ? (nAcertos + '/' + nAvaliados + ' (' + Math.round(nAcertos / nAvaliados * 100) + '%)') : '–', nota: nAvaliados ? (nAcertos > 0 ? ('odd mín. eq. ' + f.odd(1 / (nAcertos / nAvaliados)) + ' (5% com.: ' + f.odd(1 + (1 / (nAcertos / nAvaliados) - 1) / 0.95) + ')') : 'confrontos filtrados apurados no dia') : 'nenhuma corrida filtrada encerrada ainda' }
     ]);
 
     var tabela = c.tabela({
