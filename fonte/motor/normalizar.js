@@ -2000,6 +2000,7 @@
   }
   function juntarStats(st, inc, fs, fi) {
     if (!inc.stats) return;
+    var antStats = (ehAusObj(st) || ehAusObj(inc)) && ehObjeto(st.stats) ? st.stats : null;
     var troca;
     if (!ehObjeto(st.stats)) troca = true;
     else if (igual(st.stats, inc.stats)) troca = false;
@@ -2008,6 +2009,26 @@
     else if (fi.stats > 0 || fs.stats > 0) troca = fi.stats > 0;
     else troca = maior(st.stats, inc.stats) !== st.stats;
     if (troca) st.stats = inc.stats;                           // retrato de um momento: troca inteiro, não mistura
+    // Na Austrália, RaceHub traz `porCao` vitalício e GreyhoundAPI traz `trapsRecentes` (8 boxes) + `grade`/`trapGrade`: preserva o complemento
+    if (ehAusObj(st) || ehAusObj(inc)) {
+      var comp = troca ? antStats : inc.stats;
+      if (ehObjeto(st.stats) && ehObjeto(comp)) {
+        if ((!ehObjeto(st.stats.trapsRecentes) || !Object.keys(st.stats.trapsRecentes).length) && ehObjeto(comp.trapsRecentes) && Object.keys(comp.trapsRecentes).length) {
+          st.stats.trapsRecentes = clonar(comp.trapsRecentes);
+        }
+        if (ehObjeto(comp.porCao)) {
+          if (!ehObjeto(st.stats.porCao)) st.stats.porCao = {};
+          Object.keys(comp.porCao).forEach(function (tp) {
+            var cE = comp.porCao[tp], sE = st.stats.porCao[tp];
+            if (!ehObjeto(cE)) return;
+            if (!ehObjeto(sE)) { st.stats.porCao[tp] = clonar(cE); return; }
+            if (!cE.dogId || !sE.dogId || String(cE.dogId) === String(sE.dogId)) {
+              ['pista', 'trap', 'grade', 'trapGrade'].forEach(function (k) { if (!sE[k] && cE[k]) sE[k] = clonar(cE[k]); });
+            }
+          });
+        }
+      }
+    }
   }
   /** Estatística por cão só vale para o cão que está no trap: se entrou outro depois, aquela linha sai. */
   function conferirStats(st) {
@@ -2062,6 +2083,13 @@
   var CAMPOS_RUN = ['raceId', 'data', 'hora', 'inicio', 'pistaId', 'pista', 'dist', 'estado', 'trap', 'split', 'curvas', 'outro',
     'tempoVenc', 'going', 'peso', 'calc', 'obs', 'trial', 'tipo', 'titulo'];
   function pesoFonte(f) { return typeof f === 'string' && proprio(PESO_FONTE, f) ? PESO_FONTE[f] : 0; }
+  function ehHoraPlaceholderRun(r) {
+    if (!r) return true;
+    if (!r.hora || r.hora === '00:00') return true;
+    // No RaceHub AUS, formEntries não trazem horário e usam '12:00' sem raceId (fonte 'form')
+    if (r.hora === '12:00' && !r.raceId && r.fonte === 'form' && /^au:/i.test(String(r.pistaId || ''))) return true;
+    return false;
+  }
   /** Precedência campo a campo: dog > form > resultado. A fonte menor só preenche o que falta. */
   function juntarRun(st, inc) {
     var ps = pesoFonte(st.fonte), pi = pesoFonte(inc.fonte);
@@ -2069,11 +2097,12 @@
     // Exceção (dog/ESQUEMA 9.2): distância batida e grade de trial valem as da aba Form quando as fontes divergem.
     // O run não guarda de onde veio cada campo; então a ficha do cão nunca troca um valor que pode ter vindo do Form.
     var cede = inc.fonte === 'form' || (ps <= 1 && manda);
+    var incPl = ehHoraPlaceholderRun(inc), stTemHoraReal = !vazio(st.hora) && !ehHoraPlaceholderRun(st);
     CAMPOS_RUN.forEach(function (k) {
       var vi = inc[k];
       if (vi === null) return;
-      // Em páginas Form/Dog do novo site sem horário, hora='00:00' é espaço reservado e nunca apaga uma hora real.
-      if ((k === 'hora' || k === 'inicio') && !inc.trial && inc.hora === '00:00' && st.hora && st.hora !== '00:00') return;
+      // Em páginas Form/Dog sem horário ('00:00' no RP novo ou '12:00' sem raceId no RaceHub AUS), o placeholder nunca apaga uma hora real.
+      if ((k === 'hora' || k === 'inicio') && !inc.trial && incPl && stTemHoraReal) return;
       if (vazio(st[k]) || (manda && st[k] !== vi)) st[k] = vi;
     });
     // posição: número, empate e texto andam juntos
@@ -2209,6 +2238,156 @@
   function prepararBanco(banco) {
     ['corridas', 'caes', 'runs', 'resultados', 'pistas', 'meta'].forEach(function (k) { if (!ehObjeto(banco[k])) banco[k] = {}; });
   }
+  function mesclarRunNoBanco(banco, dogIdBruto, runRaw, m) {
+    var dogId = idLivre(dogIdBruto), inc = limparRun(runRaw), ch = chaveDoRun(inc);
+    if (dogId === null || ch === null) return;
+    if (!proprio(banco.runs, dogId) || !ehObjeto(banco.runs[dogId])) banco.runs[dogId] = {};
+    var mapa = banco.runs[dogId], st = proprio(mapa, ch) && ehObjeto(mapa[ch]) ? mapa[ch] : null, antes = null;
+    if (!st && !inc.trial) {
+      // Mesma corrida oficial vinda de Form/Dog (hora placeholder '00:00' no RP ou '12:00' sem raceId no RaceHub AUS) e de Resultado/GBGB/GAPI (hora real): unifica por raceId ou por (data, pistaId, trap, dist).
+      var ks = Object.keys(mapa), j, ex;
+      for (j = 0; j < ks.length; j++) {
+        ex = mapa[ks[j]];
+        if (!ehObjeto(ex) || ex.trial || ex.data !== inc.data || String(ex.pistaId) !== String(inc.pistaId)) continue;
+        var mesmoRid = !!(inc.raceId && ex.raceId === inc.raceId);
+        var incPl = ehHoraPlaceholderRun(inc), exPl = ehHoraPlaceholderRun(ex);
+        var umEhPlaceholder = incPl !== exPl;
+        var ridCompativel = !inc.raceId || !ex.raceId || inc.raceId === ex.raceId || /^gapi:/.test(String(inc.raceId)) || /^gapi:/.test(String(ex.raceId)) || /^au:gapi-/.test(String(inc.raceId)) || /^au:gapi-/.test(String(ex.raceId));
+        var trapCompativel = !inc.trap || !ex.trap || inc.trap === ex.trap;
+        var distCompativel = !inc.dist || !ex.dist || Math.abs(inc.dist - ex.dist) <= 5;
+        if (mesmoRid || (umEhPlaceholder && ridCompativel && trapCompativel && distCompativel)) {
+          st = ex;
+          if (!incPl && exPl) {
+            antes = JSON.stringify(ex);
+            delete mapa[ks[j]];
+            ex.hora = inc.hora; ex.inicio = inc.inicio; ex.chave = ch;
+            mapa[ch] = ex;
+          } else {
+            ch = ks[j];
+          }
+          break;
+        }
+      }
+    }
+    if (st === runRaw) return;
+    if (st && antes === null) antes = JSON.stringify(st);
+    if (!st) { st = moldeRun(); mapa[ch] = st; }
+    var ridAntigo = st.raceId;
+    juntarRun(st, inc);
+    if (ridAntigo && !/^(?:au:)?gapi[-:]/.test(String(ridAntigo)) && /^(?:au:)?gapi[-:]/.test(String(st.raceId || ''))) st.raceId = ridAntigo;
+    st.chave = ch;                                           // deduplicação: uma linha por (cão, data e hora, pista)
+    // Auto-limpeza: se o banco local tinha sobra placeholder ('00:00|pistaId' ou '12:00|au:...|dist') duplicada da mesma corrida oficial, absorve e remove!
+    if (!st.trial && !ehHoraPlaceholderRun(st) && st.data && st.pistaId) {
+      Object.keys(mapa).forEach(function (kEx) {
+        if (kEx === ch) return;
+        var exP = mapa[kEx];
+        if (!ehObjeto(exP) || exP.trial || exP.data !== st.data || String(exP.pistaId) !== String(st.pistaId)) return;
+        if (!ehHoraPlaceholderRun(exP)) return;
+        if (exP.trap && st.trap && exP.trap !== st.trap) return;
+        if (exP.dist && st.dist && Math.abs(exP.dist - st.dist) > 5) return;
+        if (exP.raceId && st.raceId && exP.raceId !== st.raceId && !/^(?:au:)?gapi[-:]/.test(String(exP.raceId)) && !/^(?:au:)?gapi[-:]/.test(String(st.raceId))) return;
+        var ridCanon = (exP.raceId && !/^(?:au:)?gapi[-:]/.test(String(exP.raceId))) ? exP.raceId : st.raceId;
+        juntarRun(st, exP);
+        if (ridCanon) st.raceId = ridCanon;
+        st.chave = ch;
+        delete mapa[kEx];
+        antes = null;
+      });
+    }
+    if (antes === null || JSON.stringify(st) !== antes) m.runs[dogId] = true;
+  }
+
+  function chaveNomeAusDup(s) {
+    return typeof s === 'string' ? s.toLowerCase().replace(/[^a-z0-9]+/g, '') : '';
+  }
+
+  /** Unifica registros `au:gapi-*` com seus equivalentes canônicos `au:<racehub>` quando os dois pacotes
+      chegam fora de ordem ou quando o IndexedDB local já tinha `au:gapi-*` gravado antes do RaceHub. */
+  function consolidarDuplicatasAusGapi(banco, m) {
+    var canonPorChave = Object.create(null);
+    var gapiIds = [];
+    Object.keys(banco.corridas).forEach(function (cid) {
+      var c = banco.corridas[cid];
+      if (!ehObjeto(c) || c.pais !== 'AUS' || !c.pistaId || !c.data) return;
+      if (/^au:gapi-/i.test(cid)) {
+        gapiIds.push(cid);
+      } else {
+        if (c.numero) canonPorChave[c.pistaId + '|' + c.data + '|N' + c.numero] = c;
+        if (c.hora) canonPorChave[c.pistaId + '|' + c.data + '|H' + c.hora] = c;
+      }
+    });
+    if (!gapiIds.length) return;
+
+    var dogMapGapiParaCanon = Object.create(null);
+    gapiIds.forEach(function (gid) {
+      var gCor = banco.corridas[gid];
+      if (!ehObjeto(gCor)) return;
+      var cCor = (gCor.hora && canonPorChave[gCor.pistaId + '|' + gCor.data + '|H' + gCor.hora])
+        || (gCor.numero && canonPorChave[gCor.pistaId + '|' + gCor.data + '|N' + gCor.numero])
+        || null;
+      if (!cCor || cCor.id === gid) return;
+
+      var canonTrapDog = Object.create(null);
+      lista(cCor.corredores).forEach(function (cr) {
+        if (ehObjeto(cr) && cr.trap && cr.dogId && !/^au:gapi-/i.test(String(cr.dogId))) {
+          canonTrapDog[cr.trap] = { dogId: String(cr.dogId), kn: chaveNomeAusDup(cr.nome) };
+        }
+      });
+
+      lista(gCor.corredores).forEach(function (gr) {
+        if (!ehObjeto(gr) || !gr.trap || !gr.dogId) return;
+        var gDid = String(gr.dogId);
+        var alvo = canonTrapDog[gr.trap];
+        if (!alvo || alvo.dogId === gDid) return;
+        if (alvo.kn && gr.nome && chaveNomeAusDup(gr.nome) !== alvo.kn) return;
+        dogMapGapiParaCanon[gDid] = alvo.dogId;
+        gr.dogId = alvo.dogId;
+        if (ehObjeto(gCor.stats) && ehObjeto(gCor.stats.porCao) && ehObjeto(gCor.stats.porCao[gr.trap])) {
+          gCor.stats.porCao[gr.trap].dogId = alvo.dogId;
+        }
+      });
+
+      var antesCanon = retrato(cCor, 'corrida');
+      juntarCorrida(cCor, limparCorrida(gCor));
+      cCor.id = String(cCor.id);
+      delete banco.corridas[gid];
+      m.corridas[gid] = true;
+      if (retrato(cCor, 'corrida') !== antesCanon) m.corridas[cCor.id] = true;
+
+      if (proprio(banco.resultados, gid) && ehObjeto(banco.resultados[gid])) {
+        var gRes = banco.resultados[gid];
+        lista(gRes.ordem).forEach(function (li) {
+          if (ehObjeto(li) && li.dogId && dogMapGapiParaCanon[li.dogId]) li.dogId = dogMapGapiParaCanon[li.dogId];
+        });
+        lista(gRes.naoCorreram).forEach(function (nr) {
+          if (ehObjeto(nr) && nr.dogId && dogMapGapiParaCanon[nr.dogId]) nr.dogId = dogMapGapiParaCanon[nr.dogId];
+        });
+        gRes.id = cCor.id;
+        guardar(banco.resultados, gRes, moldeResultado, limparResultado, juntarResultado, null, m.resultados);
+        delete banco.resultados[gid];
+        m.resultados[gid] = true;
+      }
+    });
+
+    Object.keys(dogMapGapiParaCanon).forEach(function (gDid) {
+      var cDid = dogMapGapiParaCanon[gDid];
+      if (!cDid || cDid === gDid) return;
+      if (proprio(banco.caes, gDid) && ehObjeto(banco.caes[gDid])) {
+        var gCao = clonar(banco.caes[gDid]);
+        gCao.id = cDid;
+        guardar(banco.caes, gCao, moldeCao, limparCao, juntarCao, 'cao', m.caes);
+        delete banco.caes[gDid];
+        m.caes[gDid] = true;
+      }
+      if (proprio(banco.runs, gDid) && ehObjeto(banco.runs[gDid])) {
+        var runsG = valores(banco.runs[gDid]);
+        runsG.forEach(function (rn) { mesclarRunNoBanco(banco, cDid, clonar(rn), m); });
+        delete banco.runs[gDid];
+        m.runs[gDid] = true;
+      }
+    });
+  }
+
   function aplicarLote(banco, lote) {
     var m = { corridas: {}, caes: {}, runs: {}, resultados: {}, pistas: {} };
     lista(lote.pistas).forEach(function (x) { guardar(banco.pistas, x, moldePista, limparPista, juntarPista, null, m.pistas); });
@@ -2217,57 +2396,9 @@
     lista(lote.resultados).forEach(function (x) { guardar(banco.resultados, x, moldeResultado, limparResultado, juntarResultado, null, m.resultados); });
     lista(lote.runs).forEach(function (it) {
       if (!ehObjeto(it) || !ehObjeto(it.run)) return;
-      var dogId = idLivre(it.dogId), inc = limparRun(it.run), ch = chaveDoRun(inc);
-      if (dogId === null || ch === null) return;
-      if (!proprio(banco.runs, dogId) || !ehObjeto(banco.runs[dogId])) banco.runs[dogId] = {};
-      var mapa = banco.runs[dogId], st = proprio(mapa, ch) && ehObjeto(mapa[ch]) ? mapa[ch] : null, antes = null;
-      if (!st && !inc.trial) {
-        // Mesma corrida oficial vinda de Form/Dog (hora '00:00' no novo site) e de Resultado/GBGB/GAPI (hora real): unifica por raceId ou por (data, pistaId, trap) quando um lado é '00:00' e não há conflito de raceId numérico.
-        var ks = Object.keys(mapa), j, ex;
-        for (j = 0; j < ks.length; j++) {
-          ex = mapa[ks[j]];
-          if (!ehObjeto(ex) || ex.trial || ex.data !== inc.data || String(ex.pistaId) !== String(inc.pistaId)) continue;
-          var mesmoRid = !!(inc.raceId && ex.raceId === inc.raceId);
-          var umEhZero = (inc.hora === '00:00' || !inc.hora) !== (ex.hora === '00:00' || !ex.hora);
-          var ridCompativel = !inc.raceId || !ex.raceId || inc.raceId === ex.raceId || /^gapi:/.test(String(inc.raceId)) || /^gapi:/.test(String(ex.raceId));
-          var trapCompativel = !inc.trap || !ex.trap || inc.trap === ex.trap;
-          if (mesmoRid || (umEhZero && ridCompativel && trapCompativel)) {
-            st = ex;
-            if (inc.hora && inc.hora !== '00:00' && (!ex.hora || ex.hora === '00:00')) {
-              antes = JSON.stringify(ex);
-              delete mapa[ks[j]];
-              ex.hora = inc.hora; ex.inicio = inc.inicio; ex.chave = ch;
-              mapa[ch] = ex;
-            } else {
-              ch = ks[j];
-            }
-            break;
-          }
-        }
-      }
-      if (st === it.run) return;
-      if (st && antes === null) antes = JSON.stringify(st);
-      if (!st) { st = moldeRun(); mapa[ch] = st; }
-      var ridAntigo = st.raceId;
-      juntarRun(st, inc);
-      if (ridAntigo && !/^gapi:/.test(String(ridAntigo)) && /^gapi:/.test(String(st.raceId || ''))) st.raceId = ridAntigo;
-      st.chave = ch;                                           // deduplicação: uma linha por (cão, data e hora, pista)
-      // Auto-limpeza: se o banco local (IndexedDB) tinha sobra '00:00|pistaId' duplicada da mesma corrida oficial, absorve e remove!
-      if (!st.trial && st.hora && st.hora !== '00:00' && st.data && st.pistaId) {
-        var chZero = st.data + ' 00:00|' + st.pistaId;
-        var exZero = chZero !== ch && proprio(mapa, chZero) && ehObjeto(mapa[chZero]) ? mapa[chZero] : null;
-        if (exZero && !exZero.trial && (!exZero.trap || !st.trap || exZero.trap === st.trap) &&
-            (!exZero.raceId || !st.raceId || exZero.raceId === st.raceId || /^gapi:/.test(String(exZero.raceId)) || /^gapi:/.test(String(st.raceId)))) {
-          var ridNum = (exZero.raceId && !/^gapi:/.test(String(exZero.raceId))) ? exZero.raceId : ((st.raceId && !/^gapi:/.test(String(st.raceId))) ? st.raceId : st.raceId);
-          juntarRun(st, exZero);
-          if (ridNum) st.raceId = ridNum;
-          st.chave = ch;
-          delete mapa[chZero];
-          antes = null; // força marcação de mudança para regravar o IndexedDB limpo
-        }
-      }
-      if (antes === null || JSON.stringify(st) !== antes) m.runs[dogId] = true;
+      mesclarRunNoBanco(banco, it.dogId, it.run, m);
     });
+    consolidarDuplicatasAusGapi(banco, m);
     return { corridas: Object.keys(m.corridas), caes: Object.keys(m.caes), runs: Object.keys(m.runs), resultados: Object.keys(m.resultados), pistas: Object.keys(m.pistas) };
   }
 

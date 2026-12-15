@@ -88,10 +88,22 @@
 
   function gravar(mud) {
     return transacao(function (tx) {
-      (mud.corridas || []).forEach(function (id) { if (B.dados.corridas[id]) tx.objectStore('corridas').put(B.dados.corridas[id]); });
-      (mud.caes || []).forEach(function (id) { if (B.dados.caes[id]) tx.objectStore('caes').put(B.dados.caes[id]); });
-      (mud.runs || []).forEach(function (id) { if (B.dados.runs[id]) tx.objectStore('runs').put({ id: String(id), runs: B.dados.runs[id] }); });
-      (mud.resultados || []).forEach(function (id) { if (B.dados.resultados[id]) tx.objectStore('resultados').put(B.dados.resultados[id]); });
+      (mud.corridas || []).forEach(function (id) {
+        if (B.dados.corridas[id]) tx.objectStore('corridas').put(B.dados.corridas[id]);
+        else tx.objectStore('corridas').delete(id);
+      });
+      (mud.caes || []).forEach(function (id) {
+        if (B.dados.caes[id]) tx.objectStore('caes').put(B.dados.caes[id]);
+        else tx.objectStore('caes').delete(id);
+      });
+      (mud.runs || []).forEach(function (id) {
+        if (B.dados.runs[id]) tx.objectStore('runs').put({ id: String(id), runs: B.dados.runs[id] });
+        else tx.objectStore('runs').delete(String(id));
+      });
+      (mud.resultados || []).forEach(function (id) {
+        if (B.dados.resultados[id]) tx.objectStore('resultados').put(B.dados.resultados[id]);
+        else tx.objectStore('resultados').delete(id);
+      });
       (mud.pistas || []).forEach(function (id) { if (B.dados.pistas[id]) tx.objectStore('pistas').put(B.dados.pistas[id]); });
       tx.objectStore('meta').put({ id: 'meta', valor: B.dados.meta });
     });

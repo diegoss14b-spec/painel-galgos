@@ -157,7 +157,17 @@
 
   function iniciar() {
     if (typeof window === 'undefined' || typeof window.fetch !== 'function') return;
-    setTimeout(function () { sincronizar({ silencioso: true }); }, 400);
+    setTimeout(function () {
+      var disparado = false;
+      function rodar() { if (!disparado) { disparado = true; sincronizar({ silencioso: true }); } }
+      var pAus = G.aus && typeof G.aus.aguardarAtual === 'function' ? G.aus.aguardarAtual() : null;
+      if (pAus && typeof pAus.then === 'function') {
+        setTimeout(rodar, 3500);
+        pAus.then(rodar, rodar);
+      } else {
+        rodar();
+      }
+    }, 350);
     setInterval(function () {
       if (!document.hidden) sincronizar({ silencioso: true });
     }, INTERVALO_MS);

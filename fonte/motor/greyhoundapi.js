@@ -172,11 +172,12 @@
   }
 
   /** '(2-4) £8.15' -> { traps: [2, 4], valor: 8.15 } (ignora £0.00 / €0.00). */
-  function lerCombinada(v) {
+  function lerCombinada(v, maxTrap) {
     if (!v || typeof v !== 'string') return null;
     var m = /\(([\d-]+)\)\s*[£€$]?\s*(\d+(?:\.\d+)?)/.exec(v);
     if (!m) return null;
-    var traps = m[1].split('-').map(Number).filter(function (n) { return n >= 1 && n <= 6; });
+    var lim = maxTrap || 6;
+    var traps = m[1].split('-').map(Number).filter(function (n) { return n >= 1 && n <= lim; });
     var valor = Number(m[2]);
     return traps.length >= 2 && isFinite(valor) && valor > 0 ? { traps: traps, valor: arred2(valor) } : null;
   }
@@ -543,13 +544,18 @@
           var pRun = garantirPista(rr.p, rr.reg, null);
           if (!pRun) return;
           var horaRun = typeof rr.h === 'string' && /^\d{2}:\d{2}/.test(rr.h) ? rr.h.slice(0, 5) : '00:00';
-          var iniRun = horaRun !== '00:00' ? u.ukParaUtc(rr.dt, horaRun) : Date.parse(rr.dt + 'T00:00:00Z');
+          var uSecRun = u.num(rr.u);
+          var iniRun = (uSecRun !== null && uSecRun > 0)
+            ? Math.round(uSecRun * 1000)
+            : (horaRun !== '00:00' ? u.ukParaUtc(rr.dt, horaRun) : Date.parse(rr.dt + 'T00:00:00Z'));
           if (!iniRun || !isFinite(iniRun)) return;
+          var ehAusRun = pRun.pais === 'AUS';
           var gng = lerGoingGapi(rr.gng);
+          if (ehAusRun && gng === null) gng = 0;
           var rt = u.num(rr.rt);
           var cAdj = u.num(rr.c);
           var calc = (cAdj !== null && cAdj > 0) ? arred2(cAdj) : (rt !== null && rt > 0 ? arred2(gng !== null ? rt + gng / 100 : rt) : null);
-          var usouBruto = !(cAdj !== null && cAdj > 0) && rt !== null && rt > 0 && gng === null;
+          var usouBruto = !ehAusRun && !(cAdj !== null && cAdj > 0) && rt !== null && rt > 0 && gng === null;
           var pos = inteiro(rr.pos);
           var emp = !!rr.emp;
           var sp = typeof rr.sp === 'string' && rr.sp.trim() ? rr.sp.trim() : '';
@@ -749,10 +755,18 @@
           var vP = 0, cP = 0, vT = 0, cT = 0, vTG = 0, cTG = 0;
           var brt = null, brtGr = null, brtDt = null;
           var knPista = chaveNome(pInfo.nome);
+          var corteSec = inicio > 0 ? Math.round(inicio / 1000) : 0;
           pc.runs.forEach(function (rr) {
-            if (!rr || !rr.dt || rr.dt > rc.dt) return;
-            if (rr.dt === rc.dt && rr.h && rr.h >= hora) return;
-            var mesmaPista = chaveNome(rr.p) === knPista;
+            if (!rr || !rr.dt) return;
+            var uR = u.num(rr.u);
+            if (uR !== null && uR > 0 && corteSec > 0) {
+              if (uR >= corteSec) return;
+            } else {
+              if (rr.dt > rc.dt) return;
+              if (rr.dt === rc.dt && rr.h && rr.h >= hora) return;
+            }
+            var pRunSt = resolverPistaGapi(rr.p, rr.reg, pistaPorChaveBanco);
+            var mesmaPista = pRunSt ? pRunSt.id === pInfo.id : (chaveNome(rr.p) === knPista);
             var posR = inteiro(rr.pos);
             if (!posR) return;
             if (mesmaPista) {
@@ -807,9 +821,11 @@
       });
 
       if (temBfValido) {
+        var volBf = mkt && u.num(mkt.vol) > 0 ? Math.round(u.num(mkt.vol)) : null;
         mercadoBfOut = {
           marketId: mkt && mkt.id ? String(mkt.id) : null,
           atualizadoEm: (mkt && mkt.ts) ? mkt.ts : ts,
+          volume: volBf,
           runners: runnersBfOut
         };
       }
@@ -920,6 +936,7 @@
       if (!inicio || !isFinite(inicio)) return;
 
       var gng = lerGoingGapi(res.gng);
+      if (ehAusRes && gng === null) gng = 0;
       var premio = parsearPremio(res.pr);
       var tipo = res.tp === 'H' ? 'H' : 'F';
 
@@ -1063,8 +1080,8 @@
         completo: true,
         ordem: ordem,
         naoCorreram: naoCorreram,
-        forecast: lerCombinada(res.fc),
-        tricast: lerCombinada(res.tc)
+        forecast: lerCombinada(res.fc, maxTrapRes),
+        tricast: lerCombinada(res.tc, maxTrapRes)
       });
 
       // Se esta corrida encerrada não veio em `corridas` nem existia no banco, cria registro básico (sem forjar fontes.form)

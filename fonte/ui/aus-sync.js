@@ -92,18 +92,20 @@
     return buscarJson(URL_REMOTA, fnFetch);
   }
 
+  var promessaAtual = null;
+
   /** Sincroniza corridas, fichas e resultados da Austrália.
       opc: { forcar: bool, silencioso: bool, fetch: fn, agora: ms } */
   function sincronizar(opc) {
     opc = opc || {};
-    if (estado.rodando) return Promise.resolve(estado);
+    if (estado.rodando) return promessaAtual || Promise.resolve(estado);
     if (!G.motor || !G.motor.racehub || !G.banco || typeof G.banco.mesclarLote !== 'function') return Promise.resolve(estado);
 
     estado.rodando = true;
     estado.ultimoErro = null;
     G.atualizar();
 
-    return carregarPacote(opc.fetch).then(function (pacote) {
+    promessaAtual = carregarPacote(opc.fetch).then(function (pacote) {
       var agora = typeof opc.agora === 'number' && isFinite(opc.agora) ? opc.agora : Date.now();
       var geradoEm = pacote && typeof pacote.geradoEm === 'number' && pacote.geradoEm > 0 ? pacote.geradoEm : 0;
 
@@ -151,11 +153,12 @@
       G.atualizar();
       return estado;
     });
+    return promessaAtual;
   }
 
   function iniciar() {
     if (typeof window === 'undefined' || typeof window.fetch !== 'function') return;
-    setTimeout(function () { sincronizar({ silencioso: true }); }, 600);
+    setTimeout(function () { sincronizar({ silencioso: true }); }, 200);
     setInterval(function () {
       if (!document.hidden) sincronizar({ silencioso: true });
     }, INTERVALO_MS);
@@ -165,6 +168,7 @@
     estado: estado,
     infoIdade: infoIdade,
     sincronizar: sincronizar,
+    aguardarAtual: function () { return promessaAtual; },
     iniciar: iniciar
   };
 })(typeof window !== 'undefined' ? (window.G = window.G || {}) : (globalThis.G = globalThis.G || {}));

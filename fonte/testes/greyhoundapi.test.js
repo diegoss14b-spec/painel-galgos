@@ -438,6 +438,105 @@ teste('unifica abreviações RP (Newc/Towc/Mulgr) com corridas HH:MM da Greyhoun
   assert.ok(mud.runs.includes('592570'), 'Deve marcar runs[592570] como alterado para regravar o IndexedDB');
 });
 
+// 8. Unificação completa Austrália (RaceHub + GreyhoundAPI Live) sem duplicatas em qualquer ordem de chegada
+teste('unifica corridas, galgos e runs AUS entre RaceHub e GreyhoundAPI Live em qualquer ordem (zero duplicatas, PIR + 25 runs + Betfair volume + treinador 12m)', () => {
+  const pacAus = {
+    geradoEm: 1797351000000,
+    reunioes: [{
+      country: 'AU', state: 'SA', track: 'Angle Park', date: '2026-12-15',
+      corridas: [{
+        raceId: 'rh_ap_r1', raceNumber: 1, distance: 342, raceClass: 'Grade 5',
+        startTime: '2026-12-15T01:05:00.000Z', status: 'OPEN',
+        runners: [
+          {
+            tabNo: 1, boxNumber: 1, entityId: 'dog_mabel', name: "MABEL'S MAGIC", sex: 'B', trainer: 'Kevin Bewley',
+            odds: [{ bookmaker: 'SP', winOdds: 1.75 }],
+            stats: { trackDistance: { t: 10, w: 4 }, trackDistanceBox: { t: 4, w: 2 } },
+            formEntries: [
+              { date: '2026-11-29', track: 'Angle Park', distance: 342, grade: 'Grade 5', box: 1, finishPosition: 1, raceTime: 19.65, winTime: 19.65, firstSec: 4.58, pir: '211', weight: 27.1, startingPrice: 2.1 }
+            ]
+          },
+          {
+            tabNo: 3, boxNumber: 3, entityId: 'dog_osprey', name: 'OSPREY CHRONOS', sex: 'D', trainer: 'Kevin Bewley',
+            odds: [{ bookmaker: 'SP', winOdds: 6.5 }],
+            formEntries: []
+          }
+        ]
+      }]
+    }]
+  };
+
+  const pacUkAu = {
+    v: 1, geradoEm: 1797352000000,
+    pistas: {
+      '294818340': { id: 294818340, nome: 'Angle Park', reg: 'AU', dists: [{ d: 342, n: 4664, t: [[1, 1097, 23.52], [3, 600, 12.86]] }] }
+    },
+    treinadores: {
+      '3260100080': { id: 3260100080, nome: 'Kevin Bewley', r12: 1062, w12: 191, p12: 17.98, pistas: { 'Angle Park': [102, 557] } }
+    },
+    caes: {
+      '2759197276': {
+        id: 2759197276, nome: "Mabel's Magic", tr: 'Kevin Bewley', trId: 3260100080,
+        car: { r: 19, w: 7, p: 36.84, ult: '2026-11-29', dUlt: 15, gr: [['G5', 13, 2], ['G6', 4, 4]] },
+        runs: [
+          { rid: 3823981314, dt: '2026-11-29', h: '20:15', u: Math.round(Date.parse('2026-11-29T09:45:00Z') / 1000), p: 'Angle Park', reg: 'AU', d: 342, gr: 'G5', tp: 'F', t: 1, pos: 1, rt: 19.65, sec: 4.58, ps: 1, wt: 27.1, bfB: 2.24, bfL: 2.30, kmh: 62.66, tv: 19.65 },
+          { rid: 3800000001, dt: '2026-10-10', h: '19:30', u: Math.round(Date.parse('2026-10-10T09:00:00Z') / 1000), p: 'Angle Park', reg: 'AU', d: 342, gr: 'G6', tp: 'F', t: 8, pos: 7, rt: 20.31, sec: 4.71, ps: 6, wt: 27.0, tv: 19.80 }
+        ]
+      }
+    },
+    corridas: [{
+      rid: 952340697, reg: 'AU', trId: 294818340, pista: 'Angle Park', dt: '2026-12-15', h: '11:35',
+      utc: '2026-12-15T01:05:00Z', num: 1, gr: 'G5', d: 342, tp: 'F',
+      w: { t: 29.8, cond: 'mainly clear', v: 9.4 },
+      mkt: { id: '1.2519', ts: 1797352000000, vol: 4820, r: { '1': [1.80, 1.82], '3': [8.40, 8.80] } },
+      h2h: [{ a: 1, b: 3, vA: 2, vB: 0, e: 0, j: [{ dt: '2026-11-29', p: 'Angle Park', d: 342, gr: 'G5', pA: 1, pB: 5, tA: 19.65, tB: 20.06 }] }],
+      runners: [
+        { t: 1, did: 2759197276, n: "Mabel's Magic", tr: 'Kevin Bewley', trId: 3260100080, wt: 27.1, dUlt: 15 },
+        { t: 3, did: 1007230553, n: 'Osprey Chronos', tr: 'Kevin Bewley', trId: 3260100080, wt: 32.4, dUlt: 7 }
+      ]
+    }],
+    resultados: []
+  };
+
+  // Testa AMBAS as ordens: (A) GreyhoundAPI primeiro -> RaceHub depois, e (B) RaceHub primeiro -> GreyhoundAPI depois
+  for (const gapiPrimeiro of [true, false]) {
+    const b = G.motor.bancoVazio();
+    if (gapiPrimeiro) {
+      G.motor.mesclar(b, gapi.converterPacote(pacUkAu, b));
+      G.motor.mesclar(b, G.motor.racehub.normalizarPacote(pacAus));
+    } else {
+      G.motor.mesclar(b, G.motor.racehub.normalizarPacote(pacAus));
+      G.motor.mesclar(b, gapi.converterPacote(pacUkAu, b));
+    }
+    const idsCor = Object.keys(b.corridas);
+    assert.deepStrictEqual(idsCor, ['au:rh_ap_r1'], 'Não deve sobrar au:gapi-* duplicado (gapiPrimeiro=' + gapiPrimeiro + ')');
+    const cor = b.corridas['au:rh_ap_r1'];
+    assert.strictEqual(cor.mercadoBf.volume, 4820);
+    assert.strictEqual(cor.mercadoBf.runners[1].back, 1.80);
+    assert.strictEqual(cor.clima.tempC, 29.8);
+    assert.ok(cor.h2h && cor.h2h.length === 1);
+    assert.ok(cor.stats.trapsRecentes[1] && cor.stats.porCao[1].pista, 'Deve preservar trapsRecentes GAPI + porCao RaceHub');
+
+    const cao = b.caes['au:dog_mabel'];
+    assert.ok(cao && !b.caes['au:gapi-2759197276'], 'Galgo AUS unificado sem sobra au:gapi-*');
+    assert.strictEqual(cao.carreira.corridas, 19);
+    assert.strictEqual(cao.treinadorStats.corridas12m, 1062);
+
+    const runs = Object.values(b.runs['au:dog_mabel']);
+    assert.strictEqual(runs.length, 2, 'Run de 2026-11-29 do RaceHub (12:00) e da GAPI (20:15) devem fundir numa única linha + run extra #2 da GAPI');
+    const r29 = runs.find((r) => r.data === '2026-11-29');
+    assert.strictEqual(r29.curvas, '211', 'Preserva PIR do RaceHub');
+    assert.strictEqual(r29.hora, '20:15', 'Usa horário local real da GAPI');
+    assert.strictEqual(r29.inicio, Date.parse('2026-11-29T09:45:00Z'), 'Usa UTC exato da GAPI');
+    assert.strictEqual(r29.bfBack, 2.24);
+    assert.ok(!r29.calcBruto, 'Corridas AUS têm going=0 e nunca marcam calcBruto');
+    const r10 = runs.find((r) => r.data === '2026-10-10');
+    assert.strictEqual(r10.pos, 7, 'Suporta 7º/8º colocados na Austrália');
+    assert.strictEqual(r10.going, 0);
+    assert.ok(!r10.calcBruto);
+  }
+});
+
 if (!process.exitCode) {
   console.log('greyhoundapi.test.js: ' + passou + ' testes passaram.');
 }

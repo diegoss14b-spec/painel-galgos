@@ -24,8 +24,8 @@ const RAIZ = path.resolve(__dirname, '..');
 const SAIDA_PADRAO = path.join(RAIZ, 'dados', 'uk-recente.json');
 const BASE = 'https://api.greyhoundapi.com/v1';
 
-// Respeita com folga o limite do plano Live (120 req/min), evitando rajadas 429
-const MAX_REQ_POR_MIN = 96;
+// Respeita com folga o limite do plano Live (120 req/min), mesmo se coincidir com cron do GitHub Actions
+const MAX_REQ_POR_MIN = 90;
 const JANELA_MS = 61000;
 const ESPACAMENTO_MIN_MS = 320;
 const CONCORRENCIA = 3;
@@ -115,7 +115,7 @@ function criarCliente(apiKey, fnFetch) {
     }
   }
 
-  async function get(caminho, tentativas = 4) {
+  async function get(caminho, tentativas = 6) {
     const url = caminho.startsWith('http') ? caminho : BASE + caminho;
     let ultimoErro = null;
     for (let t = 1; t <= tentativas; t++) {
@@ -135,7 +135,7 @@ function criarCliente(apiKey, fnFetch) {
         clearTimeout(timer);
         if (resp.status === 429) {
           const ra = Number(resp.headers && resp.headers.get ? resp.headers.get('retry-after') : 0);
-          const pausa = (isFinite(ra) && ra > 0 ? ra * 1000 : 5000 * t) + 500;
+          const pausa = (isFinite(ra) && ra > 0 ? ra * 1000 : Math.max(15000, 8000 * t)) + 500;
           await dormir(Math.min(pausa, 65000));
           ultimoErro = new Error('HTTP 429 (rate limit)');
           continue;
@@ -280,7 +280,7 @@ function analisarPosicoesCorrida(positions) {
     if (!p) continue;
     const pos = numVal(p.position);
     const rt = numVal(p.run_time_s) > 0 ? numVal(p.run_time_s) : numVal(p.adjusted_time_s);
-    if (pos !== null && pos >= 1 && pos <= 6) {
+    if (pos !== null && pos >= 1 && pos <= 8) {
       contPos[pos] = (contPos[pos] || 0) + 1;
       if (pos === 1) {
         if (!nomeVenc && p.dog_name) nomeVenc = String(p.dog_name).trim();
@@ -336,24 +336,34 @@ function extrairRunDoResultado(race, dogIdAlvo) {
     if (tAlvo !== null && tAlvo >= info.tempoVenc) margem = formatarCorpos(tAlvo - info.tempoVenc);
   }
 
+  const regRun = race.region || (race.track && race.track.region) || 'GB';
+  const maxPosRun = regRun === 'AU' ? 8 : 6;
+  const utcMs = race.scheduled_start && typeof race.scheduled_start.utc === 'string'
+    ? Date.parse(race.scheduled_start.utc)
+    : NaN;
+  const wtBruto = numVal(alvo.weight_kg) > 0
+    ? numVal(alvo.weight_kg)
+    : (alvo.weight && numVal(alvo.weight.kg) > 0 ? numVal(alvo.weight.kg) : null);
+
   const out = {
     rid: race.race_id || null,
     dt: dh.dt,
     h: dh.h || '00:00',
+    u: isFinite(utcMs) && utcMs > 0 ? Math.round(utcMs / 1000) : null,
     p: String(race.track.name).trim(),
-    reg: race.region || (race.track && race.track.region) || 'GB',
+    reg: regRun,
     d: numVal(race.distance_m) ? Math.round(numVal(race.distance_m)) : null,
     gr: race.grade ? String(race.grade).trim() : null,
     tp: /^hurd/i.test(String(race.race_type || '')) ? 'H' : 'F',
     t: numVal(alvo.trap) ? Math.round(numVal(alvo.trap)) : null,
-    pos: pos !== null && pos >= 1 && pos <= 6 ? Math.round(pos) : null,
+    pos: pos !== null && pos >= 1 && pos <= maxPosRun ? Math.round(pos) : null,
     emp: emp,
     gng: typeof race.going === 'string' && race.going.trim() !== '' ? race.going.trim() : null,
     rt: rt,
     c: adj,
     sec: numVal(alvo.sectional_s) > 0 ? arred2(numVal(alvo.sectional_s)) : null,
     ps: info.posSplitPorDog[String(dogIdAlvo)] || null,
-    wt: numVal(alvo.weight_kg) > 0 ? Math.round(numVal(alvo.weight_kg) * 10) / 10 : null,
+    wt: wtBruto !== null && wtBruto > 0 ? Math.round(wtBruto * 10) / 10 : null,
     sp: alvo.sp && alvo.sp.fraction ? String(alvo.sp.fraction).trim() : null,
     spD: spD,
     fav: fav,
@@ -470,10 +480,12 @@ function calcularH2HCorrida(rc, mapaCorridasPassadas, caesMap) {
       const jogos = [];
       const ridsVistos = new Set();
 
+      const rcSec = rc.utc && isFinite(Date.parse(rc.utc)) ? Math.round(Date.parse(rc.utc) / 1000) : 0;
+
       // 1) Interseção direta nos históricos carregados de A e B
       for (const ra of runsA) {
         if (!ra || !ra.rid || !(ra.pos >= 1)) continue;
-        if (ra.dt > rc.dt || (ra.dt === rc.dt && ra.h >= rc.h)) continue;
+        if (rcSec > 0 && ra.u > 0 ? ra.u >= rcSec : (ra.dt > rc.dt || (ra.dt === rc.dt && ra.h >= rc.h))) continue;
         const rk = String(ra.rid);
         if (ridsVistos.has(rk)) continue;
         const rb = byRidB[rk] || (mapaCorridasPassadas[rk] && mapaCorridasPassadas[rk].pos[didB]);
@@ -495,7 +507,7 @@ function calcularH2HCorrida(rc, mapaCorridasPassadas, caesMap) {
       // 2) Complemento pelas corridas passadas onde B tem o registro completo de campo
       for (const rb of runsB) {
         if (!rb || !rb.rid || !(rb.pos >= 1)) continue;
-        if (rb.dt > rc.dt || (rb.dt === rc.dt && rb.h >= rc.h)) continue;
+        if (rcSec > 0 && rb.u > 0 ? rb.u >= rcSec : (rb.dt > rc.dt || (rb.dt === rc.dt && rb.h >= rc.h))) continue;
         const rk = String(rb.rid);
         if (ridsVistos.has(rk)) continue;
         const ra = mapaCorridasPassadas[rk] && mapaCorridasPassadas[rk].pos[didA];
@@ -1180,36 +1192,46 @@ async function executarSincronizacao(opc = {}) {
       for (const r of cacheDia) resultadosPorRid.set(String(r.rid), r);
       continue;
     }
-    const regsDia = dt === hojeUk ? ['GB', 'IE', 'AU'] : ['GB', 'IE'];
+    const regsDia = (dt === hojeUk || dt === ontemUk) ? ['GB', 'IE', 'AU'] : ['GB', 'IE'];
     for (const reg of regsDia) {
-      const ep = dt === hojeUk
-        ? `/results/today?region=${reg}`
-        : `/results?region=${reg}&date_from=${dt}&date_to=${dt}`;
-      try {
-        const lista = await cliente.paginar(ep);
-        for (const race of lista) {
-          registrarCampoPassado(race);
-          const enx = enxugarResultadoCorrida(race);
-          if (enx) resultadosPorRid.set(String(enx.rid), enx);
-        }
-      } catch (e) {
-        if (e && e.fatal) throw e;
-        console.warn(`Aviso results ${dt} ${reg}: ${e.message}`);
-        // preserva cache anterior desse dia se a chamada falhou
-        for (const r of cacheDia) {
-          if (r.reg === reg && !resultadosPorRid.has(String(r.rid))) resultadosPorRid.set(String(r.rid), r);
+      // Na Austrália (UTC+8 a UTC+11), /results/today avança para amanhaUk a partir das 16h UTC; por isso usa data explícita + /results/today!
+      const epsRes = (dt === hojeUk && reg === 'AU')
+        ? [`/results?region=AU&date_from=${dt}&date_to=${dt}`, `/results/today?region=AU`]
+        : [dt === hojeUk ? `/results/today?region=${reg}` : `/results?region=${reg}&date_from=${dt}&date_to=${dt}`];
+      for (const ep of epsRes) {
+        try {
+          const lista = await cliente.paginar(ep);
+          for (const race of lista) {
+            registrarCampoPassado(race);
+            const enx = enxugarResultadoCorrida(race);
+            if (enx) resultadosPorRid.set(String(enx.rid), enx);
+          }
+        } catch (e) {
+          if (e && e.fatal) throw e;
+          console.warn(`Aviso results ${dt} ${reg}: ${e.message}`);
+          // preserva cache anterior desse dia se a chamada falhou
+          for (const r of cacheDia) {
+            if (r.reg === reg && !resultadosPorRid.has(String(r.rid))) resultadosPorRid.set(String(r.rid), r);
+          }
         }
       }
     }
   }
 
-  // Monta lista consolidada de corridas (hoje + próximos + ontem preservado do cache)
+  // Monta lista consolidada de corridas: preserva todas as corridas da janela retida (ontem, hoje e amanhã)
+  // para não perder cards encerrados quando a Austrália vira o dia antes de Londres!
   const corridasFinaisPorRid = new Map();
-  // Primeiro preserva corridas de ontem que já tinham cards/runners (para Placar de ontem!)
   for (const rid of Object.keys(corridasAntPorRid)) {
     const cAnt = corridasAntPorRid[rid];
-    if (cAnt && cAnt.dt === ontemUk && Array.isArray(cAnt.runners) && cAnt.runners.length > 0) {
-      corridasFinaisPorRid.set(rid, Object.assign({}, cAnt));
+    if (cAnt && datasCorridasRetidas.has(cAnt.dt) && Array.isArray(cAnt.runners) && cAnt.runners.length > 0) {
+      const copia = Object.assign({}, cAnt);
+      const resAnt = resultadosPorRid.get(rid);
+      if (resAnt) {
+        copia.st = 'complete';
+        if (!copia.pr && resAnt.pr) copia.pr = resAnt.pr;
+        if (!copia.gng && resAnt.gng) copia.gng = resAnt.gng;
+      }
+      corridasFinaisPorRid.set(rid, copia);
     }
   }
   // Aplica todas as corridas frescas de hoje + próximos (preservando enriquecimento RP do cache!)
@@ -1276,23 +1298,31 @@ async function executarSincronizacao(opc = {}) {
   const corridasLista = Array.from(corridasFinaisPorRid.values());
   const resultadosLista = Array.from(resultadosPorRid.values());
 
-  // 3) Coleta conjuntos únicos de pistas, treinadores e galgos ativos
+  // 3) Coleta conjuntos únicos de pistas, treinadores e galgos ativos (priorizando corridas abertas/futuras e UK/IE hoje)
   const trackIdsAtivos = new Map(); // track_id -> { nome, reg }
   const trainerIdsAtivos = new Set();
   const dogIdsAtivos = new Set(); // todos os cães em corridas retidas (hoje + próximos + ontem)
-  const dogIdsHoje = new Set();   // cães de hoje + próximos (prioridade de atualização)
+  const dogIdsHojePrio = new Set(); // prioridade 1: corridas abertas/futuras (GB/IE/AU) + todas GB/IE de hoje+
+  const dogIdsHojeComp = new Set(); // prioridade 2: corridas AU já encerradas de hoje+
 
   for (const c of corridasLista) {
     if (c.trId && c.pista) trackIdsAtivos.set(String(c.trId), { nome: c.pista, reg: c.reg });
-    const ehUkIe = c.reg === 'GB' || c.reg === 'IE';
+    const abertaOuUkIe = c.st !== 'complete' || c.reg === 'GB' || c.reg === 'IE';
     for (const ru of (c.runners || [])) {
-      if (ru.did && ehUkIe) {
-        dogIdsAtivos.add(String(ru.did));
-        if (c.dt >= hojeUk) dogIdsHoje.add(String(ru.did));
+      if (ru.did) {
+        const dk = String(ru.did);
+        dogIdsAtivos.add(dk);
+        if (c.dt >= hojeUk) {
+          if (abertaOuUkIe) dogIdsHojePrio.add(dk);
+          else dogIdsHojeComp.add(dk);
+        }
       }
-      if (ru.trId && c.dt >= hojeUk && ehUkIe) trainerIdsAtivos.add(String(ru.trId));
+      if (ru.trId && c.dt >= hojeUk && (abertaOuUkIe || treinadoresCache[String(ru.trId)])) {
+        trainerIdsAtivos.add(String(ru.trId));
+      }
     }
   }
+  const dogIdsHoje = new Set([...dogIdsHojePrio, ...dogIdsHojeComp]);
   for (const r of resultadosLista) {
     if (r.trId && r.pista && !trackIdsAtivos.has(String(r.trId))) {
       trackIdsAtivos.set(String(r.trId), { nome: r.pista, reg: r.reg });
@@ -1364,7 +1394,7 @@ async function executarSincronizacao(opc = {}) {
   }
   await executarPool(tarefasTreinadores, CONCORRENCIA);
 
-  // 6) Mercado Betfair Exchange (/races/{id}/market) para corridas abertas / perto da largada
+  // 6) Mercado Betfair Exchange (/races/{id}/market) para todas as corridas de hoje/amanhã (GB, IE e AU)
   const tarefasMercado = [];
   for (const c of corridasLista) {
     if (c.dt < hojeUk) continue;
@@ -1373,9 +1403,11 @@ async function executarSincronizacao(opc = {}) {
     const encerrada = c.st === 'complete';
     if (encerrada && jaTemBf) continue;
     const perto = iniMs > 0 && (iniMs - agora) <= 120 * 60000 && (iniMs - agora) >= -60 * 60000;
+    const futuraAberta = !encerrada && (!iniMs || (iniMs - agora) > 120 * 60000);
     const pendenteSemBf = (c.st === 'results_pending' || encerrada) && !jaTemBf;
-    const mercadoVelho = !c.mkt || !c.mkt.ts || (agora - c.mkt.ts) >= 15 * 60000;
-    if (!perto && !pendenteSemBf) continue;
+    const ttlMktMs = perto ? 15 * 60000 : 90 * 60000;
+    const mercadoVelho = !c.mkt || !c.mkt.ts || (agora - c.mkt.ts) >= ttlMktMs;
+    if (!perto && !futuraAberta && !pendenteSemBf) continue;
     if (jaTemBf && !mercadoVelho) continue;
 
     tarefasMercado.push(async () => {
@@ -1392,8 +1424,14 @@ async function executarSincronizacao(opc = {}) {
             mapaR[String(rn.trap)] = [b > 1.05 ? arred2(b) : null, l > 1.05 ? arred2(l) : null];
           }
         }
+        const volMkt = numVal(d.total_market_value);
         if (Object.keys(mapaR).length > 0) {
-          c.mkt = { id: d.betfair_market_id || null, ts: agora, r: mapaR };
+          c.mkt = {
+            id: d.betfair_market_id || null,
+            ts: agora,
+            vol: volMkt !== null && volMkt > 0 ? Math.round(volMkt) : null,
+            r: mapaR
+          };
         }
       } catch (e) {
         console.warn(`Aviso market ${c.pista} ${c.h}: ${e.message}`);
@@ -1450,9 +1488,8 @@ async function executarSincronizacao(opc = {}) {
     }
   }), CONCORRENCIA);
 
-  // Completa metadados básicos (dono, treinador) de cada runner UK/IE no cache de cães
+  // Completa metadados básicos (dono, treinador) de cada runner no cache de cães
   for (const c of corridasLista) {
-    if (c.reg === 'AU') continue;
     for (const ru of (c.runners || [])) {
       if (!ru.did) continue;
       const k = String(ru.did);
@@ -1472,6 +1509,8 @@ async function executarSincronizacao(opc = {}) {
   console.log(`Cards: ${corridasLista.length} | Resultados (4d): ${resultadosLista.length} | Pistas novas: ${tarefasPistas.length} | Treinadores novos: ${tarefasTreinadores.length} | Mercados BF: ${tarefasMercado.length} | Perfis lote: ${chunksPerfil.length} (req=${cliente.stats().chamadas})`);
 
   // 8) Histórico completo de carreira (/results?dog_id=...&limit=25) — somente para galgos novos ou que correram de novo!
+  //    Prioriza 100% das corridas abertas/futuras e UK/IE de hoje, limitando backfill extra de encerradas a MAX_RUNS_NOVOS_CICLO por ciclo.
+  const MAX_RUNS_NOVOS_CICLO = isFinite(limiteCaes) ? limiteCaes : 900;
   let runsBuscados = 0, runsReaproveitados = 0;
   const tarefasRuns = [];
   for (const did of listaDogsHoje) {
@@ -1493,6 +1532,9 @@ async function executarSincronizacao(opc = {}) {
       runsReaproveitados++;
       continue;
     }
+    if (!dogIdsHojePrio.has(did) && tarefasRuns.length >= MAX_RUNS_NOVOS_CICLO) {
+      continue;
+    }
 
     tarefasRuns.push(async () => {
       try {
@@ -1508,7 +1550,8 @@ async function executarSincronizacao(opc = {}) {
         // Preserva curvas e observações já obtidas do Racing Post em runs anteriores
         if (runsAnt.length > 0) {
           for (const nr of novosRuns) {
-            const antR = runsAnt.find((ar) => ar && ar.dt === nr.dt && chavePistaSync(ar.p) === chavePistaSync(nr.p) && (!ar.t || !nr.t || ar.t === nr.t));
+            const pidNr = resolverPistaCanonicaSync(nr.p, nr.reg || 'GB').id;
+            const antR = runsAnt.find((ar) => ar && ar.dt === nr.dt && resolverPistaCanonicaSync(ar.p, ar.reg || nr.reg || 'GB').id === pidNr && (!ar.t || !nr.t || ar.t === nr.t));
             if (antR) {
               if (antR.cur && !nr.cur) nr.cur = antR.cur;
               if (antR.obs && !nr.obs) nr.obs = antR.obs;
@@ -1517,8 +1560,11 @@ async function executarSincronizacao(opc = {}) {
           }
           // Mantém trials do RP que não vêm no endpoint /results da GreyhoundAPI
           for (const ar of runsAnt) {
-            if (ar && ar.tr && !novosRuns.some((nr) => nr.dt === ar.dt && chavePistaSync(nr.p) === chavePistaSync(ar.p))) {
-              novosRuns.push(ar);
+            if (ar && ar.tr) {
+              const pidAr = resolverPistaCanonicaSync(ar.p, ar.reg || 'GB').id;
+              if (!novosRuns.some((nr) => nr.dt === ar.dt && resolverPistaCanonicaSync(nr.p, nr.reg || ar.reg || 'GB').id === pidAr)) {
+                novosRuns.push(ar);
+              }
             }
           }
           novosRuns.sort((a, b) => String(b.dt).localeCompare(String(a.dt)) || String(b.h).localeCompare(String(a.h)));
