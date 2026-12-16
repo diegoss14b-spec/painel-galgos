@@ -1107,8 +1107,8 @@
           if (!lr1Real.limpa) {
             ponderadoDif.push(rotCao(ordemAtivos[0]) + ' (1º previsto) sofreu tráfego real registrado no resultado (' + obs1Prev + '), terminando em ' + (posRealTrap[ordemPrevista[0].trap] ? posRealTrap[ordemPrevista[0].trap] + 'º' : 'fora dos classificados') + '.');
           } else {
-            ponderadoDif.push('Vitória de #' + vencReal.trap + ' ' + (vencReal.nome || '') + (pVencPrev ? ' (era ' + pVencPrev.posPrevista + 'º na ordem prevista)' : '') +
-              (calcRealTrap[vencReal.trap] && pVencPrev ? ', correndo em ' + fmtT(calcRealTrap[vencReal.trap]) + ' s contra ' + fmtT(pVencPrev.muTecnico) + ' s projetados.' : '.'));
+            ponderadoDif.push('Vitória de #' + vencReal.trap + ' ' + (vencReal.nome || '') + (pVencPrev && pVencPrev.posPrevista ? ' (era ' + pVencPrev.posPrevista + 'º na ordem prevista)' : '') +
+              (calcRealTrap[vencReal.trap] && pVencPrev && pVencPrev.muTecnico ? ', correndo em ' + fmtT(calcRealTrap[vencReal.trap]) + ' s contra ' + fmtT(pVencPrev.muTecnico) + ' s projetados.' : '.'));
           }
         }
         top3.forEach(function (t) {
