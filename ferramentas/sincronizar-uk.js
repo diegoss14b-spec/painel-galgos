@@ -24,13 +24,15 @@ const RAIZ = path.resolve(__dirname, '..');
 const SAIDA_PADRAO = path.join(RAIZ, 'dados', 'uk-recente.json');
 const BASE = 'https://api.greyhoundapi.com/v1';
 
-// Respeita com folga o limite do plano Live (120 req/min), mesmo se coincidir com cron do GitHub Actions
-const MAX_REQ_POR_MIN = 90;
+// Respeita o limite do plano Live (120 req/min) com margem segura e alta vazão
+const MAX_REQ_POR_MIN = 108;
 const JANELA_MS = 61000;
-const ESPACAMENTO_MIN_MS = 320;
-const CONCORRENCIA = 3;
+const ESPACAMENTO_MIN_MS = 100;
+const CONCORRENCIA = 6;
 const TIMEOUT_MS = 22000;
 const MAX_RUNS_POR_CAO = 25;
+const ORCAMENTO_GAPI_MS = 15 * 60000;
+const ORCAMENTO_TOTAL_MS = 22 * 60000;
 const TTL_PISTA_MS = 24 * 3600000;
 const TTL_TREINADOR_MS = 24 * 3600000;
 const TTL_PERFIL_MS = 6 * 3600000;
@@ -796,7 +798,7 @@ function mesclarRunsRpNoCao(caoObj, rpRuns, regPadrao) {
 }
 
 /** Enriquecimento automático via Racing Post Next.js RSC (`curvas`, `Rec`, `Observações`, `Post Pick`, `Comentários`, reservas e `Trials`). */
-async function enriquecerComRacingPost(corridasLista, caesCache, datasAlvo, agora, fnFetch) {
+async function enriquecerComRacingPost(corridasLista, caesCache, datasAlvo, agora, fnFetch, opcRpPrazoMs) {
   const motor = obterMotorRp();
 
   // 0) Limpa imediatamente qualquer duplicata '00:00' residual em todos os cães do cache
@@ -1074,6 +1076,7 @@ async function enriquecerComRacingPost(corridasLista, caesCache, datasAlvo, agor
   // 3) Busca ficha completa `/dogs/<rpDid>/<slug>` para garantir `curvas` e `obs` em todas as até 25 corridas da carreira!
   const tarefasDogRp = [];
   let caesRpOk = 0;
+  const prazoRpMs = typeof opcRpPrazoMs === 'number' && opcRpPrazoMs > 0 ? opcRpPrazoMs : 0;
   for (const [gk, info] of dogHrefsPorGapiDid.entries()) {
     const co = caesCache[gk];
     if (!co) continue;
@@ -1086,6 +1089,7 @@ async function enriquecerComRacingPost(corridasLista, caesCache, datasAlvo, agor
     if (rpFresco && (oficiais.length === 0 || comCurOuObs >= metaMinima)) continue;
 
     tarefasDogRp.push(async () => {
+      if (prazoRpMs > 0 && Date.now() >= prazoRpMs) return;
       const txtDog = await buscarRscRp(info.href, fnFetch);
       if (!txtDog) return;
       const lDog = motor.normalizar({ rota: 'next:' + info.href, params: { caminho: info.href, dog_id: info.rpDid }, corpo: txtDog, ts: agora });
@@ -1101,7 +1105,7 @@ async function enriquecerComRacingPost(corridasLista, caesCache, datasAlvo, agor
 
   if (tarefasDogRp.length > 0) {
     console.log(`Enriquecendo curvas e observações (Racing Post) para ${tarefasDogRp.length} galgos...`);
-    await executarPool(tarefasDogRp, 6);
+    await executarPool(tarefasDogRp, 10);
   }
 
   return { corridasRp: corridasRpOk, caesRp: caesRpOk, duplicatasLimpas: caesComDuplicataRemovida.size };
@@ -1116,8 +1120,12 @@ async function executarSincronizacao(opc = {}) {
   }
 
   const destino = opc.saida || SAIDA_PADRAO;
-  const agora = typeof opc.agora === 'number' ? opc.agora : Date.now();
+  const inicioRealMs = Date.now();
+  const agora = typeof opc.agora === 'number' ? opc.agora : inicioRealMs;
   const limiteCaes = typeof opc.limiteCaes === 'number' && opc.limiteCaes > 0 ? opc.limiteCaes : Infinity;
+  const maxRunsNovos = typeof opc.maxRunsNovos === 'number' && opc.maxRunsNovos >= 0 ? opc.maxRunsNovos : 800;
+  const prazoGapiMs = opc.agora ? 0 : (inicioRealMs + ORCAMENTO_GAPI_MS);
+  const prazoTotalMs = opc.agora ? 0 : (inicioRealMs + ORCAMENTO_TOTAL_MS);
   const cliente = criarCliente(apiKey, opc.fetch);
 
   // Carrega cache anterior (se existir)
@@ -1298,31 +1306,48 @@ async function executarSincronizacao(opc = {}) {
   const corridasLista = Array.from(corridasFinaisPorRid.values());
   const resultadosLista = Array.from(resultadosPorRid.values());
 
-  // 3) Coleta conjuntos únicos de pistas, treinadores e galgos ativos (priorizando corridas abertas/futuras e UK/IE hoje)
+  // 3) Coleta conjuntos únicos de pistas, treinadores e galgos ativos em 3 níveis estritos de prioridade:
+  //    Nível 1: Reino Unido e Irlanda (GB/IE) de hoje/amanhã (corridas abertas primeiro, depois encerradas)
+  //    Nível 2: Austrália (AU) abertas/futuras (ordenadas por largada)
+  //    Nível 3: Austrália (AU) já encerradas de hoje+
   const trackIdsAtivos = new Map(); // track_id -> { nome, reg }
-  const trainerIdsAtivos = new Set();
+  const trainerIdsUkIe = new Set();
+  const trainerIdsAus = new Set();
   const dogIdsAtivos = new Set(); // todos os cães em corridas retidas (hoje + próximos + ontem)
-  const dogIdsHojePrio = new Set(); // prioridade 1: corridas abertas/futuras (GB/IE/AU) + todas GB/IE de hoje+
-  const dogIdsHojeComp = new Set(); // prioridade 2: corridas AU já encerradas de hoje+
+  const dogIdsTier1UkIe = new Set();
+  const dogIdsTier2AusAb = new Set();
+  const dogIdsTier3AusEnc = new Set();
 
-  for (const c of corridasLista) {
+  const corridasOrdenadasPrio = corridasLista.slice().sort((a, b) => {
+    const aAb = a.st !== 'complete' ? 0 : 1;
+    const bAb = b.st !== 'complete' ? 0 : 1;
+    if (aAb !== bAb) return aAb - bAb;
+    return String(a.dt || '').localeCompare(String(b.dt || '')) || String(a.h || '').localeCompare(String(b.h || ''));
+  });
+
+  for (const c of corridasOrdenadasPrio) {
     if (c.trId && c.pista) trackIdsAtivos.set(String(c.trId), { nome: c.pista, reg: c.reg });
-    const abertaOuUkIe = c.st !== 'complete' || c.reg === 'GB' || c.reg === 'IE';
+    const ehUkIe = c.reg === 'GB' || c.reg === 'IE';
+    const ehAberta = c.st !== 'complete';
     for (const ru of (c.runners || [])) {
       if (ru.did) {
         const dk = String(ru.did);
         dogIdsAtivos.add(dk);
         if (c.dt >= hojeUk) {
-          if (abertaOuUkIe) dogIdsHojePrio.add(dk);
-          else dogIdsHojeComp.add(dk);
+          if (ehUkIe) dogIdsTier1UkIe.add(dk);
+          else if (ehAberta) dogIdsTier2AusAb.add(dk);
+          else dogIdsTier3AusEnc.add(dk);
         }
       }
-      if (ru.trId && c.dt >= hojeUk && (abertaOuUkIe || treinadoresCache[String(ru.trId)])) {
-        trainerIdsAtivos.add(String(ru.trId));
+      if (ru.trId && c.dt >= hojeUk) {
+        const tk = String(ru.trId);
+        if (ehUkIe) trainerIdsUkIe.add(tk);
+        else if (ehAberta || treinadoresCache[tk]) trainerIdsAus.add(tk);
       }
     }
   }
-  const dogIdsHoje = new Set([...dogIdsHojePrio, ...dogIdsHojeComp]);
+  const trainerIdsAtivos = new Set([...trainerIdsUkIe, ...trainerIdsAus]);
+  const dogIdsHoje = new Set([...dogIdsTier1UkIe, ...dogIdsTier2AusAb, ...dogIdsTier3AusEnc]);
   for (const r of resultadosLista) {
     if (r.trId && r.pista && !trackIdsAtivos.has(String(r.trId))) {
       trackIdsAtivos.set(String(r.trId), { nome: r.pista, reg: r.reg });
@@ -1362,11 +1387,16 @@ async function executarSincronizacao(opc = {}) {
   }
   await executarPool(tarefasPistas, CONCORRENCIA);
 
-  // 5) Trainer stats (/trainers/{id}) — renova 1x a cada 24h
+  // 5) Trainer stats (/trainers/{id}) — renova 1x a cada 24h (100% UK/IE + até 200 treinadores AUS novos por ciclo)
   const tarefasTreinadores = [];
+  let trAusNovos = 0;
   for (const trId of trainerIdsAtivos) {
     const ant = treinadoresCache[trId];
     if (ant && ant.ts && (agora - ant.ts) < TTL_TREINADOR_MS) continue;
+    if (!trainerIdsUkIe.has(trId)) {
+      if (maxRunsNovos === 0 || trAusNovos >= 200) continue;
+      trAusNovos++;
+    }
     tarefasTreinadores.push(async () => {
       try {
         const j = await cliente.get(`/trainers/${trId}`);
@@ -1398,6 +1428,7 @@ async function executarSincronizacao(opc = {}) {
   const tarefasMercado = [];
   for (const c of corridasLista) {
     if (c.dt < hojeUk) continue;
+    if (maxRunsNovos === 0 && c.reg === 'AU') continue;
     const iniMs = c.utc ? Date.parse(c.utc) : 0;
     const jaTemBf = !!(c.mkt && c.mkt.r && Object.keys(c.mkt.r).length >= 2);
     const encerrada = c.st === 'complete';
@@ -1509,9 +1540,9 @@ async function executarSincronizacao(opc = {}) {
   console.log(`Cards: ${corridasLista.length} | Resultados (4d): ${resultadosLista.length} | Pistas novas: ${tarefasPistas.length} | Treinadores novos: ${tarefasTreinadores.length} | Mercados BF: ${tarefasMercado.length} | Perfis lote: ${chunksPerfil.length} (req=${cliente.stats().chamadas})`);
 
   // 8) Histórico completo de carreira (/results?dog_id=...&limit=25) — somente para galgos novos ou que correram de novo!
-  //    Prioriza 100% das corridas abertas/futuras e UK/IE de hoje, limitando backfill extra de encerradas a MAX_RUNS_NOVOS_CICLO por ciclo.
-  const MAX_RUNS_NOVOS_CICLO = isFinite(limiteCaes) ? limiteCaes : 900;
-  let runsBuscados = 0, runsReaproveitados = 0;
+  //    Garante 100% de UK/IE (Tier 1) primeiro, depois AU abertas (Tier 2) até MAX_RUNS_NOVOS_CICLO e respeitando o orçamento de tempo!
+  const MAX_RUNS_NOVOS_CICLO = isFinite(limiteCaes) ? limiteCaes : maxRunsNovos;
+  let runsBuscados = 0, runsReaproveitados = 0, runsAdiadosOrcamento = 0;
   const tarefasRuns = [];
   for (const did of listaDogsHoje) {
     const cObj = caesCache[did];
@@ -1532,11 +1563,17 @@ async function executarSincronizacao(opc = {}) {
       runsReaproveitados++;
       continue;
     }
-    if (!dogIdsHojePrio.has(did) && tarefasRuns.length >= MAX_RUNS_NOVOS_CICLO) {
+    // Nunca pula galgos de UK/IE por teto numérico (a menos que --max-novos menor seja passado explicitamente), mas limita backfill AU por ciclo!
+    const tetoAtingido = tarefasRuns.length >= MAX_RUNS_NOVOS_CICLO;
+    if (tetoAtingido && (!dogIdsTier1UkIe.has(did) || typeof opc.maxRunsNovos === 'number')) {
       continue;
     }
 
     tarefasRuns.push(async () => {
+      if (prazoGapiMs > 0 && Date.now() >= prazoGapiMs) {
+        runsAdiadosOrcamento++;
+        return;
+      }
       try {
         const j = await cliente.get(`/results?dog_id=${did}&limit=${MAX_RUNS_POR_CAO}`);
         const races = j && Array.isArray(j.data) ? j.data : [];
@@ -1592,7 +1629,7 @@ async function executarSincronizacao(opc = {}) {
   let resumoRp = { corridasRp: 0, caesRp: 0 };
   if (!opc.pularRp) {
     try {
-      resumoRp = await enriquecerComRacingPost(corridasLista, caesCache, datasCorridasRetidas, agora, opc.fetchRp || opc.fetch);
+      resumoRp = await enriquecerComRacingPost(corridasLista, caesCache, datasCorridasRetidas, agora, opc.fetchRp || opc.fetch, prazoTotalMs);
     } catch (e) {
       console.warn(`Aviso enriquecimento Racing Post: ${e && e.message || e}`);
     }
@@ -1731,12 +1768,14 @@ if (require.main === module) {
   const args = process.argv.slice(2);
   const idxSaida = args.indexOf('--saida');
   const idxLim = args.indexOf('--limite-caes');
+  const idxMaxNovos = args.indexOf('--max-novos');
   const soRp = args.includes('--so-rp');
   const prom = soRp
     ? enriquecerPacoteExistenteRp({ saida: idxSaida >= 0 ? args[idxSaida + 1] : undefined })
     : executarSincronizacao({
         saida: idxSaida >= 0 ? args[idxSaida + 1] : undefined,
-        limiteCaes: idxLim >= 0 ? Number(args[idxLim + 1]) : undefined
+        limiteCaes: idxLim >= 0 ? Number(args[idxLim + 1]) : undefined,
+        maxRunsNovos: idxMaxNovos >= 0 ? Number(args[idxMaxNovos + 1]) : undefined
       });
   prom.catch((e) => {
     console.error('Erro em sincronizar-uk:', e && e.message ? e.message : e);
