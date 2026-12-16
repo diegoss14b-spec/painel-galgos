@@ -24,15 +24,15 @@ const RAIZ = path.resolve(__dirname, '..');
 const SAIDA_PADRAO = path.join(RAIZ, 'dados', 'uk-recente.json');
 const BASE = 'https://api.greyhoundapi.com/v1';
 
-// Respeita o limite do plano Live (120 req/min) com margem segura e alta vazão
-const MAX_REQ_POR_MIN = 108;
+// Respeita com folga o limite do plano Live (120 req/min), evitando rajadas 429
+const MAX_REQ_POR_MIN = 88;
 const JANELA_MS = 61000;
-const ESPACAMENTO_MIN_MS = 100;
-const CONCORRENCIA = 6;
+const ESPACAMENTO_MIN_MS = 250;
+const CONCORRENCIA = 4;
 const TIMEOUT_MS = 22000;
 const MAX_RUNS_POR_CAO = 25;
-const ORCAMENTO_GAPI_MS = 15 * 60000;
-const ORCAMENTO_TOTAL_MS = 22 * 60000;
+const ORCAMENTO_GAPI_MS = 18 * 60000;
+const ORCAMENTO_TOTAL_MS = 30 * 60000;
 const TTL_PISTA_MS = 24 * 3600000;
 const TTL_TREINADOR_MS = 24 * 3600000;
 const TTL_PERFIL_MS = 6 * 3600000;
