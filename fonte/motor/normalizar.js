@@ -1115,6 +1115,86 @@
     return n;
   }
 
+  /** Lê linhas de carreira/forma quando o novo site do Racing Post envia `props.lines` em JSON (componente cliente). */
+  function lerLinhasFormaPropsNext(lines, fonte, dogId, lote) {
+    if (!Array.isArray(lines) || !lines.length) return 0;
+    var n = 0, usadas = {}, vistos = {};
+    lines.forEach(function (li) {
+      if (!ehObjeto(li)) return;
+      var data = null, slugLink = null, raceId = lerId(li.raceId);
+      if (typeof li.resultPath === 'string') {
+        var mr = /^\/results\/(\d{4}-\d{2}-\d{2})\/([^\/?#]+)\/(\d+)/.exec(li.resultPath);
+        if (mr) {
+          data = lerData(mr[1]);
+          slugLink = mr[2];
+          if (!raceId) raceId = lerId(mr[3]);
+        }
+      }
+      if (!data && typeof li.date === 'string') {
+        data = u.dataCurta(li.date) || lerData(li.date);
+        if (!data) {
+          var mDt = /(\d{1,2}\s+[A-Za-z]{3}\s+\d{4})/.exec(li.date);
+          if (mDt) data = u.dataCurta(mDt[1]);
+        }
+      }
+      if (!data) return;
+
+      var trackRaw = typeof li.track === 'string' ? li.track : '';
+      var ehTrialTrack = /\(T\)/i.test(trackRaw);
+      var abrevTrack = texto(trackRaw.replace(/\s*\(T\)\s*/gi, ''));
+      var titleTrack = texto(li.trackFull) || null;
+      var pista = resolverPistaNext(titleTrack, slugLink, abrevTrack, null);
+      if (!pista) return;
+
+      var grade = texto(li.grade);
+      var outro = ehObjeto(li.otherDog) ? texto(li.otherDog.name) : texto(li.otherDog);
+      var ehTrial = ehTrialTrack || /^T\d*$/i.test(grade || '') || outro === 'Solo';
+      var trialFlag = ehTrial ? (grade && /^T\d$/i.test(grade) ? grade.toUpperCase() : 'T') : 'NT';
+      var distStr = li.distance !== null && li.distance !== undefined ? String(li.distance) : '';
+      var tipo = li.hurdle === true || /\bH\b|hurdle/i.test(distStr) || (grade && /^H\d/i.test(grade)) ? 'H' : 'F';
+
+      var run = montarRun({
+        quando: data + ' 00:00',
+        pistaId: pista.id,
+        pista: abrevTrack || pista.abrev || pista.nome,
+        dist: distStr.replace(/\s*H\s*$/i, ''),
+        raceId: ehTrial ? null : raceId,
+        trialFlag: trialFlag,
+        tipoCde: tipo,
+        tipo: tipo,
+        trap: li.trap,
+        split: li.sectional,
+        curvas: li.bends,
+        posTxt: li.position,
+        by: li.beaten,
+        outro: outro,
+        tempoVenc: li.winnersTime,
+        going: li.going,
+        peso: li.weight,
+        sp: li.sp,
+        grade: grade,
+        calc: li.time,
+        obs: li.comment,
+        titulo: texto(li.title)
+      }, fonte);
+      if (!run) return;
+      var retrato = JSON.stringify(run);
+      if (proprio(vistos, retrato)) return;
+      vistos[retrato] = true;
+      var minuto = 0;
+      while (run.trial && proprio(usadas, run.chave) && minuto < 59) {
+        minuto++;
+        run.hora = '00:' + (minuto < 10 ? '0' : '') + minuto;
+        run.chave = run.data + ' ' + run.hora + '|' + run.pistaId;
+        run.inicio = inicioDe(run.data, run.hora);
+      }
+      usadas[run.chave] = true;
+      lote.runs.push({ dogId: dogId, run: run });
+      n++;
+    });
+    return n;
+  }
+
   // ---------- (N1) /racecards/YYYY-MM-DD ----------
   function lerNextRacecardsDia(mapa, dataRota, ts, lote) {
     var porId = Object.create(null), ordem = [], pistasVistas = Object.create(null);
@@ -1380,7 +1460,12 @@
       });
 
       var tab = acharElementosEm(sec, mapa, function (el) { return el[1] === 'table'; })[0];
-      if (tab) lerTabelaFormaNext(tab, mapa, 'form', dogId, lote);
+      if (tab) {
+        lerTabelaFormaNext(tab, mapa, 'form', dogId, lote);
+      } else {
+        var elLinesF = acharElementosEm(sec, mapa, function (el) { return Array.isArray(el[3].lines) && el[3].lines.length > 0; })[0];
+        if (elLinesF) lerLinhasFormaPropsNext(elLinesF[3].lines, 'form', dogId, lote);
+      }
       porTrap[trap] = cr;
       lote.caes.push(cao);
       nCaes++;
@@ -1480,7 +1565,24 @@
     var tab = acharElementos(mapa, function (el) {
       return el[1] === 'table' && extrairTexto(el, mapa, 0).indexOf('Career form') >= 0;
     })[0];
-    if (!nome && !tab) return;
+    var linesJson = null, labelDog = null;
+    if (!tab) {
+      Object.keys(mapa).forEach(function (k) {
+        if (linesJson) return;
+        andarArvore(mapa[k], mapa, function (el) {
+          if (linesJson) return false;
+          if (Array.isArray(el[3].lines) && ((el[3].lines.length > 0 && ehObjeto(el[3].lines[0]) && (el[3].lines[0].track !== undefined || el[3].lines[0].bends !== undefined)) || (typeof el[3].label === 'string' && /Career form/i.test(el[3].label)))) {
+            linesJson = el[3].lines;
+            if (typeof el[3].label === 'string') labelDog = el[3].label;
+          }
+        }, 0, Object.create(null));
+      });
+    }
+    if (!nome && labelDog) {
+      var mLb = /^Career\s+form\s+for\s+(.+)$/i.exec(labelDog.trim());
+      if (mLb) nome = texto(mLb[1]);
+    }
+    if (!nome && !tab && !linesJson) return;
     var cao = moldeCao(dogId);
     cao.nome = nome;
     if (dl) {
@@ -1505,10 +1607,11 @@
       var mCio = /Season\s*\((\d{1,2}\s+[A-Za-z]{3}\s+\d{2,4})\)/i.exec(extrairTexto(lis[0], mapa, 0));
       if (mCio) cao.cio = u.dataCurta(mCio[1]);
     }
-    cao.completo = !!tab;
+    cao.completo = !!(tab || linesJson);
     cao.atualizado = ts;
     lote.caes.push(cao);
     if (tab) lerTabelaFormaNext(tab, mapa, 'dog', dogId, lote);
+    else if (linesJson) lerLinhasFormaPropsNext(linesJson, 'dog', dogId, lote);
   }
 
   // ---------- (N8) /results/YYYY-MM-DD (Lista de resultados do dia) ----------
@@ -1726,8 +1829,8 @@
     var mapa = parsearRsc(item.corpo);
     if (!mapa) return { vazio: true };
     // Usa o caminho canônico do próprio RSC quando disponível (protege contra rota divergente)
-    var cam = rotaDoRsc(mapa) || String(rotaBruta || '').replace(/^https?:\/\/[^\/]+/i, '').split('?')[0].split('#')[0];
-    cam = cam.replace(/\/+$/, '');
+    var cam = rotaDoRsc(mapa) || String(rotaBruta || '').replace(/^https?:\/\/[^\/]+/i, '');
+    cam = cam.split('?')[0].split('#')[0].replace(/\/+$/, '');
     var lote = { corridas: [], caes: [], runs: [], resultados: [], pistas: [] };
     var m;
     if ((m = /^\/racecards\/(\d{4}-\d{2}-\d{2})$/.exec(cam))) {

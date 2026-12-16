@@ -793,7 +793,7 @@ function mesclarRunsRpNoCao(caoObj, rpRuns, regPadrao) {
   }
 
   const finalConsolidado = consolidarRunsDuplicadosCao(atuais, regPadrao);
-  caoObj.runs = finalConsolidado.runs;
+  caoObj.runs = finalConsolidado.runs.slice(0, MAX_RUNS_POR_CAO);
   return enriquecidos;
 }
 
