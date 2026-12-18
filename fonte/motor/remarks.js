@@ -393,7 +393,24 @@
     return { pub: { txt: txt, base: curto, categoria: 'outro', pt: curto, efeito: 'neutro' }, eventos: [] };
   }
 
+  var RE_MARCA_HP = /^\(\s*(R\d+(?:\.\d+)?|Scr)\s*\)\s*/i;
+  function rotuloMarcaHp(cod) {
+    return /^scr$/i.test(cod) ? 'largou do scratch (0 m)' : 'largou com ' + cod.slice(1) + ' m de vantagem';
+  }
+
   function lerToken(txt) {
+    var mHp = RE_MARCA_HP.exec(txt);
+    if (mHp) {
+      var codHp = /^scr$/i.test(mHp[1]) ? 'Scr' : mHp[1].toUpperCase();
+      var restoHp = txt.slice(mHp[0].length).trim();
+      if (!restoHp) {
+        return { pub: { txt: txt, base: '(' + codHp + ')', categoria: 'outro', pt: rotuloMarcaHp(codHp), efeito: 'neutro' }, eventos: [] };
+      }
+      var subHp = lerToken(restoHp);
+      subHp.pub.txt = txt;
+      subHp.pub.pt = rotuloMarcaHp(codHp) + '; ' + subHp.pub.pt;
+      return subHp;
+    }
     var limpo, an = null, evs, probs, principal, t, onde, i;
     if (txt.length <= MAX_TOKEN) {
       limpo = txt.replace(/\s+/g, ' ').replace(/^Cm ?, ?Agn/, 'CmAgn');           // 'Cm,Agn(HT)': CmAgn partido por vírgula na origem

@@ -13,6 +13,7 @@ require('../motor/remarks.js');
 require('../motor/normalizar.js');
 require('../motor/modelo.js');
 require('../motor/comparacao-uk.js');
+require('../motor/protocolo-hp.js');
 require('../motor/protocolo.js');
 
 var G = globalThis.G;
@@ -490,6 +491,154 @@ testar('7. Protocolo UK (compararTemposUk): exclui trials 00:00 do mesmo dia e r
   assert.strictEqual(compSem.a.nComp, 0);
   assert.strictEqual(compSem.b.nComp, 0);
   assert.strictEqual(compSem.b.melhor, null);
+});
+
+// 11. Protocolo HP (Handicap — UK e Irlanda): bloqueio interno, categoria × distância efetiva, 10 seções e não forçar Top 3
+testar('Protocolo HP (UK e Irlanda): detecta bloqueio interno, compensa categoria por distância, valida 10 seções e exclui AUS', function () {
+  var bHp = M.bancoVazio();
+  bHp.pistas['16'] = { id: '16', nome: 'Sheffield', pais: 'GB' };
+  bHp.pistas['59'] = { id: '59', nome: 'Shelbourne Park', pais: 'IRE' };
+  bHp.pistas['au:albion'] = { id: 'au:albion', nome: 'Albion Park', pais: 'AUS' };
+
+  var iniHp = Date.UTC(2026, 11, 18, 19, 18, 0);
+  function mkRuns(dogKey, lista) {
+    var obj = {};
+    lista.forEach(function (it, idx) {
+      var dt = '2026-12-' + String(14 - idx * 3).padStart(2, '0');
+      var ch = dt + ' 18:00|16';
+      obj[ch] = {
+        chave: ch, data: dt, hora: '18:00', inicio: Date.UTC(2026, 11, 14 - idx * 3, 18, 0, 0),
+        pistaId: '16', pista: 'Sheffield', dist: it.dist || 500, estado: 'correu',
+        trap: it.trap, split: it.split, curvas: it.curvas, pos: it.pos,
+        calc: it.calc, tempoVenc: it.tv || (it.calc - 0.15), going: 0,
+        grade: it.grade, obs: it.obs, trial: false, tipo: 'F'
+      };
+    });
+    bHp.runs[dogKey] = obj;
+  }
+
+  // T1: A8 com +16m (percorre 484m), Largador/Mantenedor pela cerca interna em pista limpa
+  bHp.caes.hp1 = { id: 'hp1', nome: 'Front Railer', sexo: 'B', nascimento: '2023-06-01', completo: true };
+  mkRuns('hp1', [
+    { trap: 1, grade: 'A8', calc: 30.82, split: 4.34, curvas: '1112', pos: 2, obs: 'Rls,QAw,Ld-RnIn' },
+    { trap: 1, grade: 'HP', calc: 30.88, split: 4.36, curvas: '1111', pos: 1, obs: '(R15) ALd,Rls' },
+    { trap: 2, grade: 'A8', calc: 30.85, split: 4.35, curvas: '1122', pos: 2, obs: 'Rls,EP,StydOn' }
+  ]);
+
+  // T2: A7 com +11m (percorre 489m), Perdedor de posições pelo meio
+  bHp.caes.hp2 = { id: 'hp2', nome: 'Early Fader', sexo: 'D', nascimento: '2023-03-01', completo: true };
+  mkRuns('hp2', [
+    { trap: 2, grade: 'A7', calc: 30.72, split: 4.38, curvas: '1245', pos: 5, obs: 'Mid,EP,Fdd' },
+    { trap: 2, grade: 'A7', calc: 30.78, split: 4.40, curvas: '2246', pos: 6, obs: 'Mid,Wknd' },
+    { trap: 3, grade: 'A7', calc: 30.75, split: 4.39, curvas: '1235', pos: 5, obs: 'Mid,Fdd' }
+  ]);
+
+  // T4: A5 com +6m (percorre 494m), procura dentro (Rls) — fecha a porta interna para quem vem de trás!
+  bHp.caes.hp4 = { id: 'hp4', nome: 'Inside Blocker', sexo: 'D', nascimento: '2023-09-01', completo: true };
+  mkRuns('hp4', [
+    { trap: 3, grade: 'A5', calc: 30.28, split: 4.44, curvas: '2234', pos: 4, obs: 'Rls,EvCh' },
+    { trap: 4, grade: 'A5', calc: 30.32, split: 4.46, curvas: '3334', pos: 4, obs: 'ToRls,Rls' },
+    { trap: 3, grade: 'A5', calc: 30.30, split: 4.45, curvas: '2333', pos: 3, obs: 'Rls,ClrRn' }
+  ]);
+
+  // T5: A3 com +2m (percorre 498m), único Corredor de fora (W) — escapa do funil interno!
+  bHp.caes.hp5 = { id: 'hp5', nome: 'Wide Sweeper', sexo: 'D', nascimento: '2024-01-01', completo: true };
+  mkRuns('hp5', [
+    { trap: 5, grade: 'A3', calc: 29.88, split: 4.42, curvas: '4321', pos: 1, obs: 'W,RnOn' },
+    { trap: 6, grade: 'A3', calc: 29.92, split: 4.44, curvas: '5432', pos: 2, obs: 'W,FnWll' },
+    { trap: 5, grade: 'A3', calc: 29.90, split: 4.41, curvas: '4322', pos: 2, obs: 'W,ClrRn' }
+  ]);
+
+  // T6: A2 no Scratch (0m, percorre 500m), Recuperador (REC) mas procura dentro (Rls) — fica bloqueado atrás de #4 e #1!
+  bHp.caes.hp6 = { id: 'hp6', nome: 'Rail Closer', sexo: 'D', nascimento: '2023-11-01', completo: true };
+  mkRuns('hp6', [
+    { trap: 2, grade: 'A2', calc: 29.74, split: 4.52, curvas: '6532', pos: 1, obs: 'SAw,Rls,RnOn' },
+    { trap: 1, grade: 'HP', calc: 29.78, split: 4.50, curvas: '6542', pos: 2, obs: '(Scr) Rls,FnWll' },
+    { trap: 2, grade: 'A2', calc: 29.76, split: 4.51, curvas: '5431', pos: 1, obs: 'Rls,LdNrLn' }
+  ]);
+
+  var corHp = {
+    id: 'HP_UK_1', pistaId: '16', pista: 'Sheffield', pais: 'GB', data: '2026-12-18', hora: '19:18', inicio: iniHp,
+    numero: 7, distancia: 500, grade: 'HP', tipo: 'F', handicap: true, fontes: { card: 1, form: 1 },
+    corredores: [
+      { trap: 1, dogId: 'hp1', nome: 'Front Railer', vago: false, handicapM: 16 },
+      { trap: 2, dogId: 'hp2', nome: 'Early Fader', vago: false, handicapM: 11 },
+      { trap: 3, dogId: null, nome: null, vago: true, handicapM: null },
+      { trap: 4, dogId: 'hp4', nome: 'Inside Blocker', vago: false, handicapM: 6 },
+      { trap: 5, dogId: 'hp5', nome: 'Wide Sweeper', vago: false, handicapM: 2, semente: 'W' },
+      { trap: 6, dogId: 'hp6', nome: 'Rail Closer', vago: false, handicapM: 0 }
+    ]
+  };
+
+  assert.strictEqual(M.ehCorridaHp(corHp), true);
+  assert.strictEqual(M.ehCorridaHp(Object.assign({}, corHp, { pais: 'IRE', pistaId: '59' })), true);
+  assert.strictEqual(M.ehCorridaHp(Object.assign({}, corHp, { pais: 'AUS', pistaId: 'au:albion' })), false);
+
+  var acHp = criarAcesso(bHp);
+  var anHp = M.analisar(corHp, acHp);
+  assert.strictEqual(anHp.ok, true);
+  var prHp = M.protocolo(corHp, anHp, acHp, {});
+  assert.ok(prHp && prHp.protocoloHp && prHp.protocoloHp.ok, 'protocoloHp deve ser gerado em corrida HP UK');
+  var hp = prHp.protocoloHp;
+
+  assert.strictEqual(hp.temMarcasConhecidas, true);
+  var f1 = hp.tabelaComparativa.find(function (x) { return x.trap === 1; });
+  var f2 = hp.tabelaComparativa.find(function (x) { return x.trap === 2; });
+  var f5 = hp.tabelaComparativa.find(function (x) { return x.trap === 5; });
+  var f6 = hp.tabelaComparativa.find(function (x) { return x.trap === 6; });
+
+  assert.strictEqual(f1.distEfetiva, 484);
+  assert.strictEqual(f6.distEfetiva, 500);
+  assert.strictEqual(f1.categoriaCodigo, 'A8');
+  assert.strictEqual(f6.categoriaCodigo, 'A2');
+  assert.strictEqual(f2.perfilCodigo, 'PERDEDOR_POSICOES');
+  assert.strictEqual(f6.perfilCodigo, 'RECUPERADOR');
+  assert.strictEqual(f6.tendenciaCodigo, 'dentro');
+  assert.strictEqual(f5.tendenciaCodigo, 'fora');
+
+  // Detecta exatamente o bloqueio interno do galgo 6 atrás do galgo 4/1 que também procuram dentro!
+  var blk6 = hp.dinamicaEnroscos.enroscos.find(function (e) { return e.tipo === 'bloqueio_interno' && e.traps[0] === 6; });
+  assert.ok(blk6, 'Deve detectar risco de bloqueio interno para o Trap 6 Recuperador por dentro');
+  assert.ok(blk6.traps.indexOf(4) >= 0, 'Deve identificar o Trap 4 interno à frente como bloqueador');
+
+  // Detecta espaço livre por fora para o Trap 5
+  assert.ok(hp.dinamicaEnroscos.espacoLivre.some(function (s) { return s.indexOf('#5 Wide Sweeper') >= 0; }));
+
+  // Galgo 1 (A8 com +16m) tem chance real de Top 3 acima do perdedor #2
+  assert.ok(f1.pTop3 > f2.pTop3, 'Front Railer (R16m) deve superar Early Fader (Perdedor de posições)');
+
+  // Verifica as 10 seções obrigatórias na ordem exata e ausência de textos corrompidos
+  var secoes = [
+    '1. RESUMO TÉCNICO DA CORRIDA',
+    '2. TABELA COMPARATIVA DOS GALGOS',
+    '3. ANÁLISE DA DINÂMICA E POSSÍVEIS ENROSCOS',
+    '4. ANÁLISE DE CATEGORIA E DISTÂNCIA',
+    '5. CAPACIDADE DE RECUPERAÇÃO E ULTRAPASSAGEM',
+    '6. SIMULAÇÃO DA CORRIDA',
+    '7. CLASSIFICAÇÃO PREVISTA',
+    '8. MELHORES AVBs (HEAD-TO-HEAD)',
+    '9. TOP 3 — SELEÇÕES FINAIS',
+    '10. PRINCIPAIS RISCOS E POSSÍVEIS SURPRESAS'
+  ];
+  var posAnt = -1;
+  secoes.forEach(function (sec) {
+    var idx = hp.textoFormatado.indexOf(sec);
+    assert.ok(idx > posAnt, 'Seção fora de ordem ou ausente: ' + sec);
+    posAnt = idx;
+  });
+  assert.ok(!/undefined|NaN|\[object Object\]|\+-\d/.test(hp.textoFormatado), 'Texto HP limpo e sem +- ou NaN');
+  assert.ok(!/undefined|NaN/.test(JSON.stringify(hp)));
+
+  // Corrida HP ainda sem marcas publicadas: não inventa metros nem força 3 seleções no Top 3
+  var corSemMarcas = Object.assign({}, corHp, {
+    id: 'HP_SEM_MARCAS',
+    corredores: corHp.corredores.map(function (cr) { return Object.assign({}, cr, { handicapM: null }); })
+  });
+  var anSemM = M.analisar(corSemMarcas, acHp);
+  var prSemM = M.protocolo(corSemMarcas, anSemM, acHp, {});
+  assert.strictEqual(prSemM.protocoloHp.temMarcasConhecidas, false);
+  assert.strictEqual(prSemM.protocoloHp.top3.selecoes.length, 0);
+  assert.ok(prSemM.protocoloHp.top3.notaNaoForcado && prSemM.protocoloHp.top3.notaNaoForcado.length > 15);
 });
 
 if (falhas > 0) {

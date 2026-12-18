@@ -13,7 +13,7 @@ const CAP = process.argv[2] || process.env.GALGOS_CAP || path.resolve(__dirname,
 if (!CAP || !fs.existsSync(CAP)) { console.error('Informe a pasta de capturas: node fonte/testes/telas.test.js <pasta>'); process.exit(2); }
 
 dom.instalar();
-const MOTOR = ['motor/util.js', 'motor/dominio.js', 'motor/remarks.js', 'motor/normalizar.js', 'motor/gbgb.js', 'motor/greyhoundapi.js', 'motor/racehub.js', 'motor/perfil.js', 'motor/modelo.js', 'motor/metodo-analytics.js', 'motor/protocolo-aus.js', 'motor/comparacao-uk.js', 'motor/protocolo.js', 'motor/placar.js'];
+const MOTOR = ['motor/util.js', 'motor/dominio.js', 'motor/remarks.js', 'motor/normalizar.js', 'motor/gbgb.js', 'motor/greyhoundapi.js', 'motor/racehub.js', 'motor/perfil.js', 'motor/modelo.js', 'motor/metodo-analytics.js', 'motor/protocolo-aus.js', 'motor/comparacao-uk.js', 'motor/protocolo-hp.js', 'motor/protocolo.js', 'motor/placar.js'];
 const UI = ['ui/nucleo.js', 'ui/componentes.js', 'ui/graficos.js', 'ui/banco.js', 'ui/ponte.js', 'ui/gbgb-sync.js', 'ui/uk-sync.js', 'ui/aus-sync.js'];
 const faltando = [];
 MOTOR.concat(UI).forEach((arq) => { const c = path.join(FONTE, arq); if (fs.existsSync(c)) require(c); else faltando.push(arq); });
@@ -24,7 +24,7 @@ G.CAPTURA_FONTE = '(function(){})();';
 
 const falhas = [];
 let desenhos = 0, cliques = 0;
-const RUIM = /undefined|NaN|\[object Object\]|Infinity|function \(/;
+const RUIM = /\b(?:undefined|NaN)\b|\[object Object\]|-?\bInfinity\b(?!\s+[A-Z][a-z])|function \(/;
 
 function texto(el) { return el.textContent.replace(/\s+/g, ' ').trim(); }
 
@@ -274,6 +274,43 @@ G.banco.iniciar().then(() => {
       falhas.push('GAL-08: clicar no preset padrão não religou minComp=2');
     }
   }
+
+  // 8) Corrida HP (Handicap UK/IE): desenha secaoProtocoloHp completa (10 blocos + marcas no Ranking), confere IDs de todos os botões e clica em tudo
+  const idHpTeste = 'uk:hp-teste';
+  const dataHpTeste = '2026-12-18';
+  G.banco.dados.pistas['uk:shef-hp'] = { id: 'uk:shef-hp', nome: 'Sheffield', pais: 'GB' };
+  const caesHp = [
+    { id: 'uk:hp-d1', trap: 1, nome: 'Crystal Front', hpM: 14, gr: 'A8', calc: 30.82, cur: '1112', obs: 'Rls,QAw,Ld-RnIn' },
+    { id: 'uk:hp-d2', trap: 2, nome: 'Middle Fader', hpM: 8, gr: 'A6', calc: 30.48, cur: '1245', obs: 'Mid,EP,Fdd' },
+    { id: 'uk:hp-d4', trap: 4, nome: 'Inside Guard', hpM: 4, gr: 'A4', calc: 30.05, cur: '2233', obs: 'Rls,EvCh' },
+    { id: 'uk:hp-d6', trap: 6, nome: 'Rail Chaser', hpM: 0, gr: 'A2', calc: 29.70, cur: '6531', obs: 'SAw,Rls,RnOn' }
+  ];
+  caesHp.forEach((cg) => {
+    G.banco.dados.caes[cg.id] = { id: cg.id, nome: cg.nome, sexo: 'D', completo: true };
+    const runsObj = {};
+    for (let k = 1; k <= 3; k++) {
+      const dt = '2026-12-0' + k;
+      runsObj[dt + ' 18:00|uk:shef-hp'] = {
+        chave: dt + ' 18:00|uk:shef-hp', data: dt, hora: '18:00', inicio: G.util.ukParaUtc(dt, '18:00'),
+        pistaId: 'uk:shef-hp', pista: 'Sheffield', dist: 500, estado: 'correu', trap: cg.trap,
+        pos: k <= 2 ? 2 : 3, calc: cg.calc + (k - 2) * 0.04, tempoVenc: 29.75, going: 0,
+        curvas: cg.cur, obs: cg.obs, grade: cg.gr, trial: false, tipo: 'F'
+      };
+    }
+    G.banco.dados.runs[cg.id] = runsObj;
+  });
+  G.banco.dados.corridas[idHpTeste] = {
+    id: idHpTeste, pistaId: 'uk:shef-hp', pista: 'Sheffield', pais: 'GB', data: dataHpTeste, hora: '19:18',
+    inicio: G.util.ukParaUtc(dataHpTeste, '19:18'), numero: 6, grade: 'HP', distancia: 500, tipo: 'F', handicap: true,
+    fontes: { lista: 1, card: 1, form: 1, stats: 0 },
+    corredores: caesHp.map((cg) => ({ trap: cg.trap, dogId: cg.id, nome: cg.nome, vago: false, naoCorre: false, handicapM: cg.hpM }))
+  };
+  G.estado.versaoDados++;
+  abrir('#/corrida/' + idHpTeste, 'corrida HP UK/IE conferência');
+  ['hp-resumo', 'tab-hp-comparativa', 'hp-dinamica', 'hp-cat-dist', 'hp-ultrapassagem', 'hp-simulacao', 'hp-classificacao', 'hp-avbs', 'hp-top3', 'hp-riscos', 'copiar-protocolo-hp'].forEach((idSec) => {
+    if (!document.getElementById(idSec)) falhas.push('HP UI: elemento #' + idSec + ' ausente na tela de corrida HP UK/IE');
+  });
+  clicarTudo('#/corrida/' + idHpTeste, 'corrida HP UK/IE');
 
   console.log('telas desenhadas:', desenhos, '| cliques simulados:', cliques, '| falhas:', falhas.length);
   if (falhas.length) {

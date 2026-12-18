@@ -301,8 +301,12 @@
     var colunas = [
       { chave: 'rank', rotulo: '#', classe: 'num', celula: function (d) { return d.fora ? '–' : d.rank + 'º'; } },
       { chave: 'cao', rotulo: 'Galgo', celula: function (d) {
+        var marcaHpTxt = null;
+        if (corrida.handicap && typeof d.handicapM === 'number' && isFinite(d.handicapM) && d.handicapM >= 0) {
+          marcaHpTxt = (d.handicapM === 0 ? 'Scr' : ('R' + d.handicapM + 'm')) + (d.distEfetiva ? ' · ' + d.distEfetiva + ' m' : '');
+        }
         return h('div', { class: 'pilha', style: { gap: '1px' } }, c.cao(d.trap, d.nome || 'Trap vago', d.dogId, { tam: 'g' }),
-          h('span', { class: 'fraco pequeno', style: { 'padding-left': '37px' } }, [d.sexo === 'B' ? 'fêmea' : d.sexo === 'D' ? 'macho' : null, d.peso ? f.peso(d.peso) : null].filter(Boolean).join(' · ') || (d.motivoFora || '')));
+          h('span', { class: 'fraco pequeno', style: { 'padding-left': '37px' } }, [marcaHpTxt, d.sexo === 'B' ? 'fêmea' : d.sexo === 'D' ? 'macho' : null, d.peso ? f.peso(d.peso) : null].filter(Boolean).join(' · ') || (d.motivoFora || '')));
       } },
       { chave: 'idade', rotulo: 'Idade', dica: 'Idade no dia da corrida. Filhote: menos de 2 anos; jovem: 2 a 2 anos e meio; auge: 2 anos e meio a 4; veterano: 4 anos ou mais.', celula: function (d) {
         if (!d.idadeMeses) return h('span', { class: 'fraco' }, '–');
@@ -969,6 +973,232 @@
       blocoDinClass,
       blocoAvbsGa);
   }
+
+  // ---------- ANÁLISE TÉCNICA DE CORRIDAS HP (HANDICAP — UK E IRLANDA) ----------
+  function chipPerfilHp(cod, rotulo, inconstante) {
+    var baseChip;
+    if (cod === 'LARGADOR') baseChip = c.chip('Largador', 'info', 'Ganha posições logo na saída da caixa');
+    else if (cod === 'RECUPERADOR') baseChip = c.chip('Recuperador (REC)', 'bom', 'Recupera posições durante a corrida, principalmente nas curvas');
+    else if (cod === 'MANTENEDOR') baseChip = c.chip('Mantenedor', 'contorno', 'Conserva sua posição e ritmo durante o percurso');
+    else if (cod === 'PERDEDOR_POSICOES') baseChip = c.chip('Perdedor de posições', 'alerta', 'Costuma perder terreno ou posições ao longo da prova');
+    else baseChip = h('span', { class: 'fraco pequeno' }, rotulo || 'Sem dados suficientes');
+    if (!inconstante) return baseChip;
+    return h('span', { class: 'chips' }, baseChip, c.chip('Inconstante', 'alerta', 'Apresenta variações importantes de desempenho'));
+  }
+
+  function secaoProtocoloHp(corrida, prot, st) {
+    var hp = prot && prot.protocoloHp ? prot.protocoloHp : null;
+    if (!hp || !hp.ok) return null;
+    var regNome = corrida.pais === 'IRE' ? 'Irlanda' : 'Reino Unido';
+
+    // 1. Resumo técnico da corrida
+    var blocoResumo = h('div', { class: 'painel pilha pilha--p', id: 'hp-resumo' },
+      h('div', { class: 'linha linha--entre' },
+        h('div', { class: 'linha', style: { gap: '8px' } },
+          h('div', { class: 'rotulo' }, '1. Resumo técnico da corrida HP (' + regNome + ')'),
+          c.chip(hp.temMarcasConhecidas ? 'Escalonamento confirmado' : 'Marcas pendentes no card', hp.temMarcasConhecidas ? 'bom' : 'alerta')),
+        c.botao('Copiar Análise HP (1–10)', function () { copiarTexto(hp.textoFormatado); },
+          { tipo: 'fantasma', pequeno: true, id: 'copiar-protocolo-hp-sec', titulo: 'Copia a análise completa de Handicap nas 10 seções obrigatórias' })),
+      h('ul', { class: 'motivos pequeno' },
+        hp.resumoTecnico.paragrafos.map(function (p) { return h('li', null, p); }),
+        h('li', null, h('strong', null, 'Regra cronométrica: '), hp.resumoTecnico.regraTempos),
+        hp.resumoTecnico.incertezas.length ? h('li', null, h('strong', null, 'Dados ausentes / limites: '), hp.resumoTecnico.incertezas.join(' ')) : null)
+    );
+
+    // 2. Tabela comparativa dos galgos (Seção 6 e 11.2)
+    var blocoTabela = h('div', { class: 'painel pilha pilha--p', id: 'hp-tabela' },
+      h('div', { class: 'rotulo' }, '2. Tabela comparativa dos galgos (Categoria real, Marca, Distância efetiva, Perfil, Curvas e Top 3)'),
+      c.tabela({
+        id: 'tab-hp-comparativa',
+        compacta: true,
+        colunas: [
+          { chave: 'cao', rotulo: 'Trap / Galgo', valor: function (g) { return g.trap; }, celula: function (g) { return c.cao(g.trap, g.nome, g.dogId, { tam: 'p', pais: corrida.pais }); } },
+          { chave: 'cat', rotulo: 'Categoria', celula: function (g) { return h('span', { class: 'pequeno forte' }, g.categoria); } },
+          { chave: 'marca', rotulo: 'Distância & Largada', valor: function (g) { return g.handicapM !== null ? g.handicapM : -1; }, celula: function (g) {
+            return h('div', { class: 'pilha', style: { gap: '2px' } },
+              c.chip(g.marcaCurta, g.handicapM > 0 ? 'info' : 'contorno'),
+              g.distEfetiva ? h('span', { class: 'num fraco pequeno' }, 'percorre ' + g.distEfetiva + ' m') : null);
+          } },
+          { chave: 'perfil', rotulo: 'Perfil & Tendência nas curvas', classe: 'quebra', celula: function (g) {
+            return h('div', { class: 'pilha', style: { gap: '2px' } },
+              chipPerfilHp(g.perfilCodigo, g.perfilBase, g.inconstante),
+              h('span', { class: 'pequeno mudo' }, g.tendenciaCurvas));
+          } },
+          { chave: 'ritmo', rotulo: 'Largada & Recuperação', classe: 'quebra', celula: function (g) {
+            return h('div', { class: 'pilha', style: { gap: '2px' } },
+              h('span', { class: 'pequeno' }, h('strong', null, 'Saída: '), g.capacidadeLargada),
+              h('span', { class: 'pequeno mudo' }, h('strong', null, 'Rec.: '), g.capacidadeRecuperacao));
+          } },
+          { chave: 'pf', rotulo: 'Pontos fortes, fracos e interferências', classe: 'quebra', celula: function (g) {
+            return h('div', { class: 'pilha', style: { gap: '2px' } },
+              h('span', { class: 'pequeno' }, '+ ' + g.pontosFortes),
+              h('span', { class: 'pequeno mudo' }, '− ' + g.pontosFracos),
+              h('span', { class: 'pequeno fraco' }, '! ' + g.possiveisInterferencias));
+          } },
+          { chave: 't3', rotulo: 'Chance Top 3', classe: 'num', valor: function (g) { return g.pTop3; }, celula: function (g) {
+            var corT3 = /^Alta/.test(g.chanceTop3) ? 'bom' : /^Moderada/.test(g.chanceTop3) ? 'info' : 'contorno';
+            return c.chip(g.chanceTop3, corT3);
+          } }
+        ],
+        linhas: hp.tabelaComparativa
+      })
+    );
+
+    // 3. Dinâmica e possíveis enroscos + 4. Categoria e distância
+    var blocoDinCat = h('div', { class: 'grade-2' },
+      h('div', { class: 'painel pilha pilha--p', id: 'hp-dinamica' },
+        h('div', { class: 'rotulo' }, '3. Análise da dinâmica e possíveis enroscos (prioridade máxima)'),
+        h('ul', { class: 'motivos pequeno' },
+          hp.dinamicaEnroscos.interacoes.map(function (it) { return h('li', null, it); }),
+          hp.dinamicaEnroscos.enroscos.map(function (en) {
+            return h('li', null, h('strong', null, '⚠ Enrosco (' + en.onde + '): '), en.descricao);
+          }),
+          hp.dinamicaEnroscos.espacoLivre.map(function (el) {
+            return h('li', null, h('strong', null, '✓ Espaço livre: '), el);
+          }),
+          hp.dinamicaEnroscos.terceirosInterferentes.map(function (tr) {
+            return h('li', null, h('strong', null, 'Interferência de terceiros: '), tr);
+          }))),
+      h('div', { class: 'painel pilha pilha--p', id: 'hp-cat-dist' },
+        h('div', { class: 'rotulo' }, '4. Análise de categoria e distância de largada'),
+        c.def([
+          ['Categoria mais forte', hp.categoriaDistancia.categoriaMaisForte],
+          ['Categoria mais inferior', hp.categoriaDistancia.categoriaMaisInferior],
+          ['Diferença de nível', hp.categoriaDistancia.diferencaNiveis],
+          ['Mais próximo da chegada', hp.categoriaDistancia.maisProximoChegada],
+          ['Maior distância', hp.categoriaDistancia.maiorDistancia],
+          ['Compensação no Top 3', hp.categoriaDistancia.compensacaoInferiores]
+        ]))
+    );
+
+    // 5. Capacidade de recuperação e ultrapassagem
+    var blocoUltrapassagem = h('div', { class: 'painel pilha pilha--p', id: 'hp-ultrapassagem' },
+      h('div', { class: 'linha linha--entre' },
+        h('div', { class: 'rotulo' }, '5. Capacidade real de recuperação e ultrapassagem'),
+        h('span', { class: 'fraco pequeno' }, 'avalia déficit em metros, tráfego intermediário e espaço físico')),
+      h('p', { class: 'pequeno mudo' }, hp.recuperacaoUltrapassagem.sintese),
+      c.tabela({
+        id: 'tab-hp-ultrapassagem',
+        compacta: true,
+        colunas: [
+          { chave: 'cao', rotulo: 'Galgo / Marca', celula: function (a) {
+            return h('div', { class: 'linha', style: { gap: '6px' } },
+              c.cao(a.trap, a.nome, null, { tam: 'p', semLink: true, pais: corrida.pais }),
+              h('span', { class: 'num fraco pequeno' }, a.marcaTxt));
+          } },
+          { chave: 'alvo', rotulo: 'Desafio de alcance', classe: 'quebra', celula: function (a) { return h('span', { class: 'pequeno' }, a.alvoFrenteTxt); } },
+          { chave: 'ritmo', rotulo: 'Ritmo & Vulnerabilidade da frente', classe: 'quebra', celula: function (a) {
+            return h('span', { class: 'pequeno mudo' }, a.ritmoEAlcance + ' · ' + a.vulnerabilidadeFrente);
+          } },
+          { chave: 'esp', rotulo: 'Espaço físico', classe: 'quebra', celula: function (a) { return h('span', { class: 'pequeno' }, a.espacoDisponivel); } },
+          { chave: 'viab', rotulo: 'Viabilidade', celula: function (a) {
+            var corV = a.viabilidade === 'Alta' ? 'bom' : a.viabilidade === 'Comprometida' ? 'alerta' : 'info';
+            return c.chip(a.viabilidade, corV, a.conclusao);
+          } }
+        ],
+        linhas: hp.recuperacaoUltrapassagem.avaliacoes
+      })
+    );
+
+    // 6. Simulação da corrida & 7. Classificação prevista
+    var blocoSimClass = h('div', { class: 'grade-2' },
+      h('div', { class: 'painel pilha pilha--p', id: 'hp-simulacao' },
+        h('div', { class: 'rotulo' }, '6. Simulação mental da corrida'),
+        c.def([
+          ['Saída e 1ºs metros', hp.simulacao.saidaPrimeirosMetros],
+          ['1ª e 2ª curvas', hp.simulacao.primeiraESegundaCurvas],
+          ['Curvas 3–4 e recuperação', hp.simulacao.curvasFinaisERecuperacao],
+          ['Trecho final', hp.simulacao.trechoFinal],
+          ['Aproveita distância', hp.simulacao.quemAproveitaDistancia],
+          ['Pode perder posições', hp.simulacao.quemPerdePosicoes],
+          ['Pode ser prejudicado', hp.simulacao.quemPodeSerPrejudicado],
+          ['Candidato a surpreender', hp.simulacao.quemPodeSurpreenderTop3]
+        ]),
+        c.aviso('info', h('strong', null, 'Cenário alternativo: '), hp.simulacao.cenarioAlternativo)),
+      h('div', { class: 'painel pilha pilha--p', id: 'hp-classificacao' },
+        h('div', { class: 'rotulo' }, '7. Classificação prevista (1º ao último)'),
+        h('ol', { class: 'motivos', style: { 'list-style': 'none', 'padding-left': '0', margin: '0' } },
+          hp.classificacaoPrevista.map(function (cl) {
+            return h('li', { style: { 'padding': '6px 0', 'border-bottom': '1px solid var(--borda)' } },
+              h('div', { class: 'linha linha--entre' },
+                h('span', { class: 'linha', style: { gap: '6px' } },
+                  h('span', { class: 'forte num' }, cl.posicao + 'º —'),
+                  c.cao(cl.trap, cl.nome, cl.dogId, { tam: 'p', pais: corrida.pais }),
+                  c.chip(cl.marcaTxt, cl.posicao <= 3 ? 'info' : 'contorno'),
+                  cl.posicao <= 3 ? c.chip('Top 3 · ' + f.pct(cl.pTop3), 'bom') : null),
+                h('span', { class: 'num pequeno fraco' }, cl.tempoLiquidoProjetado ? f.tempo(cl.tempoLiquidoProjetado) + 's líq.' : '')),
+              h('div', { class: 'pequeno mudo', style: { 'padding-left': '28px' } }, cl.motivo));
+          })))
+    );
+
+    // 8. Melhores AVBs (Head-to-Head)
+    var blocoAvbsHp = h('div', { class: 'painel pilha pilha--p', id: 'hp-avbs' },
+      h('div', { class: 'linha linha--entre' },
+        h('div', { class: 'rotulo' }, '8. Melhores AVBs (Head-to-Head) — Handicap'),
+        h('span', { class: 'fraco pequeno' }, 'considera vantagem de largada, tráfego e interferência de terceiros')),
+      !hp.avbs.length
+        ? h('p', { class: 'pequeno mudo' }, 'Dados insuficientes para destacar confronto direto com margem técnica clara.')
+        : hp.avbs.map(function (av) {
+          var corConf = av.grauConfianca === 'Alto' ? 'bom' : av.grauConfianca === 'Médio' ? 'info' : 'alerta';
+          return h('div', { class: 'pilha pilha--p', style: { 'padding-bottom': '10px', 'border-bottom': '1px solid var(--borda)' } },
+            h('div', { class: 'linha linha--entre' },
+              h('span', { class: 'linha', style: { gap: '6px' } },
+                c.cao(av.escolhido.trap, av.escolhido.nome, av.escolhido.dogId, { tam: 'p', pais: corrida.pais }),
+                h('span', { class: 'fraco pequeno forte' }, 'vence'),
+                c.cao(av.adversario.trap, av.adversario.nome, av.adversario.dogId, { tam: 'p', pais: corrida.pais }),
+                c.chip('Confiança: ' + av.grauConfianca, corConf),
+                c.chip(av.probabilidadeFmt + ' · justa ' + f.odd(av.oddJusta), 'contorno'),
+                av.compensadoPelaLargada ? c.chip('Vantagem de largada supera categoria', 'info') : null),
+              c.botao('abrir duelo', function () {
+                selecionarParAvb(st, av.escolhido.trap, av.adversario.trap, false);
+                G.atualizar();
+                var el = document.getElementById('confronto');
+                if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+              }, { tipo: 'fantasma', pequeno: true, id: 'hp-avb-' + av.escolhido.trap + '-' + av.adversario.trap })),
+            h('ul', { class: 'motivos pequeno' },
+              h('li', null, h('strong', null, 'Categorias & Distância: '), av.categoriasTxt + ' · ' + av.vantagemDistanciaTxt),
+              h('li', null, h('strong', null, 'Dinâmica & Ultrapassagem: '), av.dinamicaConfronto + ' ' + av.capacidadeUltrapassagem),
+              h('li', null, h('strong', null, 'Possíveis interferências: '), av.possibilidadeInterferencia),
+              h('li', null, h('strong', null, 'Justificativa técnica: '), av.justificativa)));
+        })
+    );
+
+    // 9. Top 3 — Seleções Finais & 10. Principais riscos e possíveis surpresas
+    var blocoTop3ERiscos = h('div', { class: 'grade-2' },
+      h('div', { class: 'painel pilha pilha--p', id: 'hp-top3' },
+        h('div', { class: 'rotulo' }, '9. Top 3 — Seleções finais'),
+        hp.top3.selecoes.map(function (s, idx) {
+          return h('div', { class: 'pilha pilha--p', style: { 'padding-bottom': '8px', 'border-bottom': '1px solid var(--borda)' } },
+            h('div', { class: 'linha linha--entre' },
+              h('span', { class: 'linha', style: { gap: '6px' } },
+                h('span', { class: 'forte num' }, (idx + 1) + ')'),
+                c.cao(s.trap, s.nome, s.dogId, { tam: 'p', pais: corrida.pais }),
+                c.chip(s.categoria, 'contorno')),
+              h('span', { class: 'num pequeno fraco' }, s.distanciaLargada)),
+            h('ul', { class: 'motivos pequeno' },
+              h('li', null, h('strong', null, 'Principal vantagem: '), s.principalVantagem),
+              h('li', null, h('strong', null, 'Principal risco: '), s.principalRisco),
+              h('li', null, h('strong', null, 'Justificativa: '), s.justificativa)));
+        }),
+        hp.top3.notaNaoForcado ? c.aviso('alerta', h('strong', null, 'Rigor de seleção: '), hp.top3.notaNaoForcado) : null),
+      h('div', { class: 'painel pilha pilha--p', id: 'hp-riscos' },
+        h('div', { class: 'rotulo' }, '10. Principais riscos e possíveis surpresas'),
+        h('ul', { class: 'motivos pequeno' },
+          hp.riscosESurpresas.riscosPrincipais.map(function (r) { return h('li', null, h('strong', null, 'Risco: '), r); }),
+          hp.riscosESurpresas.possiveisSurpresas.map(function (s) { return h('li', null, h('strong', null, 'Surpresa / Alternativa: '), s); })),
+        h('p', { class: 'pequeno fraco' }, hp.riscosESurpresas.fatosVsHipoteses))
+    );
+
+    return c.secao('Análise Técnica — Corrida HP (Handicap ' + regNome + ')',
+      '1. Dinâmica e bloqueios · 2. Categoria real · 3. Distância efetiva e marca de largada · 4. Viabilidade real de ultrapassagem',
+      blocoResumo,
+      blocoTabela,
+      blocoDinCat,
+      blocoUltrapassagem,
+      blocoSimClass,
+      blocoAvbsHp,
+      blocoTop3ERiscos);
+  }
   function secaoProtocoloAus(corrida, prot, st) {
     st.oddsVencedor = st.oddsVencedor || {};
     var temOddsDigitadas = Object.keys(st.oddsVencedor).some(function (k) { return !!st.oddsVencedor[k]; });
@@ -1405,10 +1635,12 @@
     var viz = vizinhas(corrida);
     var urlAoVivo = './ao-vivo.html' + (corrida.pais ? '?pais=' + encodeURIComponent(corrida.pais) + (corrida.pista ? '&pista=' + encodeURIComponent(corrida.pista) : '') : '');
     var analytics = prot && prot.analytics ? prot.analytics : null;
+    var protHp = prot && prot.protocoloHp ? prot.protocoloHp : null;
     var acoes = [
       viz.anterior ? h('a', { class: 'btn', href: G.url('corrida', viz.anterior.id), title: 'Corrida anterior desta reunião' }, '← ' + (viz.anterior.hora || '')) : null,
       viz.proxima ? h('a', { class: 'btn', href: G.url('corrida', viz.proxima.id), title: 'Próxima corrida desta reunião' }, (viz.proxima.hora || '') + ' →') : null,
-      analytics ? c.botao('Copiar Greyhounds Analytics (A–G)', function () { copiarTexto(analytics.textoFormatado); }, { tipo: 'primario', id: 'copiar-analytics', titulo: 'Copia o relatório completo no formato obrigatório A–G do Método Greyhounds Analytics' }) : null,
+      protHp ? c.botao('Copiar Análise HP (UK/IE)', function () { copiarTexto(protHp.textoFormatado); }, { tipo: 'primario', id: 'copiar-protocolo-hp', titulo: 'Copia a análise técnica completa de Handicap (HP — 10 seções obrigatórias)' }) : null,
+      analytics ? c.botao('Copiar Greyhounds Analytics (A–G)', function () { copiarTexto(analytics.textoFormatado); }, { tipo: protHp ? undefined : 'primario', id: 'copiar-analytics', titulo: 'Copia o relatório completo no formato obrigatório A–G do Método Greyhounds Analytics' }) : null,
       prot && prot.ok ? c.botao('Copiar protocolo técnico', function () { copiarTexto(prot.textoFormatado); }, { id: 'copiar-analise', titulo: 'Copia o parecer técnico detalhado em texto pronto para enviar' }) : null,
       h('a', { class: 'btn', href: urlAoVivo, target: '_blank', rel: 'noopener', title: 'Abre a transmissão ao vivo em outra página fora do painel' }, 'Ao vivo ↗'),
       linkSite(corrida, 'form', 'Abrir no site'),
@@ -1428,11 +1660,14 @@
           id: 'tab-inscritos', compacta: true,
           colunas: [
             { chave: 'cao', rotulo: 'Galgo', celula: function (x) { return c.cao(x.trap, x.nome || 'Trap vago', x.dogId); } },
+            corrida.handicap ? { chave: 'hp', rotulo: 'Marca HP', classe: 'num', celula: function (x) {
+              return typeof x.handicapM === 'number' && isFinite(x.handicapM) ? (x.handicapM === 0 ? 'Scr' : ('R' + x.handicapM + 'm')) : '–';
+            } } : null,
             { chave: 'tr', rotulo: 'Treinador', celula: function (x) { return x.treinador || '–'; } },
             { chave: 'sp', rotulo: 'SP previsto', classe: 'num', celula: function (x) { return x.spPrev || '–'; } },
             { chave: 'prev', rotulo: 'Tempo previsto (RP)', classe: 'num', celula: function (x) { return f.tempo(x.previsaoRP); } },
             { chave: 'com', rotulo: 'Comentário do Racing Post', classe: 'quebra', celula: function (x) { return x.comentario || '–'; } }
-          ],
+          ].filter(Boolean),
           linhas: corrida.corredores
         })));
       }
@@ -1448,6 +1683,9 @@
     if (conf.nivel === 'baixa' && conf.motivos && conf.motivos.length) corpo.push(c.aviso('alerta', h('strong', null, 'Leia com cuidado: '), conf.motivos.join('; ') + '.'));
 
     corpo.push(c.secao('Ranking', 'do mais provável vencedor ao menos provável', tabelaRanking(corrida, analise, st)));
+    if (protHp) {
+      corpo.push(secaoProtocoloHp(corrida, prot, st));
+    }
     corpo.push(secaoMetodoAnalytics(corrida, prot, st));
     corpo.push(h('details', { class: 'mais painel', id: 'det-prot-completo', open: !!st.verProtCompleto, ontoggle: function (e) { st.verProtCompleto = e.target.open; } },
       h('summary', null, 'Ver detalhamento expandido do Protocolo Técnico (fichas individuais, controle de qualidade e mercado)'),

@@ -657,6 +657,17 @@
 
     // 1. Corridas pré-live / hoje / ontem (com runners, carreira, clima, Betfair, H2H e stats)
     var corridasEmitidasIds = Object.create(null);
+    var resRawPorRid = Object.create(null);
+    resultadosRaw.forEach(function (res) {
+      if (res && res.rid) resRawPorRid[String(res.rid)] = res;
+    });
+
+    function lerMarcaHpObs(obs) {
+      if (typeof obs !== 'string' || !obs) return null;
+      var m = /^\(\s*(?:R(\d+(?:\.\d+)?)|Scr)\s*\)/i.exec(obs.trim());
+      if (!m) return null;
+      return m[1] !== undefined ? Number(m[1]) : 0;
+    }
 
     corridasRaw.forEach(function (rc) {
       if (!rc || !rc.rid || !rc.pista || !rc.dt || !rc.h) return;
@@ -695,6 +706,40 @@
       var temStatsCao = false;
       var runnersArr = Array.isArray(rc.runners) ? rc.runners : [];
 
+      var ativosHp = runnersArr.filter(function (ru) {
+        var t0 = ru ? inteiro(ru.t) : null;
+        return ru && !ru.nr && t0 >= 1 && t0 <= maxTrapCor;
+      });
+      // Na GreyhoundAPI, corridas HP já encerradas vêm com placeholder uniforme [1,1,1,1,1,1] em handicap_metres
+      var todosHpUm = ativosHp.length >= 3 && ativosHp.every(function (ru) { return u.num(ru.hpM) === 1; });
+      var temHpPositivoReal = !todosHpUm && ativosHp.some(function (ru) {
+        var m = u.num(ru.hpM);
+        return m !== null && m > 0;
+      });
+      var ehHpCor = !ehAusCor && !!(rc.hp || /^HP\b/i.test(String(rc.gr || '').trim()) || temHpPositivoReal || (corridaBanco && corridaBanco.handicap));
+      var hpRecuperadoPorTrap = Object.create(null);
+      if (ehHpCor && !temHpPositivoReal) {
+        var resCorHp = resRawPorRid[String(rc.rid)] || null;
+        if (resCorHp && Array.isArray(resCorHp.pos) && resCorHp.pos.length) {
+          var gngValHp = lerGoingGapi(resCorHp.gng !== undefined && resCorHp.gng !== null ? resCorHp.gng : rc.gng);
+          var gngSegHp = gngValHp !== null ? gngValHp / 100 : 0;
+          var tempRec = Object.create(null);
+          var achouRecPositivo = false;
+          resCorHp.pos.forEach(function (pr) {
+            var tpR = inteiro(pr && pr.t);
+            var cVal = u.num(pr && pr.c), rtVal = u.num(pr && pr.rt);
+            if (tpR && cVal > 0 && rtVal > 0) {
+              var mCalc = Math.round((cVal - rtVal - gngSegHp) / 0.08) || 0;
+              if (mCalc >= 0 && mCalc <= 60) {
+                tempRec[tpR] = mCalc;
+                if (mCalc > 0) achouRecPositivo = true;
+              }
+            }
+          });
+          if (achouRecPositivo) hpRecuperadoPorTrap = tempRec;
+        }
+      }
+
       runnersArr.forEach(function (ru) {
         if (!ru || !ru.n) return;
         var trap = inteiro(ru.t);
@@ -724,6 +769,27 @@
           spFonte = 'betfair';
         }
 
+        var handicapMRunner = null;
+        if (ehHpCor) {
+          if (temHpPositivoReal) {
+            var mRu = u.num(ru.hpM);
+            handicapMRunner = (mRu !== null && mRu >= 0) ? mRu : null;
+          } else if (TEM.call(hpRecuperadoPorTrap, trap)) {
+            handicapMRunner = hpRecuperadoPorTrap[trap];
+          } else if (pc && Array.isArray(pc.runs)) {
+            for (var hi = 0; hi < pc.runs.length; hi++) {
+              var rHp = pc.runs[hi];
+              if (rHp && rHp.dt === rc.dt && (!rHp.t || inteiro(rHp.t) === trap)) {
+                var mObs = lerMarcaHpObs(rHp.obs);
+                if (mObs !== null) { handicapMRunner = mObs; break; }
+              }
+            }
+          }
+          if (handicapMRunner === null && porTrapCard[trap] && typeof porTrapCard[trap].handicapM === 'number' && isFinite(porTrapCard[trap].handicapM)) {
+            handicapMRunner = porTrapCard[trap].handicapM;
+          }
+        }
+
         var crObj = {
           trap: trap,
           dogId: dogId,
@@ -737,7 +803,7 @@
           semente: (ru.sem === 'W' || ru.sem === 'M') ? ru.sem : null,
           topSpeed: u.num(ru.ts) > 0 ? Math.round(u.num(ru.ts)) : null,
           treinador: ru.tr ? String(ru.tr).trim() : null,
-          handicapM: u.num(ru.hpM) > 0 ? u.num(ru.hpM) : null
+          handicapM: handicapMRunner
         };
         if (spFonte) crObj.spFonte = spFonte;
         if (bfBack !== null) crObj.bfBack = bfBack;
@@ -773,7 +839,8 @@
               cP++;
               if (posR === 1) vP++;
               if (dist && Math.abs((inteiro(rr.d) || 0) - dist) <= 5) {
-                var tR = u.num(rr.c) > 0 ? u.num(rr.c) : u.num(rr.rt);
+                var ehRunHpBrt = /^HP\b/i.test(String(rr.gr || '').trim());
+                var tR = u.num(rr.c) > 0 ? u.num(rr.c) : (ehRunHpBrt ? null : u.num(rr.rt));
                 if (tR !== null && tR > 0 && (brt === null || tR < brt)) {
                   brt = arred2(tR);
                   brtGr = rr.gr || null;
@@ -833,7 +900,7 @@
       var corredores = [];
       if (runnersArr.length > 0) {
         for (var tp = 1; tp <= maxTrapCor; tp++) {
-          corredores.push(porTrap[tp] || { trap: tp, dogId: null, nome: null, vago: true, reserva: false, naoCorre: false });
+          corredores.push(porTrap[tp] || { trap: tp, dogId: null, nome: null, vago: true, reserva: false, naoCorre: false, handicapM: null });
         }
       }
 
@@ -887,7 +954,7 @@
         distancia: dist,
         tipo: rc.tp === 'H' ? 'H' : 'F',
         tipoDesc: rc.tp === 'H' ? 'Hurdles' : 'Flat',
-        handicap: !!rc.hp,
+        handicap: ehHpCor,
         premio: parsearPremio(rc.pr),
         postPick: postPick,
         nap: !!(postPick.length && rc.nap),
@@ -939,6 +1006,24 @@
       if (ehAusRes && gng === null) gng = 0;
       var premio = parsearPremio(res.pr);
       var tipo = res.tp === 'H' ? 'H' : 'F';
+      var ehHpRes = !ehAusRes && !!(res.hp || /^HP\b/i.test(String(grade || '').trim()));
+      var hpRecRes = Object.create(null);
+      if (ehHpRes) {
+        var gngSegRes = gng !== null ? gng / 100 : 0;
+        var temPosRes = false;
+        res.pos.forEach(function (pr) {
+          var tpR2 = inteiro(pr && pr.t);
+          var cV2 = u.num(pr && pr.c), rtV2 = u.num(pr && pr.rt);
+          if (tpR2 && cV2 > 0 && rtV2 > 0) {
+            var mC2 = Math.round((cV2 - rtV2 - gngSegRes) / 0.08) || 0;
+            if (mC2 >= 0 && mC2 <= 60) {
+              hpRecRes[tpR2] = mC2;
+              if (mC2 > 0) temPosRes = true;
+            }
+          }
+        });
+        if (!temPosRes) hpRecRes = Object.create(null);
+      }
 
       var tempoVenc = null, nomeVenc = null, nomeSeg = null;
       var contPos = Object.create(null);
@@ -1007,7 +1092,8 @@
           naoCorre: false,
           spPrev: sp,
           spPrevDec: linha.spDec,
-          treinador: linha.treinador
+          treinador: linha.treinador,
+          handicapM: TEM.call(hpRecRes, trap) ? hpRecRes[trap] : null
         };
 
         // Também alimenta o histórico de runs (fonte 'resultado', precedência menor que 'dog'/'form')
@@ -1088,7 +1174,7 @@
       if (!corridaEmit) {
         var corredoresRes = [];
         for (var t2 = 1; t2 <= maxTrapRes; t2++) {
-          corredoresRes.push(porTrapRes[t2] || { trap: t2, dogId: null, nome: null, vago: true, reserva: false, naoCorre: false });
+          corredoresRes.push(porTrapRes[t2] || { trap: t2, dogId: null, nome: null, vago: true, reserva: false, naoCorre: false, handicapM: null });
         }
         var trapsRec = trapsRecentesParaDist(trapsPorDistPorPistaId[pInfo.id], dist, ehAusRes);
         var climaRes = normalizarClima(res.w);
@@ -1106,7 +1192,7 @@
           distancia: dist,
           tipo: tipo,
           tipoDesc: tipo === 'H' ? 'Hurdles' : 'Flat',
-          handicap: !!res.hp,
+          handicap: ehHpRes,
           premio: premio,
           postPick: [],
           nap: false,

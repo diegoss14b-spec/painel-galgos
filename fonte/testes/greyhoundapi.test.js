@@ -6,7 +6,7 @@ const path = require('path');
 
 globalThis.G = {};
 const FONTE = path.resolve(__dirname, '..');
-['motor/util.js', 'motor/dominio.js', 'motor/remarks.js', 'motor/normalizar.js', 'motor/greyhoundapi.js', 'motor/racehub.js', 'motor/perfil.js', 'motor/modelo.js', 'motor/metodo-analytics.js', 'motor/protocolo-aus.js', 'motor/comparacao-uk.js', 'motor/protocolo.js'].forEach((arq) => {
+['motor/util.js', 'motor/dominio.js', 'motor/remarks.js', 'motor/normalizar.js', 'motor/greyhoundapi.js', 'motor/racehub.js', 'motor/perfil.js', 'motor/modelo.js', 'motor/metodo-analytics.js', 'motor/protocolo-aus.js', 'motor/comparacao-uk.js', 'motor/protocolo-hp.js', 'motor/protocolo.js'].forEach((arq) => {
   require(path.join(FONTE, arq));
 });
 const syncUk = require(path.resolve(__dirname, '..', '..', 'ferramentas', 'sincronizar-uk.js'));
@@ -535,6 +535,84 @@ teste('unifica corridas, galgos e runs AUS entre RaceHub e GreyhoundAPI Live em 
     assert.strictEqual(r10.going, 0);
     assert.ok(!r10.calcBruto);
   }
+});
+
+// 9. Corridas Handicap (HP) na GreyhoundAPI: Scr (0m), rejeição do placeholder [1,1,1,1,1,1], recuperação via CalTm e remarks (Rxx)/(Scr)
+teste('converterPacote preserva Scr=0m em corridas HP, rejeita placeholder [1,1,1,1,1,1] recuperando marcas via CalTm e lê remarks (R18)/(Scr)', () => {
+  const lr18 = G.motor.remarks.ler('(R18) ALd,Rls-Mid');
+  assert.strictEqual(lr18.liderou, true);
+  assert.strictEqual(lr18.estilo, 'meio');
+  assert.strictEqual(lr18.limpa, true);
+
+  const lrScr = G.motor.remarks.ler('(Scr) SAw,Crd1');
+  assert.strictEqual(lrScr.largada, 'lenta');
+  assert.strictEqual(lrScr.limpa, false);
+  assert.strictEqual(lrScr.problemas.length, 1);
+
+  const b = G.motor.bancoVazio();
+  const pacHp = {
+    v: 1,
+    geradoEm: 1797420000000,
+    fonte: 'greyhoundapi-live',
+    pistas: {},
+    caes: {
+      '501': { id: 501, nome: 'Crystal Callie', sex: 'b', runs: [{ dt: '2026-12-01', h: '14:00', p: 'Sheffield', reg: 'GB', d: 500, gr: 'A8', t: 1, pos: 3, gng: '0', c: 30.83, obs: 'Rls,EP' }] },
+      '505': { id: 505, nome: 'Be My Lass', sex: 'b', runs: [{ dt: '2026-12-01', h: '15:00', p: 'Sheffield', reg: 'GB', d: 500, gr: 'A2', t: 5, pos: 1, gng: '0', c: 29.69, obs: 'Mid,RnOn' }] },
+      '506': { id: 506, nome: 'Dusty Path', sex: 'd', runs: [{ dt: '2026-12-03', h: '16:00', p: 'Sheffield', reg: 'GB', d: 500, gr: 'HP', t: 6, pos: 1, gng: '0', c: 29.80, obs: '(Scr) LdRnIn' }] }
+    },
+    corridas: [
+      // Pré-corrida com hp=0 na GAPI mas gr='HP' e dois cães no Scratch (hpM=0)
+      {
+        rid: 901, rpId: '2241214', reg: 'GB', pista: 'Sheffield', dt: '2026-12-18', h: '19:18',
+        utc: '2026-12-18T19:18:00Z', num: 4, gr: 'HP', d: 500, tp: 'F', hp: 0, st: 'scheduled',
+        runners: [
+          { t: 1, did: 501, n: 'Crystal Callie', hpM: 14 },
+          { t: 5, did: 505, n: 'Be My Lass', hpM: 0 },
+          { t: 6, did: 506, n: 'Dusty Path', hpM: 0 }
+        ]
+      },
+      // Pós-corrida em que a GAPI sobrescreveu todos os runners com hpM=1, mas o resultado traz c e rt oficiais (going -10)
+      {
+        rid: 902, rpId: '2240846', reg: 'GB', pista: 'Sheffield', dt: '2026-12-17', h: '11:19',
+        utc: '2026-12-17T11:19:00Z', num: 1, gr: 'HP', d: 500, tp: 'F', hp: 0, st: 'complete', gng: '-10',
+        runners: [
+          { t: 1, did: 601, n: 'Baby Bono', hpM: 1 },
+          { t: 3, did: 603, n: 'Cape Liberty', hpM: 1 },
+          { t: 4, did: 604, n: 'Black Pear Ace', hpM: 1 },
+          { t: 6, did: 606, n: 'Trickys Matilda', hpM: 1 }
+        ]
+      }
+    ],
+    resultados: [
+      {
+        rid: 902, reg: 'GB', pista: 'Sheffield', dt: '2026-12-17', h: '11:19', utc: '2026-12-17T11:19:00Z',
+        num: 1, gr: 'HP', d: 500, tp: 'F', hp: 0, gng: '-10',
+        pos: [
+          { p: 1, t: 3, did: 603, n: 'Cape Liberty', rt: 29.84, c: 30.38 },
+          { p: 2, t: 6, did: 606, n: 'Trickys Matilda', rt: 29.98, c: 29.88 },
+          { p: 3, t: 4, did: 604, n: 'Black Pear Ace', rt: 30.05, c: 30.43 },
+          { p: 6, t: 1, did: 601, n: 'Baby Bono', rt: 30.47, c: 31.49 }
+        ],
+        nr: []
+      }
+    ]
+  };
+
+  G.motor.mesclar(b, gapi.converterPacote(pacHp, b));
+
+  const cPre = b.corridas['2241214'];
+  assert.strictEqual(cPre.handicap, true);
+  assert.strictEqual(cPre.corredores.find((x) => x.trap === 1).handicapM, 14);
+  assert.strictEqual(cPre.corredores.find((x) => x.trap === 5).handicapM, 0, 'Scr (0m) deve permanecer 0 e não null');
+  assert.strictEqual(cPre.corredores.find((x) => x.trap === 6).handicapM, 0, 'Scr (0m) deve permanecer 0 e não null');
+
+  const cPos = b.corridas['2240846'];
+  assert.strictEqual(cPos.handicap, true);
+  assert.deepStrictEqual(
+    [1, 3, 4, 6].map((t) => cPos.corredores.find((x) => x.trap === t).handicapM),
+    [14, 8, 6, 0],
+    'Deve ignorar placeholder [1,1,1,1] e recuperar marcas exatas [14, 8, 6, 0] via CalTm'
+  );
 });
 
 if (!process.exitCode) {

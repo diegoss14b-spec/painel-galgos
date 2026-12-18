@@ -450,7 +450,7 @@ function enxugarResultadoCorrida(race) {
     gr: race.grade ? String(race.grade).trim() : null,
     d: numVal(race.distance_m) ? Math.round(numVal(race.distance_m)) : null,
     tp: /^hurd/i.test(String(race.race_type || '')) ? 'H' : 'F',
-    hp: race.is_handicap ? 1 : 0,
+    hp: (race.is_handicap || /^HP\b/i.test(String(race.grade || '').trim())) ? 1 : 0,
     gng: typeof race.going === 'string' && race.going.trim() !== '' ? race.going.trim() : null,
     pr: typeof res.prize_money === 'string' && res.prize_money ? res.prize_money : null,
     fc: typeof res.forecast_dividend === 'string' && res.forecast_dividend ? res.forecast_dividend : null,
@@ -917,6 +917,7 @@ async function enriquecerComRacingPost(corridasLista, caesCache, datasAlvo, agor
       const lCard = motor.normalizar({ rota: 'next:' + camCard, params: { caminho: camCard }, corpo: txtCard, ts: agora });
       const cc = lCard && lCard.corridas && lCard.corridas[0];
       if (cc) {
+        if (cc.handicap) c.hp = 1;
         if (Array.isArray(cc.postPick) && cc.postPick.length) { c.pp = cc.postPick; c.nap = cc.nap ? 1 : 0; }
         for (const cr of (cc.corredores || [])) {
           if (!cr || cr.vago) continue;
@@ -931,6 +932,9 @@ async function enriquecerComRacingPost(corridasLista, caesCache, datasAlvo, agor
           if (cr.topSpeed > 0) alvo.ts = cr.topSpeed;
           if (cr.spPrev) alvo.spRp = cr.spPrev;
           if (cr.spPrevDec > 1.05) alvo.spRpD = arred2(cr.spPrevDec);
+          if (typeof cr.handicapM === 'number' && isFinite(cr.handicapM) && cr.handicapM >= 0 && (cc.handicap || c.hp || /^HP\b/i.test(String(c.gr || '')))) {
+            if (!(typeof alvo.hpM === 'number' && alvo.hpM > 1)) alvo.hpM = cr.handicapM;
+          }
         }
       }
     }
@@ -947,6 +951,7 @@ async function enriquecerComRacingPost(corridasLista, caesCache, datasAlvo, agor
 
       if (cf) {
         teveMatchForm = true;
+        if (cf.handicap) c.hp = 1;
         if ((!c.pp || !c.pp.length) && Array.isArray(cf.postPick) && cf.postPick.length) {
           c.pp = cf.postPick; c.nap = cf.nap ? 1 : 0;
         }
@@ -957,6 +962,9 @@ async function enriquecerComRacingPost(corridasLista, caesCache, datasAlvo, agor
           const rpDid = String(cr.dogId);
           alvo.rpDid = rpDid;
           if (cr.semente && !alvo.sem) alvo.sem = cr.semente;
+          if (typeof cr.handicapM === 'number' && isFinite(cr.handicapM) && cr.handicapM >= 0 && (cf.handicap || c.hp || /^HP\b/i.test(String(c.gr || '')))) {
+            if (!(typeof alvo.hpM === 'number' && alvo.hpM > 1)) alvo.hpM = cr.handicapM;
+          }
           if (alvo.did) {
             const gk = String(alvo.did);
             if (caesCache[gk]) {
@@ -1266,6 +1274,48 @@ async function executarSincronizacao(opc = {}) {
       return enx;
     }).filter(Boolean) : [];
     const resCor = resultadosPorRid.get(rid) || null;
+    const grCor = rc.grade ? String(rc.grade).trim() : null;
+    const ativosFresh = runners.filter((r) => r && !r.nr);
+    const hpUniforme1 = ativosFresh.length >= 3 && ativosFresh.every((r) => r.hpM === 1);
+    const antAtivos = ant && Array.isArray(ant.runners) ? ant.runners.filter((r) => r && !r.nr) : [];
+    const antUniforme1 = antAtivos.length >= 3 && antAtivos.every((r) => r.hpM === 1);
+    const antTemHpReal = !antUniforme1 && antAtivos.some((r) => typeof r.hpM === 'number' && r.hpM > 0);
+    if (hpUniforme1) {
+      if (antTemHpReal) {
+        for (const r of runners) {
+          const ar = antRunnerPorTrap[r.t];
+          r.hpM = (ar && typeof ar.hpM === 'number' && ar.hpM >= 0) ? ar.hpM : null;
+        }
+      } else {
+        let recuperouDeRes = false;
+        if (resCor && Array.isArray(resCor.pos) && resCor.pos.length) {
+          const gngNum = Number(String(resCor.gng || rc.going || '0').replace(/[^0-9.+-]/g, '')) || 0;
+          const gngS = gngNum / 100;
+          const mapRec = Object.create(null);
+          let temPositivo = false;
+          for (const pr of resCor.pos) {
+            if (pr && pr.t && pr.c > 0 && pr.rt > 0) {
+              const mRec = Math.round((pr.c - pr.rt - gngS) / 0.08) || 0;
+              if (mRec >= 0 && mRec <= 60) {
+                mapRec[pr.t] = mRec;
+                if (mRec > 0) temPositivo = true;
+              }
+            }
+          }
+          if (temPositivo) {
+            for (const r of runners) {
+              r.hpM = Object.prototype.hasOwnProperty.call(mapRec, r.t) ? mapRec[r.t] : null;
+            }
+            recuperouDeRes = true;
+          }
+        }
+        if (!recuperouDeRes) {
+          for (const r of runners) r.hpM = null;
+        }
+      }
+    }
+    const temHpRunnerReal = runners.some((r) => typeof r.hpM === 'number' && r.hpM > 0);
+    const ehHpObj = !!(rc.is_handicap || /^HP\b/i.test(grCor || '') || temHpRunnerReal || (ant && ant.hp));
     const objCor = {
       rid: rc.race_id,
       rpId: ant && ant.rpId ? ant.rpId : null,
@@ -1276,10 +1326,10 @@ async function executarSincronizacao(opc = {}) {
       h: dh.h,
       utc: rc.scheduled_start && rc.scheduled_start.utc ? rc.scheduled_start.utc : null,
       num: numVal(rc.race_number) ? Math.round(numVal(rc.race_number)) : null,
-      gr: rc.grade ? String(rc.grade).trim() : null,
+      gr: grCor,
       d: numVal(rc.distance_m) ? Math.round(numVal(rc.distance_m)) : null,
       tp: /^hurd/i.test(String(rc.race_type || '')) ? 'H' : 'F',
-      hp: rc.is_handicap ? 1 : 0,
+      hp: ehHpObj ? 1 : 0,
       gng: (typeof rc.going === 'string' && rc.going.trim()) ? rc.going.trim() : (resCor ? resCor.gng : null),
       pr: resCor ? resCor.pr : (ant ? ant.pr : null),
       pp: ant && ant.pp ? ant.pp : null,

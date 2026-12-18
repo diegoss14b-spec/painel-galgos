@@ -1200,6 +1200,9 @@
     if (G.motor && typeof G.motor.metodoAnalytics === 'function') {
       relatorio.analytics = G.motor.metodoAnalytics(corrida, analise, relatorio, acesso, opcoes);
     }
+    if (G.motor && typeof G.motor.protocoloHp === 'function' && G.motor.ehCorridaHp && G.motor.ehCorridaHp(corrida)) {
+      relatorio.protocoloHp = G.motor.protocoloHp(corrida, analise, relatorio, acesso, opcoes);
+    }
     return relatorio;
   }
 

@@ -273,7 +273,7 @@
         if (String(r.pistaId) !== pistaAlvo) continue;
         if (typeof r.dist !== 'number' || Math.abs(r.dist - distNum) > tolDistComp) continue;
         if ((r.tipo || 'F') !== tipoAlvo) continue;
-        if (/^HP/i.test(String(r.grade || ''))) continue;
+        if (!ctx.aceitarRunsHp && /^HP/i.test(String(r.grade || ''))) continue;
         var dias = diasAntes(r, ctx);
         var itemC = { run: r, dias: dias };
         todasComp.push(itemC);
@@ -839,6 +839,12 @@
       return p && p.pais ? p.pais : null;
     };
 
+    // Detecta corrida Handicap (HP) de UK e Irlanda (nunca Austrália)
+    var temAlgumHpPositivo = caes.some(function (d) {
+      return !d.fora && d._cor && typeof d._cor.handicapM === 'number' && isFinite(d._cor.handicapM) && d._cor.handicapM > 0;
+    });
+    var ehHpUkIe = paisCorrida !== 'AUS' && !!(corrida.handicap || /^HP\b/i.test(String(corrida.grade || '').trim()) || temAlgumHpPositivo);
+
     caes.forEach(function (d) {
       if (!d.dogId) return;
       var cor = d._cor;
@@ -855,6 +861,7 @@
         previsaoRP: cor.previsaoRP,
         brt: cor.brt,
         semente: cor.semente,
+        aceitarRunsHp: ehHpUkIe,
         parDaCategoria: acesso.parDaCategoria,
         paisDaPista: paisDaPista
       });
@@ -979,6 +986,82 @@
           }
         }
       });
+    }
+
+    // Física e dinâmica de Handicap (HP — exclusivamente UK e Irlanda) quando há marcas escalonadas reais
+    if (ehHpUkIe && ativos.length > 0) {
+      var marcasValidasHp = [];
+      caes.forEach(function (d) {
+        var hm = d._cor && typeof d._cor.handicapM === 'number' && isFinite(d._cor.handicapM) && d._cor.handicapM >= 0 ? d._cor.handicapM : null;
+        d.handicapM = hm;
+        d.distEfetiva = (hm !== null && distNum && distNum > hm) ? (distNum - hm) : distNum;
+        d.muDistCheia = (typeof d.mu === 'number' && isFinite(d.mu)) ? d.mu : null;
+        if (!d.fora && hm !== null) marcasValidasHp.push(hm);
+      });
+      var temEscalonamentoHp = distNum && distNum >= 200 && marcasValidasHp.length >= 2 &&
+        Math.max.apply(null, marcasValidasHp) > 0 &&
+        Math.max.apply(null, marcasValidasHp) !== Math.min.apply(null, marcasValidasHp);
+
+      if (temEscalonamentoHp) {
+        ativos.forEach(function (d) {
+          if (d.mu === null || !isFinite(d.mu) || d.handicapM === null) return;
+          var credHp = d.handicapM > 0 ? arred3(-0.076 * d.handicapM) : 0;
+          var nFrente = 0, nMesmaLinhaRls = 0, nColadosCruzando = 0;
+          ativos.forEach(function (o) {
+            if (o.trap === d.trap || o.handicapM === null) return;
+            var difM = o.handicapM - d.handicapM;
+            if (difM >= 2) {
+              nFrente++;
+              if (difM <= 14 && d.estilo === 'rails' && (o.estilo === 'rails' || o.trap <= 2)) nMesmaLinhaRls++;
+            }
+            if (Math.abs(difM) <= 2 && Math.abs(o.trap - d.trap) === 1) {
+              if ((o.trap > d.trap && o.estilo === 'rails') || (o.trap < d.trap && o.estilo === 'aberto')) nColadosCruzando++;
+            }
+          });
+
+          var ajTraf = 0, motivosTraf = [];
+          if (nFrente === 0 && d.handicapM >= 6) {
+            if (d.fumante) {
+              ajTraf += 0.08;
+              motivosTraf.push('cede terreno no trecho final apesar da vantagem inicial');
+            } else if ((d.posCurva1 !== null && d.posCurva1 <= 2.5) || (d.lider && d.lider.n >= 1)) {
+              ajTraf -= 0.05;
+              motivosTraf.push('pista limpa na frente para sustentar a vantagem');
+            } else {
+              ajTraf -= 0.02;
+              motivosTraf.push('larga na ponta do escalonamento sem tráfego à frente');
+            }
+          } else if (nFrente > 0) {
+            var ehRecForte = (d.recMed !== null && d.recMed >= 0.8) || d.forteFim;
+            ajTraf += nFrente * (ehRecForte ? 0.020 : 0.032);
+            motivosTraf.push('precisa ultrapassar ' + nFrente + (nFrente === 1 ? ' galgo' : ' galgos') + ' à frente');
+            if (d.estilo === 'rails' && nMesmaLinhaRls >= 1) {
+              ajTraf += 0.055;
+              motivosTraf.push('risco de bloqueio interno na cerca');
+            } else if (d.estilo === 'aberto' && nFrente >= 3) {
+              ajTraf -= 0.015;
+              motivosTraf.push('faixa externa com menor risco de fechamento');
+            }
+            if (nFrente >= 3 && typeof d.sigma === 'number' && isFinite(d.sigma)) {
+              d.sigma = u.clamp(arred3(d.sigma * 1.08), 0.15, 0.65);
+            }
+          }
+          if (nColadosCruzando >= 1) {
+            ajTraf += 0.030;
+            motivosTraf.push('disputa de espaço imediata rumo à 1ª curva');
+          }
+
+          if (credHp !== 0) {
+            d.mu = arred3(d.mu + credHp);
+            d.ajustes.push({ chave: 'handicap_m', seg: credHp, texto: 'vantagem de largada R' + d.handicapM + 'm (percorre ' + d.distEfetiva + ' m)' });
+          }
+          if (Math.abs(ajTraf) >= 0.01) {
+            var segTr = arred3(ajTraf);
+            d.mu = arred3(d.mu + segTr);
+            d.ajustes.push({ chave: 'dinamica_hp', seg: segTr, texto: motivosTraf.join('; ') });
+          }
+        });
+      }
     }
 
     // Resolve "sem base" (mu === null) nos cães que vão correr (10.5c)
