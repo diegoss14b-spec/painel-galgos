@@ -740,8 +740,11 @@ function mesclarRunsRpNoCao(caoObj, rpRuns, regPadrao) {
     }
 
     if (alvo) {
-      if (rRp.curvas) { alvo.cur = rRp.curvas; enriquecidos++; }
-      if (rRp.obs) { alvo.obs = rRp.obs; enriquecidos++; }
+      if (rRp.curvas && (!alvo.cur || rRp.curvas.length > alvo.cur.length)) { alvo.cur = rRp.curvas; enriquecidos++; }
+      if (rRp.obs && (!alvo.obs || (/^\(\s*(?:R\d+|Scr)\s*\)/i.test(rRp.obs) && !/^\(\s*(?:R\d+|Scr)\s*\)/i.test(alvo.obs)))) {
+        alvo.obs = rRp.obs;
+        enriquecidos++;
+      }
       if (rRp.raceId && /^\d+$/.test(String(rRp.raceId))) alvo.rpRid = String(rRp.raceId);
       if (ehTrRp) alvo.tr = 1;
       if (!(alvo.sec > 0) && rRp.split > 0) alvo.sec = arred2(rRp.split);
@@ -828,7 +831,11 @@ async function enriquecerComRacingPost(corridasLista, caesCache, datasAlvo, agor
     if (vistosAgenda.has(rota)) continue;
     vistosAgenda.add(rota);
     const corpo = await buscarRscRp(rota, fnFetch);
-    if (!corpo) continue;
+    if (!corpo) {
+      // Se a rota raiz /racecards respondeu 403/indisponível, aborta tentativas adicionais no RP para não desperdiçar tempo
+      if (rota === '/racecards') break;
+      continue;
+    }
     const slugPorId = Object.create(null);
     for (const m of corpo.matchAll(/\/(racecards|results)\/(\d{4}-\d{2}-\d{2})\/([a-z0-9-]+)\/(\d{6,9})/g)) {
       slugPorId[m[4]] = { dt: m[2], slug: m[3] };
@@ -1119,6 +1126,642 @@ async function enriquecerComRacingPost(corridasLista, caesCache, datasAlvo, agor
   return { corridasRp: corridasRpOk, caesRp: caesRpOk, duplicatasLimpas: caesComDuplicataRemovida.size };
 }
 
+// =====================================================================================
+// FONTES OFICIAIS / PÚBLICAS RESILIENTES DE CURVAS E REMARKS (TIMEFORM + GBGB + GRI IE)
+// =====================================================================================
+
+const MESES_CURTOS_EN = {
+  jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06',
+  jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12'
+};
+
+const MAPA_PISTAS_GRI = {
+  CML: 'Clonmel', CRK: 'Curraheen Park', DRY: 'Derry', DBP: 'Drumbo Park',
+  DLK: 'Dundalk', ECY: 'Enniscorthy', GLY: 'Galway', HRX: 'Harolds Cross',
+  KKY: 'Kilkenny', KWE: 'Kilkenny', LFD: 'Lifford', LMK: 'Limerick',
+  LGD: 'Longford', MGR: 'Mullingar', NWB: 'Newbridge', SPK: 'Shelbourne Park',
+  THR: 'Thurles Park', TRL: 'Tralee', TRS: 'Tralee', WFD: 'Waterford',
+  WFE: 'Waterford', YGL: 'Youghal'
+};
+
+function decodificarHtmlBasico(s) {
+  if (!s || typeof s !== 'string') return '';
+  return s
+    .replace(/&frac12;?/gi, '½')
+    .replace(/&frac14;?/gi, '¼')
+    .replace(/&frac34;?/gi, '¾')
+    .replace(/&#x27;|&#39;|&apos;/gi, "'")
+    .replace(/&quot;/gi, '"')
+    .replace(/&amp;/gi, '&')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&#42;/g, '')
+    .replace(/&#(\d+);/g, (_, d) => String.fromCharCode(Number(d)))
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function limparTextoHtml(s) {
+  if (!s || typeof s !== 'string') return '';
+  return decodificarHtmlBasico(s.replace(/<[^>]+>/g, ' '));
+}
+
+async function buscarTextoHttp(url, fnFetch, timeoutMs = 16000, headersExtra = null) {
+  const fetchImpl = fnFetch || globalThis.fetch;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const resp = await fetchImpl(url, {
+      headers: Object.assign({
+        'User-Agent': UA_RP,
+        'Accept': 'text/html,application/json,*/*'
+      }, headersExtra || {}),
+      signal: ctrl.signal
+    });
+    clearTimeout(timer);
+    if (!resp.ok) return null;
+    return await resp.text();
+  } catch (e) {
+    clearTimeout(timer);
+    return null;
+  }
+}
+
+/** Faz o parse de uma página de racecard do Timeform UK (`/greyhound-racing/racecards/<pista>/<HHMM>/<YYYY-MM-DD>/<id>`),
+    extraindo `postPick` (1-2-3), `comentario`, `semente`, `topSpeed` e as últimas 5 corridas/trials com `curvas` e `obs`. */
+function parsearCardTimeformHtml(html) {
+  if (!html || typeof html !== 'string') return null;
+  obterMotorRp();
+  const u = globalThis.G && globalThis.G.util ? globalThis.G.util : null;
+
+  const postPick = [];
+  const mTri = /class=["'][^"']*rpf-verdict-tri[^"']*["'][\s\S]*?<\/div>/i.exec(html);
+  if (mTri) {
+    for (const mt of mTri[0].matchAll(/trap-(\d)\.png["'][^>]*alt=["'](\d)["']|alt=["']([1-6])["'][^>]*trap/gi)) {
+      const tp = Number(mt[2] || mt[1] || mt[3]);
+      if (tp >= 1 && tp <= 6 && !postPick.includes(tp)) postPick.push(tp);
+    }
+  }
+  if (!postPick.length) {
+    for (const ms of html.matchAll(/class=["'][^"']*rpf-verdict-selection["'][\s\S]{0,400}?trap-([1-6])\.png/gi)) {
+      const tp = Number(ms[1]);
+      if (tp >= 1 && tp <= 6 && !postPick.includes(tp)) postPick.push(tp);
+    }
+  }
+
+  const corredores = [];
+  // Cada corredor abre com <tbody class="rpb"...> e contém uma <table> interna com seu próprio <tbody>
+  const blocosRpb = html.split(/<tbody(?=\s[^>]*class=["'][^"']*\brpb\b)/i).slice(1);
+  for (const bloco of blocosRpb) {
+    const tagTbody = bloco.slice(0, bloco.indexOf('>') + 1);
+    const corpoTb = bloco;
+    const mTrap = /data-trap=["']([1-6])["']/i.exec(tagTbody);
+    const mMstr = /data-mstr=["'](\d+)["']/i.exec(tagTbody);
+    const trap = mTrap ? Number(mTrap[1]) : null;
+    const topSpeed = mMstr && Number(mMstr[1]) > 0 ? Number(mMstr[1]) : null;
+    const mNome = /<a[^>]*class=["'][^"']*rpb-greyhound[^"']*["'][^>]*>([\s\S]*?)<\/a>/i.exec(corpoTb);
+    const nome = mNome ? limparTextoHtml(mNome[1]) : null;
+    if (!trap || !nome) continue;
+
+    const mSeed = /(?:title="[^"]*seed[^"]*"|title='[^']*seed[^']*')[^>]*>([\s\S]*?)<\/span>/i.exec(corpoTb);
+    const seedTxt = mSeed ? limparTextoHtml(mSeed[1]) : '';
+    const semente = /^wide/i.test(seedTxt) ? 'W' : /^mid/i.test(seedTxt) ? 'M' : null;
+
+    const mCom = /class=["'][^"']*rpb-one-line-comment[^"']*["'][\s\S]*?<b[^>]*>([\s\S]*?)<\/b>/i.exec(corpoTb);
+    const comentario = mCom ? limparTextoHtml(mCom[1]) : null;
+
+    const runs = [];
+    const mTabForm = /<table[^>]*class=["'][^"']*recent-form[^"']*["'][\s\S]*?<tbody>([\s\S]*?)<\/tbody>/i.exec(corpoTb);
+    if (mTabForm) {
+      for (const mTr of mTabForm[1].matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
+        const tds = [];
+        for (const mTd of mTr[1].matchAll(/<td([^>]*)>([\s\S]*?)<\/td>/gi)) {
+          const attrs = mTd[1] || '';
+          const mTitle = /title="([^"]*)"|title='([^']*)'/i.exec(attrs);
+          const rawTitle = mTitle ? (mTitle[1] !== undefined ? mTitle[1] : mTitle[2]) : '';
+          tds.push({
+            attrs,
+            title: rawTitle ? decodificarHtmlBasico(rawTitle) : '',
+            html: mTd[2],
+            txt: limparTextoHtml(mTd[2])
+          });
+        }
+        if (tds.length < 15) continue;
+        const mDt = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(tds[0].txt);
+        if (!mDt) continue;
+        const dataIso = `${mDt[3]}-${mDt[2]}-${mDt[1]}`;
+        const mHoraHref = /\/greyhound-racing\/results\/[a-z0-9-]+\/(\d{2})(\d{2})\//i.exec(tds[0].html);
+        const hora = mHoraHref ? `${mHoraHref[1]}:${mHoraHref[2]}` : '00:00';
+        const obsBruta = tds[0].title && !/^The date/i.test(tds[0].title) ? tds[0].title : '';
+
+        const tipo = /^H/i.test(tds[1].txt) || /hurdle/i.test(tds[1].title) ? 'H' : 'F';
+        const pista = (tds[2].title && !/^The short name/i.test(tds[2].title)) ? tds[2].title : tds[2].txt;
+        const mDist = /(\d{3,4})/.exec(tds[3].txt);
+        const dist = mDist ? Number(mDist[1]) : null;
+        const grade = tds[4].txt || null;
+        const trial = !!(grade && /^T\d?$/i.test(grade));
+        const trapRun = Number(tds[7].txt) >= 1 && Number(tds[7].txt) <= 6 ? Number(tds[7].txt) : null;
+        const split = numVal(tds[8].txt) > 0 ? arred2(numVal(tds[8].txt)) : null;
+        const bendTxt = tds[9].txt.replace(/[^1-6-]/g, '');
+        const curvas = /[1-6]/.test(bendTxt) ? bendTxt : '';
+        const posRun = Number(tds[10].txt) >= 1 && Number(tds[10].txt) <= 6 ? Number(tds[10].txt) : null;
+        const byTxt = tds[11].txt && tds[11].txt !== '-' ? tds[11].txt : null;
+        const sp = tds[13].txt && tds[13].txt !== '-' && !/^0\.00/.test(tds[13].txt) ? tds[13].txt : null;
+        const od = (u && sp) ? u.odds(sp) : null;
+        const calc = numVal(tds[14].txt) > 0 ? arred2(numVal(tds[14].txt)) : null;
+
+        runs.push({
+          data: dataIso,
+          hora,
+          pista,
+          dist,
+          grade,
+          trial,
+          tipo,
+          trap: trapRun,
+          pos: posRun,
+          split,
+          curvas,
+          obs: obsBruta,
+          byTxt,
+          sp,
+          spDec: od && od.dec > 1.05 ? arred2(od.dec) : null,
+          fav: !!(od && od.fav),
+          calc
+        });
+      }
+    }
+
+    corredores.push({ trap, nome, topSpeed, semente, comentario, runs });
+  }
+
+  return { postPick: postPick.slice(0, 3), corredores };
+}
+
+/** Enriquece corridas abertas do Reino Unido (GB) via Timeform UK (1 requisição por corrida: curvas, remarks, comentários, semente e 1-2-3). */
+async function enriquecerComTimeformUk(corridasLista, caesCache, datasAlvo, agora, fnFetch, prazoMs = 0) {
+  const corridasGbPendentes = corridasLista.filter((c) => {
+    if (!c || c.reg !== 'GB' || !datasAlvo.has(c.dt)) return false;
+    const faltaDados = (c.runners || []).some((ru) => {
+      if (!ru || ru.nr || !ru.did) return false;
+      const co = caesCache[String(ru.did)];
+      const oficiais = ((co && co.runs) || []).filter((r) => r && !r.tr).slice(0, 5);
+      return oficiais.length > 0 && !oficiais.some((r) => r.cur && r.obs);
+    });
+    return !c._tfOk || faltaDados;
+  });
+  if (!corridasGbPendentes.length) return { corridasTf: 0, caesTf: 0 };
+
+  const htmlLista = await buscarTextoHttp('https://www.timeform.com/greyhound-racing/racecards', fnFetch);
+  if (!htmlLista) return { corridasTf: 0, caesTf: 0 };
+
+  const tfPorChave = new Map();
+  for (const m of htmlLista.matchAll(/\/greyhound-racing\/racecards\/([a-z0-9-]+)\/(\d{2})(\d{2})\/(\d{4}-\d{2}-\d{2})\/(\d+)/gi)) {
+    const slug = m[1], hora = `${m[2]}:${m[3]}`, dt = m[4];
+    const pidCan = resolverPistaCanonicaSync(slug.replace(/-/g, ' '), 'GB').id;
+    tfPorChave.set(`${pidCan}|${dt}|H:${hora}`, m[0]);
+  }
+  if (!tfPorChave.size) return { corridasTf: 0, caesTf: 0 };
+
+  const paraBuscar = [];
+  for (const c of corridasGbPendentes) {
+    const pidCan = resolverPistaCanonicaSync(c.pista, 'GB').id;
+    const rotaTf = tfPorChave.get(`${pidCan}|${c.dt}|H:${c.h}`);
+    if (rotaTf) paraBuscar.push({ corrida: c, rotaTf });
+  }
+  if (!paraBuscar.length) return { corridasTf: 0, caesTf: 0 };
+
+  console.log(`Enriquecendo curvas, remarks e comentários via Timeform UK para ${paraBuscar.length} corridas...`);
+  let corridasTf = 0, caesTf = 0;
+
+  await executarPool(paraBuscar.map(({ corrida: c, rotaTf }) => async () => {
+    if (prazoMs > 0 && Date.now() >= prazoMs) return;
+    const htmlCard = await buscarTextoHttp('https://www.timeform.com' + rotaTf, fnFetch);
+    if (!htmlCard) return;
+    const parsed = parsearCardTimeformHtml(htmlCard);
+    if (!parsed || !parsed.corredores.length) return;
+
+    if ((!c.pp || !c.pp.length) && parsed.postPick.length) {
+      c.pp = parsed.postPick;
+    }
+
+    let casouAlgum = false;
+    for (const cr of parsed.corredores) {
+      const alvo = (c.runners || []).find((ru) => ru && casarNomeCaoRp(ru.n, cr.nome)) ||
+                   (c.runners || []).find((ru) => ru && ru.t === cr.trap && (!cr.nome || casarNomeCaoRp(ru.n, cr.nome)));
+      if (!alvo) continue;
+      casouAlgum = true;
+      if (cr.comentario && !alvo.com) alvo.com = cr.comentario;
+      if (cr.semente && !alvo.sem) alvo.sem = cr.semente;
+      if (cr.topSpeed > 0 && !(alvo.ts > 0)) alvo.ts = cr.topSpeed;
+      if (alvo.did && caesCache[String(alvo.did)] && cr.runs.length > 0) {
+        const nEnr = mesclarRunsRpNoCao(caesCache[String(alvo.did)], cr.runs, 'GB');
+        if (nEnr > 0) caesTf++;
+      }
+    }
+    if (casouAlgum) {
+      c._tfOk = 1;
+      corridasTf++;
+    }
+  }), 6);
+
+  return { corridasTf, caesTf };
+}
+
+function parsearDataGbgbSync(v) {
+  if (!v || typeof v !== 'string') return null;
+  const s = v.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
+}
+
+/** Enriquece remarks oficiais de carreira (até 25 corridas + reuniões encerradas hoje/ontem) via API pública oficial da GBGB (`api.gbgb.org.uk`). */
+async function enriquecerComGbgbOficial(corridasLista, resultadosLista, caesCache, datasAlvo, agora, fnFetch, prazoMs = 0) {
+  const motor = obterMotorRp();
+  const u = globalThis.G && globalThis.G.util ? globalThis.G.util : null;
+  const gapiMod = motor && motor.greyhoundapi ? motor.greyhoundapi : null;
+
+  const gbgbIdPorNome = new Map();
+  let reunioesGbgb = 0, caesGbgb = 0;
+
+  // 1) Reuniões encerradas hoje/ontem na GBGB: preenche `obs` ("Como correu") nos resultados oficiais e coleta `gbgbId`
+  const datasResGb = Array.from(datasAlvo).sort().slice(-2);
+  for (const dt of datasResGb) {
+    if (prazoMs > 0 && Date.now() >= prazoMs) break;
+    const temResSemObs = (resultadosLista || []).some((r) => r && r.reg === 'GB' && r.dt === dt && (r.pos || []).some((p) => p && !p.obs));
+    const temCorGbDia = corridasLista.some((c) => c && c.reg === 'GB' && c.dt === dt);
+    if (!temResSemObs && !temCorGbDia) continue;
+
+    const txtPag1 = await buscarTextoHttp(`https://api.gbgb.org.uk/api/results?page=1&itemsPerPage=200&date=${dt}&race_type=race`, fnFetch, 15000, { 'Accept': 'application/json' });
+    if (!txtPag1) continue;
+    let json1;
+    try { json1 = JSON.parse(txtPag1); } catch (e) { continue; }
+    const itens = Array.isArray(json1 && json1.items) ? json1.items.slice() : [];
+    const pageCount = Math.min(6, Number(json1 && json1.meta && json1.meta.pageCount) || 1);
+    for (let pg = 2; pg <= pageCount; pg++) {
+      const txtP = await buscarTextoHttp(`https://api.gbgb.org.uk/api/results?page=${pg}&itemsPerPage=200&date=${dt}&race_type=race`, fnFetch, 15000, { 'Accept': 'application/json' });
+      if (!txtP) break;
+      try {
+        const jP = JSON.parse(txtP);
+        if (Array.isArray(jP && jP.items)) itens.push(...jP.items);
+      } catch (e) { break; }
+    }
+
+    const meetingIds = [];
+    for (const it of itens) {
+      if (!it) continue;
+      if (it.dogName && it.dogId) gbgbIdPorNome.set(chaveNomeCaoRp(it.dogName), Number(it.dogId));
+      if (it.meetingId && !meetingIds.includes(String(it.meetingId))) meetingIds.push(String(it.meetingId));
+    }
+
+    await executarPool(meetingIds.map((mid) => async () => {
+      if (prazoMs > 0 && Date.now() >= prazoMs) return;
+      const txtM = await buscarTextoHttp(`https://api.gbgb.org.uk/api/results/meeting/${mid}`, fnFetch, 15000, { 'Accept': 'application/json' });
+      if (!txtM) return;
+      let arrM;
+      try { arrM = JSON.parse(txtM); } catch (e) { return; }
+      const listaM = Array.isArray(arrM) ? arrM : [arrM];
+      for (const mObj of listaM) {
+        if (!mObj || !mObj.trackName || !Array.isArray(mObj.races)) continue;
+        const pidM = resolverPistaCanonicaSync(mObj.trackName, 'GB').id;
+        const dtM = parsearDataGbgbSync(mObj.meetingDate) || dt;
+        reunioesGbgb++;
+        for (const rc of mObj.races) {
+          if (!rc || !Array.isArray(rc.traps)) continue;
+          const dtRc = parsearDataGbgbSync(rc.raceDate) || dtM;
+          const horaRc = rc.raceTime ? String(rc.raceTime).slice(0, 5) : null;
+          const numRc = numVal(rc.raceNumber);
+
+          const resAlvo = (resultadosLista || []).find((r) =>
+            r && r.reg === 'GB' && r.dt === dtRc &&
+            resolverPistaCanonicaSync(r.pista, 'GB').id === pidM &&
+            ((horaRc && r.h === horaRc) || (numRc && r.num === numRc))
+          );
+
+          for (const tr of rc.traps) {
+            if (!tr || !tr.dogName) continue;
+            if (tr.dogId) gbgbIdPorNome.set(chaveNomeCaoRp(tr.dogName), Number(tr.dogId));
+            const obsTr = typeof tr.resultComment === 'string' && tr.resultComment.trim() ? tr.resultComment.trim() : null;
+            if (resAlvo && obsTr && Array.isArray(resAlvo.pos)) {
+              const pAlvo = resAlvo.pos.find((p) => p && (p.t === Number(tr.trapNumber) || casarNomeCaoRp(p.n, tr.dogName)));
+              if (pAlvo && !pAlvo.obs) pAlvo.obs = obsTr;
+            }
+          }
+        }
+      }
+    }), 5);
+  }
+
+  // 2) Histórico individual de 25 corridas na GBGB:
+  //    Prioridade 1 (sem teto): galgos UK cujas últimas 5 corridas ainda estão sem remarks (ex.: reuniões matinais encerradas ou reservas)
+  //    Prioridade 2 (até 220/ciclo): galgos UK já enriquecidos nas 5 recentes via Timeform que têm histórico profundo (6..25) sem remarks
+  const tier1Gb = new Map();
+  const tier2Gb = new Map();
+  for (const c of corridasLista) {
+    if (!c || c.reg !== 'GB' || !datasAlvo.has(c.dt)) continue;
+    for (const ru of (c.runners || [])) {
+      if (!ru || ru.nr || !ru.did) continue;
+      const gk = String(ru.did);
+      if (tier1Gb.has(gk) || tier2Gb.has(gk)) continue;
+      const co = caesCache[gk];
+      if (!co) continue;
+      const oficiais = (Array.isArray(co.runs) ? co.runs : []).filter((r) => r && !r.tr);
+      if (!oficiais.length) continue;
+      const rec5 = oficiais.slice(0, 5);
+      const comObsRec5 = rec5.filter((r) => r && r.obs && r.obs.trim()).length;
+      const comObsTot = oficiais.filter((r) => r && r.obs && r.obs.trim()).length;
+      const ultRun = (co.car && co.car.ult) || (oficiais[0] && oficiais[0].dt) || null;
+      const fresco = co.gbgbTs && (agora - co.gbgbTs) < TTL_RUNS_MS && (!ultRun || !co.gbgbUlt || co.gbgbUlt >= ultRun);
+      if (comObsTot >= oficiais.length) continue;
+
+      if (comObsRec5 < Math.min(rec5.length, 3)) {
+        if (!fresco || comObsRec5 === 0) tier1Gb.set(gk, { co, nome: co.nome || ru.n, ultRun });
+      } else if (!fresco && comObsTot < Math.min(oficiais.length, 12)) {
+        tier2Gb.set(gk, { co, nome: co.nome || ru.n, ultRun });
+      }
+    }
+  }
+  const dogsGbPendentes = new Map([...tier1Gb.entries()]);
+  for (const [gk, val] of tier2Gb.entries()) {
+    if (dogsGbPendentes.size >= tier1Gb.size + 220) break;
+    dogsGbPendentes.set(gk, val);
+  }
+
+  if (dogsGbPendentes.size > 0) {
+    console.log(`Enriquecendo remarks oficiais de carreira via GBGB API para ${dogsGbPendentes.size} galgos UK...`);
+    await executarPool(Array.from(dogsGbPendentes.entries()).map(([, info]) => async () => {
+      if (prazoMs > 0 && Date.now() >= prazoMs) return;
+      const { co, nome, ultRun } = info;
+      let gbgbId = co.gbgbId || gbgbIdPorNome.get(chaveNomeCaoRp(nome)) || null;
+
+      if (!gbgbId && nome && nome.trim().length >= 3) {
+        const txtAc = await buscarTextoHttp(`https://api.gbgb.org.uk/api/dogs/autocomplete/${encodeURIComponent(nome.trim())}`, fnFetch, 12000, { 'Accept': 'application/json' });
+        if (txtAc) {
+          try {
+            const arrAc = JSON.parse(txtAc);
+            if (Array.isArray(arrAc)) {
+              const candidatos = arrAc.filter((x) => x && x.dogId && casarNomeCaoRp(x.dogName, nome));
+              if (candidatos.length) {
+                // Em caso de homônimo antigo (ex.: 2014 vs 2026), o maior dogId sequencial da GBGB é o galgo ativo atual
+                candidatos.sort((a, b) => Number(b.dogId) - Number(a.dogId));
+                gbgbId = Number(candidatos[0].dogId);
+              }
+            }
+          } catch (e) {}
+        }
+      }
+      if (!gbgbId) return;
+      co.gbgbId = gbgbId;
+
+      const txtHist = await buscarTextoHttp(`https://api.gbgb.org.uk/api/results/dog/${gbgbId}?page=1&itemsPerPage=25`, fnFetch, 14000, { 'Accept': 'application/json' });
+      if (!txtHist) return;
+      let jHist;
+      try { jHist = JSON.parse(txtHist); } catch (e) { return; }
+      const itensDog = Array.isArray(jHist && jHist.items) ? jHist.items : [];
+      if (!itensDog.length) {
+        co.gbgbTs = agora;
+        return;
+      }
+
+      const runsGbgb = [];
+      for (const it of itensDog) {
+        if (!it || !it.trackName) continue;
+        const dtIso = parsearDataGbgbSync(it.raceDate);
+        if (!dtIso) continue;
+        const hora = it.raceTime ? String(it.raceTime).slice(0, 5) : '00:00';
+        const gr = it.raceClass ? String(it.raceClass).trim() : null;
+        const trial = !!(gr && /^T\d?$/i.test(gr)) || /trial/i.test(String(it.raceType || ''));
+        const sp = it.SP ? String(it.SP).trim() : null;
+        const od = (u && sp) ? u.odds(sp) : null;
+        const gng = gapiMod && gapiMod.lerGoingGapi ? gapiMod.lerGoingGapi(it.raceGoing) : numVal(it.raceGoing);
+        runsGbgb.push({
+          data: dtIso,
+          hora,
+          pista: String(it.trackName).trim(),
+          dist: numVal(it.raceDistance) ? Math.round(numVal(it.raceDistance)) : null,
+          grade: gr,
+          trial,
+          tipo: /^hurd/i.test(String(it.raceType || '')) ? 'H' : 'F',
+          trap: numVal(it.trapNumber) ? Math.round(numVal(it.trapNumber)) : null,
+          pos: numVal(it.resultPosition) >= 1 && numVal(it.resultPosition) <= 6 ? Math.round(numVal(it.resultPosition)) : null,
+          split: numVal(it.resultSectionalTime) > 0 ? arred2(numVal(it.resultSectionalTime)) : null,
+          curvas: '',
+          obs: typeof it.resultComment === 'string' ? it.resultComment.trim() : '',
+          byTxt: typeof it.resultBtnDistance === 'string' && it.resultBtnDistance.trim() ? it.resultBtnDistance.trim() : null,
+          outro: typeof it.winnerOr2ndName === 'string' && it.winnerOr2ndName.trim() ? it.winnerOr2ndName.trim() : null,
+          tempoVenc: numVal(it.raceWinTime) > 0 ? arred2(numVal(it.raceWinTime)) : null,
+          going: gng,
+          peso: numVal(it.resultDogWeight) > 0 ? Math.round(numVal(it.resultDogWeight) * 10) / 10 : null,
+          sp,
+          spDec: od && od.dec > 1.05 ? arred2(od.dec) : null,
+          fav: !!(od && od.fav),
+          calc: numVal(it.resultAdjustedTime) > 0 ? arred2(numVal(it.resultAdjustedTime)) : null
+        });
+      }
+
+      if (runsGbgb.length > 0) {
+        mesclarRunsRpNoCao(co, runsGbgb, 'GB');
+        co.gbgbTs = agora;
+        co.gbgbUlt = ultRun || (co.runs && co.runs[0] && co.runs[0].dt) || null;
+        caesGbgb++;
+      }
+    }), 6);
+  }
+
+  return { reunioesGbgb, caesGbgb };
+}
+
+function parsearDataGri(s) {
+  const m = /^(\d{1,2})-([A-Za-z]{3})-(\d{2,4})$/.exec(String(s || '').trim());
+  if (!m) return null;
+  const dia = m[1].padStart(2, '0');
+  const mes = MESES_CURTOS_EN[m[2].toLowerCase()];
+  if (!mes) return null;
+  const ano = m[3].length === 2 ? ('20' + m[3]) : m[3];
+  return `${ano}-${mes}-${dia}`;
+}
+
+function formatarByGri(s) {
+  if (!s || typeof s !== 'string') return null;
+  let p = s.split('/')[0].trim();
+  if (!p || p === '-' || /^dis/i.test(p)) return p && /^dis/i.test(p) ? 'dist' : null;
+  if (/^sh$/i.test(p)) return 'shd';
+  if (/^(hd|nk|shd)$/i.test(p)) return p.toLowerCase();
+  p = p.replace(/L$/i, '').trim();
+  const m = /^(\d+)(?:\.(25|50?|75|00?))?$/.exec(p);
+  if (m) {
+    const intP = Number(m[1]);
+    const dec = m[2] || '';
+    const frac = dec === '25' ? '¼' : (dec === '5' || dec === '50') ? '½' : dec === '75' ? '¾' : '';
+    return (intP > 0 ? String(intP) : '') + frac || null;
+  }
+  return p || null;
+}
+
+/** Faz o parse da ficha oficial da Greyhound Racing Ireland (`grireland.ie/.../greyhound-details/?gid=...`),
+    extraindo histórico completo de carreira + trials com `curvas` (4 curvas), `obs` (`Rem`), `split`, `going`, `calc` e `semente`. */
+function parsearFichaGriHtml(html) {
+  if (!html || typeof html !== 'string') return { semente: null, runs: [] };
+  const motor = obterMotorRp();
+  const u = globalThis.G && globalThis.G.util ? globalThis.G.util : null;
+  const gapiMod = motor && motor.greyhoundapi ? motor.greyhoundapi : null;
+
+  const runs = [];
+  let sementeRecente = null;
+
+  for (const mTr of html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const tds = [];
+    for (const mTd of mTr[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)) {
+      tds.push({ html: mTd[1], txt: limparTextoHtml(mTd[1]) });
+    }
+    if (tds.length < 18) continue;
+    const dtIso = parsearDataGri(tds[0].txt);
+    if (!dtIso) continue;
+
+    const wtLbs = numVal(tds[1].txt);
+    const pesoKg = (wtLbs !== null && wtLbs >= 40 && wtLbs <= 110) ? Math.round(wtLbs * 0.45359237 * 10) / 10 : null;
+
+    const mDist = /^(\d{3,4})\s*([A-Za-z])?$/.exec(tds[2].txt);
+    const jardas = mDist ? Number(mDist[1]) : null;
+    const distM = jardas ? Math.round(jardas * 0.9144) : null;
+    const sufDist = mDist && mDist[2] ? mDist[2].toUpperCase() : 'R';
+    const trial = sufDist === 'T';
+    const tipo = sufDist === 'H' ? 'H' : 'F';
+
+    const mTrapImg = /alt=["']Trap\s*([1-6])["']|\/([1-6])_small\.gif/i.exec(tds[3].html);
+    const trap = mTrapImg ? Number(mTrapImg[1] || mTrapImg[2]) : (Number(tds[3].txt) >= 1 && Number(tds[3].txt) <= 6 ? Number(tds[3].txt) : null);
+
+    const split = numVal(tds[4].txt) > 0 ? arred2(numVal(tds[4].txt)) : null;
+    const bendLimpo = tds[5].txt.replace(/[^1-6-]/g, '');
+    const curvas = /[1-6]/.test(bendLimpo) && bendLimpo.length >= 2 ? bendLimpo : '';
+    const pos = Number(tds[6].txt) >= 1 && Number(tds[6].txt) <= 6 ? Number(tds[6].txt) : null;
+    const byTxt = formatarByGri(tds[7].txt);
+    const outro = tds[8].txt || null;
+    const mDogs = /^([1-6])D$/i.exec(tds[9].txt);
+    const nDogsTrial = mDogs ? Number(mDogs[1]) : null;
+    const tempoVenc = numVal(tds[10].txt) > 0 && numVal(tds[10].txt) < 90 ? arred2(numVal(tds[10].txt)) : null;
+    const gng = gapiMod && gapiMod.lerGoingGapi ? gapiMod.lerGoingGapi(tds[11].txt) : null;
+    const obs = tds[12].txt || '';
+    const spBruto = tds[13].txt ? tds[13].txt.replace(/^EVS$/i, 'Evs') : null;
+    const od = (u && spBruto) ? u.odds(spBruto) : null;
+    const codPista = tds[14].txt.toUpperCase();
+    const pista = MAPA_PISTAS_GRI[codPista] || tds[14].txt;
+    const estNum = numVal(tds[15].txt.replace(/\*/g, ''));
+    const calc = (estNum !== null && estNum > 0 && estNum < 90) ? arred2(estNum) : null;
+
+    const seedCod = tds[16].txt.toUpperCase();
+    if (!sementeRecente && (seedCod === 'W' || seedCod === 'M')) sementeRecente = seedCod;
+
+    let grade = tds[17].txt || null;
+    if (trial) {
+      grade = nDogsTrial ? ('T' + nDogsTrial) : 'T';
+    } else if (!grade && tds[18] && tds[18].txt) {
+      grade = tds[18].txt;
+    }
+
+    if (!pista) continue;
+    runs.push({
+      data: dtIso,
+      hora: '00:00',
+      pista,
+      dist: distM,
+      grade,
+      trial,
+      tipo,
+      trap,
+      pos,
+      split,
+      curvas,
+      obs,
+      byTxt,
+      outro,
+      tempoVenc,
+      going: gng !== null ? gng : null,
+      peso: pesoKg,
+      sp: od ? spBruto : null,
+      spDec: od && od.dec > 1.05 ? arred2(od.dec) : null,
+      fav: !!(od && od.fav),
+      calc
+    });
+  }
+
+  return { semente: sementeRecente, runs: runs.slice(0, MAX_RUNS_POR_CAO) };
+}
+
+/** Enriquece galgos ativos da Irlanda (IE) direto na Greyhound Racing Ireland (`grireland.ie` — curvas + remarks + trials). */
+async function enriquecerComGriIrlanda(corridasLista, caesCache, datasAlvo, agora, fnFetch, prazoMs = 0) {
+  const dogsIePendentes = new Map();
+  for (const c of corridasLista) {
+    if (!c || c.reg !== 'IE' || !datasAlvo.has(c.dt)) continue;
+    for (const ru of (c.runners || [])) {
+      if (!ru || ru.nr || !ru.did) continue;
+      const gk = String(ru.did);
+      const co = caesCache[gk];
+      if (!co) continue;
+      const oficiais = (Array.isArray(co.runs) ? co.runs : []).filter((r) => r && !r.tr);
+      const comCurEObs = oficiais.filter((r) => r && r.cur && r.obs).length;
+      const ultRun = (co.car && co.car.ult) || (oficiais[0] && oficiais[0].dt) || null;
+      const fresco = co.griTs && (agora - co.griTs) < TTL_RUNS_MS && (!ultRun || !co.griUlt || co.griUlt >= ultRun);
+      const metaMin = Math.min(oficiais.length, 8);
+      if (fresco && (oficiais.length > 0 && comCurEObs >= metaMin)) continue;
+      if (oficiais.length >= 3 && comCurEObs >= oficiais.length) continue;
+
+      if (!dogsIePendentes.has(gk)) {
+        dogsIePendentes.set(gk, { co, nome: co.nome || ru.n, ultRun, runnersCard: [ru] });
+      } else {
+        dogsIePendentes.get(gk).runnersCard.push(ru);
+      }
+    }
+  }
+
+  if (!dogsIePendentes.size) return { caesGri: 0 };
+  console.log(`Enriquecendo curvas, remarks e trials via GRI Irlanda para ${dogsIePendentes.size} galgos IE...`);
+  let caesGri = 0;
+
+  await executarPool(Array.from(dogsIePendentes.values()).map((info) => async () => {
+    if (prazoMs > 0 && Date.now() >= prazoMs) return;
+    const nomeLimpo = String(info.nome || '').replace(/\s+\([A-Z]+\)\s*$/i, '').trim();
+    if (nomeLimpo.length < 2) return;
+    const url = `https://www.grireland.ie/results/greyhound-search/greyhound-details/?gid=${encodeURIComponent(nomeLimpo.toUpperCase())}`;
+    const html = await buscarTextoHttp(url, fnFetch, 16000);
+    if (!html) return;
+    const parsed = parsearFichaGriHtml(html);
+    if (parsed.semente) {
+      for (const ru of info.runnersCard) {
+        if (!ru.sem) ru.sem = parsed.semente;
+      }
+    }
+    if (parsed.runs.length > 0) {
+      mesclarRunsRpNoCao(info.co, parsed.runs, 'IE');
+      info.co.griTs = agora;
+      info.co.griUlt = info.ultRun || (info.co.runs && info.co.runs[0] && info.co.runs[0].dt) || null;
+      caesGri++;
+    } else {
+      info.co.griTs = agora;
+    }
+  }), 6);
+
+  return { caesGri };
+}
+
+/** Pipeline unificado de enriquecimento UK/IE: tenta Racing Post RSC e complementa automaticamente com Timeform UK + GBGB API + GRI Irlanda. */
+async function enriquecerCurvasERemarksUkIe(corridasLista, resultadosLista, caesCache, datasAlvo, agora, fnFetch, prazoMs = 0) {
+  const resRp = await enriquecerComRacingPost(corridasLista, caesCache, datasAlvo, agora, fnFetch, prazoMs);
+  const resTf = await enriquecerComTimeformUk(corridasLista, caesCache, datasAlvo, agora, fnFetch, prazoMs);
+  const resGb = await enriquecerComGbgbOficial(corridasLista, resultadosLista, caesCache, datasAlvo, agora, fnFetch, prazoMs);
+  const resIe = await enriquecerComGriIrlanda(corridasLista, caesCache, datasAlvo, agora, fnFetch, prazoMs);
+  return {
+    corridasRp: resRp.corridasRp,
+    caesRp: resRp.caesRp,
+    duplicatasLimpas: resRp.duplicatasLimpas,
+    corridasTf: resTf.corridasTf,
+    caesTf: resTf.caesTf,
+    reunioesGbgb: resGb.reunioesGbgb,
+    caesGbgb: resGb.caesGbgb,
+    caesGri: resIe.caesGri
+  };
+}
+
 async function executarSincronizacao(opc = {}) {
   const apiKey = (opc.apiKey || process.env.GREYHOUNDAPI_KEY || '').trim();
   if (!apiKey) {
@@ -1335,6 +1978,7 @@ async function executarSincronizacao(opc = {}) {
       pp: ant && ant.pp ? ant.pp : null,
       nap: ant && ant.nap ? ant.nap : 0,
       _rpOk: ant && ant._rpOk ? 1 : 0,
+      _tfOk: ant && ant._tfOk ? 1 : 0,
       st: resCor ? 'complete' : (rc.status || 'scheduled'),
       w: enxugarClima(rc.weather) || (ant ? ant.w : null),
       mkt: ant && ant.mkt ? ant.mkt : null,
@@ -1675,13 +2319,13 @@ async function executarSincronizacao(opc = {}) {
   }
   await executarPool(tarefasRuns, CONCORRENCIA);
 
-  // 8.5) Enriquecimento automático de curvas, Rec, observações, Post Pick e trials via Racing Post RSC
-  let resumoRp = { corridasRp: 0, caesRp: 0 };
+  // 8.5) Enriquecimento automático de curvas, Rec, observações, Post Pick e trials (RP + Timeform UK + GBGB API + GRI Irlanda)
+  let resumoRp = { corridasRp: 0, caesRp: 0, corridasTf: 0, caesTf: 0, reunioesGbgb: 0, caesGbgb: 0, caesGri: 0 };
   if (!opc.pularRp) {
     try {
-      resumoRp = await enriquecerComRacingPost(corridasLista, caesCache, datasCorridasRetidas, agora, opc.fetchRp || opc.fetch, prazoTotalMs);
+      resumoRp = await enriquecerCurvasERemarksUkIe(corridasLista, resultadosLista, caesCache, datasCorridasRetidas, agora, opc.fetchRp || opc.fetch, prazoTotalMs);
     } catch (e) {
-      console.warn(`Aviso enriquecimento Racing Post: ${e && e.message || e}`);
+      console.warn(`Aviso enriquecimento curvas/remarks UK/IE: ${e && e.message || e}`);
     }
   }
 
@@ -1724,7 +2368,7 @@ async function executarSincronizacao(opc = {}) {
   }
 
   function assinatura(obj) {
-    return JSON.stringify(obj, (k, v) => (k === 'ts' || k === 'profTs' || k === 'runsTs' || k === 'rpRunsTs' || k === '_rpOk' || k === 'geradoEm' ? undefined : v));
+    return JSON.stringify(obj, (k, v) => (k === 'ts' || k === 'profTs' || k === 'runsTs' || k === 'rpRunsTs' || k === 'gbgbTs' || k === 'griTs' || k === '_rpOk' || k === '_tfOk' || k === 'geradoEm' ? undefined : v));
   }
 
   const nucleoNovo = {
@@ -1777,7 +2421,7 @@ async function executarSincronizacao(opc = {}) {
     `${resultadosLista.length} resultados, ${Object.keys(caesOut).length} galgos (${totRuns} runs, ${totComCurvas} c/ curvas/obs), ` +
     `${Object.keys(pistasOut).length} pistas, ${Object.keys(treinadoresOut).length} treinadores, ` +
     `${totalH2H} pares H2H | runs GAPI novos=${runsBuscados}, cache=${runsReaproveitados} | ` +
-    `RP cards=${resumoRp.corridasRp}, fichas=${resumoRp.caesRp} | ` +
+    `RP cards=${resumoRp.corridasRp || 0}, TF cards=${resumoRp.corridasTf || 0}, GBGB=${resumoRp.caesGbgb || 0} (${resumoRp.reunioesGbgb || 0} reun.), GRI IE=${resumoRp.caesGri || 0} | ` +
     `req GAPI=${stCli.chamadas} (erros=${stCli.erros}) | mudou=${mudou} | ${kb} KB`
   );
 
@@ -1793,16 +2437,17 @@ async function executarSincronizacao(opc = {}) {
   };
 }
 
-/** Modo rápido `--so-rp`: deduplica e enriquece um `uk-recente.json` existente direto via Racing Post RSC sem exigir chave local. */
+/** Modo rápido `--so-rp`: deduplica e enriquece um `uk-recente.json` existente direto via RP + Timeform UK + GBGB API + GRI Irlanda sem exigir chave local. */
 async function enriquecerPacoteExistenteRp(opc = {}) {
   const destino = opc.saida || SAIDA_PADRAO;
   const agora = typeof opc.agora === 'number' ? opc.agora : Date.now();
   if (!fs.existsSync(destino)) throw new Error('Pacote não encontrado em ' + destino);
   const pac = JSON.parse(fs.readFileSync(destino, 'utf8'));
   const corridasLista = Array.isArray(pac.corridas) ? pac.corridas : [];
+  const resultadosLista = Array.isArray(pac.resultados) ? pac.resultados : [];
   const caesCache = pac.caes || {};
   const datasAlvo = new Set(corridasLista.filter((c) => c && (c.reg === 'GB' || c.reg === 'IE')).map((c) => c.dt));
-  const resRp = await enriquecerComRacingPost(corridasLista, caesCache, datasAlvo, agora, opc.fetch);
+  const resEnr = await enriquecerCurvasERemarksUkIe(corridasLista, resultadosLista, caesCache, datasAlvo, agora, opc.fetch);
   pac.geradoEm = agora;
   const tmp = `${destino}.tmp.${process.pid}`;
   fs.writeFileSync(tmp, JSON.stringify(pac));
@@ -1810,8 +2455,12 @@ async function enriquecerPacoteExistenteRp(opc = {}) {
   const totRuns = Object.values(caesCache).reduce((s, c) => s + ((c.runs && c.runs.length) || 0), 0);
   const totComObs = Object.values(caesCache).reduce((s, c) => s + ((c.runs || []).filter((r) => r && (r.cur || r.obs)).length), 0);
   const kb = (fs.statSync(destino).size / 1024).toFixed(0);
-  console.log(`Enriquecimento RP concluído: cards=${resRp.corridasRp}, fichas=${resRp.caesRp}, duplicatas limpas=${resRp.duplicatasLimpas} | ${totRuns} runs (${totComObs} c/ curvas/obs) | ${kb} KB`);
-  return resRp;
+  console.log(
+    `Enriquecimento UK/IE concluído: RP=${resEnr.corridasRp}/${resEnr.caesRp}, Timeform=${resEnr.corridasTf}/${resEnr.caesTf}, ` +
+    `GBGB=${resEnr.caesGbgb} (${resEnr.reunioesGbgb} reun.), GRI IE=${resEnr.caesGri}, dupLimpas=${resEnr.duplicatasLimpas} | ` +
+    `${totRuns} runs (${totComObs} c/ curvas/obs) | ${kb} KB`
+  );
+  return resEnr;
 }
 
 if (require.main === module) {
@@ -1836,6 +2485,9 @@ if (require.main === module) {
 module.exports = {
   executarSincronizacao,
   enriquecerPacoteExistenteRp,
+  enriquecerCurvasERemarksUkIe,
+  parsearCardTimeformHtml,
+  parsearFichaGriHtml,
   consolidarRunsDuplicadosCao,
   mesclarRunsRpNoCao,
   formatarCorpos,

@@ -37,71 +37,71 @@
 
   // Largada. `saida` alimenta o campo de síntese; `ritmo` marca os que falam da velocidade até a 1ª curva,
   // que só decidem a largada quando não há token da saída das caixas (SAw,EP = largou devagar).
-  base('QAw', 'larg', '+', 'largou rápido', 'quick away', { saida: 'rapida' });
-  base('VQAw', 'larg', '+', 'largou muito rápido', 'very quick away', { saida: 'rapida' });
-  base('FAw', 'larg', '+', 'largou rápido', 'fast away', { saida: 'rapida' });
-  base('EvAw', 'larg', '0', 'largou junto com os outros', 'even away', { saida: 'normal' });
-  base('SAw', 'larg', '-', 'largou devagar', 'slow away', { saida: 'lenta' });
-  base('VSAw', 'larg', '-', 'largou muito devagar', 'very slow away', { saida: 'muito_lenta' });
-  base('MsdBrk', 'larg', '-', 'largou atrasado', 'missed break', { saida: 'lenta', glosa: 'largou atrasado: perdeu o tempo da largada' });
-  base('EP', 'larg', '+', 'mostrou velocidade no início', 'early pace', { saida: 'rapida', ritmo: true, glosa: 'mostrou velocidade no início, até a 1ª curva' });
-  base('LckdEP', 'larg', '-', 'faltou velocidade no início', 'lacked early pace', { saida: 'lenta', ritmo: true });
+  base('QAw', 'larg', '+', 'largou rápido', 'quick away', { saida: 'rapida', grafias: ['QuickAw', 'QAway', 'QuickAway', 'QckAw'] });
+  base('VQAw', 'larg', '+', 'largou muito rápido', 'very quick away', { saida: 'rapida', grafias: ['VQuickAw', 'VQAway', 'VQuickAway'] });
+  base('FAw', 'larg', '+', 'largou rápido', 'fast away', { saida: 'rapida', grafias: ['FastAw', 'FAway', 'FastAway'] });
+  base('EvAw', 'larg', '0', 'largou junto com os outros', 'even away', { saida: 'normal', grafias: ['EvenAw', 'EvAway', 'EvenAway', 'ModAw', 'ModAway'] });
+  base('SAw', 'larg', '-', 'largou devagar', 'slow away', { saida: 'lenta', grafias: ['SlowAw', 'SAway', 'SlowAway', 'SlAw', 'Slaw'] });
+  base('VSAw', 'larg', '-', 'largou muito devagar', 'very slow away', { saida: 'muito_lenta', grafias: ['VSlowAw', 'VSAway', 'VSlowAway', 'VSlAw', 'VSlaw'] });
+  base('MsdBrk', 'larg', '-', 'largou atrasado', 'missed break', { saida: 'lenta', glosa: 'largou atrasado: perdeu o tempo da largada', grafias: ['MissedBrk', 'MissedBreak', 'MsdBreak', 'MsdBk'] });
+  base('EP', 'larg', '+', 'mostrou velocidade no início', 'early pace', { saida: 'rapida', ritmo: true, glosa: 'mostrou velocidade no início, até a 1ª curva', grafias: ['EPace', 'EarlyP', 'EarlyPace'] });
+  base('LckdEP', 'larg', '-', 'faltou velocidade no início', 'lacked early pace', { saida: 'lenta', ritmo: true, grafias: ['LckEP', 'LackedEP', 'LckdEPace'] });
 
   // Linha de corrida. `frase` vale com local (MidRnIn = pelo meio na reta final); `longa` quando é a linha da prova toda.
-  base('Rls', 'pos', '0', 'junto à cerca', 'rails', { longa: 'por dentro, junto à cerca', de: 'da cerca', para: 'para a cerca', estilo: 'rails', aux: 'ficou ' });
-  base('Mid', 'pos', '0', 'pelo meio', 'middle', { longa: 'pelo meio da pista', de: 'do meio', para: 'para o meio', estilo: 'meio', aux: 'ficou ' });
+  base('Rls', 'pos', '0', 'junto à cerca', 'rails', { longa: 'por dentro, junto à cerca', de: 'da cerca', para: 'para a cerca', estilo: 'rails', aux: 'ficou ', grafias: ['Rails'] });
+  base('Mid', 'pos', '0', 'pelo meio', 'middle', { longa: 'pelo meio da pista', de: 'do meio', para: 'para o meio', estilo: 'meio', aux: 'ficou ', grafias: ['Middle'] });
   base('W', 'pos', '0', 'aberto', 'wide', { longa: 'aberto, por fora', de: 'de fora', para: 'para fora', estilo: 'aberto', aux: 'ficou ', grafias: ['Wide'], nota: 'nos resultados: Wide' });
   base('VW', 'pos', '-', 'muito aberto', 'very wide', { longa: 'muito aberto, bem por fora', de: 'de bem por fora', para: 'para bem por fora', estilo: 'aberto', aux: 'ficou ', grafias: ['VWide'] });
   // 'ToRls' só é palavra no começo do token; no meio, 'To' liga origem e destino (MidToRls).
-  base('ToRls', 'mov', '0', 'buscou a cerca', 'to rails', { soInicio: true });
-  base('RnW', 'mov', '-', 'abriu', 'ran wide', { glosa: 'abriu no local indicado' });
+  base('ToRls', 'mov', '0', 'buscou a cerca', 'to rails', { soInicio: true, grafias: ['ToRails'] });
+  base('RnW', 'mov', '-', 'abriu', 'ran wide', { glosa: 'abriu no local indicado', grafias: ['RanW', 'RanWide', 'RL'] });
   base('CutIn', 'mov', '0', 'cortou para dentro', 'cut in', { glosa: 'cortou para dentro no local indicado' });
 
   // Liderança e colocação. `faixa`: o formato decide o sentido (Ld3 assumiu, Ld-3 liderou até, Ld1-3 de/até).
-  base('Ld', 'lid', '+', 'liderou', 'led', { lidera: true, faixa: true, exemplo: 'Ld3 = assumiu a ponta na curva 3; Ld-3 ou LdTo3 = liderou até a curva 3; Ld1-3 = liderou da curva 1 até a curva 3' });
-  base('ALd', 'lid', '+', 'liderou de ponta a ponta', 'always led', { lidera: true });
-  base('SnLd', 'lid', '+', 'logo assumiu a ponta', 'soon led', { lidera: true, faixa: true });
-  base('DispLd', 'lid', '0', 'disputou a ponta', 'disputed lead', { lidera: true });
-  base('DrewClr', 'lid', '+', 'abriu vantagem', 'drew clear', { lidera: true });
-  base('Chl', 'lid', '+', 'desafiou o líder', 'challenged', { glosa: 'desafiou o líder no local indicado' });
-  base('Cght', 'lid', '0', 'alcançado', 'caught', { aux: 'foi ', glosa: 'foi alcançado', exemplo: 'Ld-CghtNrLn = liderou até perto da chegada, onde foi alcançado' });
-  base('AHandy', 'lid', '0', 'correu sempre perto dos líderes', 'always handy');
+  base('Ld', 'lid', '+', 'liderou', 'led', { lidera: true, faixa: true, grafias: ['Led'], exemplo: 'Ld3 = assumiu a ponta na curva 3; Ld-3 ou LdTo3 = liderou até a curva 3; Ld1-3 = liderou da curva 1 até a curva 3' });
+  base('ALd', 'lid', '+', 'liderou de ponta a ponta', 'always led', { lidera: true, grafias: ['ALed', 'AlwaysLed'] });
+  base('SnLd', 'lid', '+', 'logo assumiu a ponta', 'soon led', { lidera: true, faixa: true, grafias: ['SnLed', 'SoonLed'] });
+  base('DispLd', 'lid', '0', 'disputou a ponta', 'disputed lead', { lidera: true, grafias: ['DispLead', 'DisputedLead'] });
+  base('DrewClr', 'lid', '+', 'abriu vantagem', 'drew clear', { lidera: true, grafias: ['DrewClear'] });
+  base('Chl', 'lid', '+', 'desafiou o líder', 'challenged', { glosa: 'desafiou o líder no local indicado', grafias: ['Challenged'] });
+  base('Cght', 'lid', '0', 'alcançado', 'caught', { aux: 'foi ', glosa: 'foi alcançado', grafias: ['Caught'], exemplo: 'Ld-CghtNrLn = liderou até perto da chegada, onde foi alcançado' });
+  base('AHandy', 'lid', '0', 'correu sempre perto dos líderes', 'always handy', { grafias: ['AlwaysHandy'] });
 
   // Problemas de trânsito: o mesmo conjunto que a calibração usou para medir o custo em tempo.
   // `grave` pesa 2 na gravidade (bloqueio, queda, batida na cerca, tropeço).
   // `forte` é a frase com "badly" quando 'muito ...' ou '... feio' soaria estranho ('muito bloqueado').
-  base('Crd', 'prob', '-', 'apertado', 'crowded', { aux: 'foi ', glosa: 'apertado entre os adversários' });
-  base('CrdW', 'prob', '-', 'apertado e levado para fora', 'crowded wide', { aux: 'foi ' });
-  base('Bmp', 'prob', '-', 'levou um tranco', 'bumped');
-  base('Blk', 'prob', '-', 'bloqueado', 'baulked', { aux: 'foi ', grave: true, glosa: 'bloqueado por outro galgo', forte: 'bloqueado em cheio' });
-  base('Imp', 'prob', '-', 'atrapalhado', 'impeded', { aux: 'foi ', glosa: 'atrapalhado por outro galgo' });
-  base('Stmb', 'prob', '-', 'tropeçou', 'stumbled', { grave: true, grafias: ['Stb'] });
-  base('Fcd-Ck', 'prob', '-', 'forçado a frear', 'forced to check', { aux: 'foi ', grafias: ['Fcd-Ckd', 'FcdCkd', 'FcdCk', 'FcdToCk'], nota: 'também Fcd-Ckd', forte: 'forçado a frear bruscamente' });
-  base('Ckd', 'prob', '-', 'freou', 'checked', { grafias: ['Ck'], forte: 'freou bruscamente' });
-  base('FcdW', 'prob', '-', 'forçado a abrir', 'forced wide', { aux: 'foi ', forte: 'forçado a abrir muito' });
-  base('HitRls', 'prob', '-', 'bateu na cerca', 'hit rails', { grave: true, forte: 'bateu forte na cerca' });
-  base('Awk', 'prob', '-', 'desajeitado', 'awkward', { aux: 'ficou ', glosa: 'desajeitado no local indicado' });
+  base('Crd', 'prob', '-', 'apertado', 'crowded', { aux: 'foi ', glosa: 'apertado entre os adversários', grafias: ['Crowded'] });
+  base('CrdW', 'prob', '-', 'apertado e levado para fora', 'crowded wide', { aux: 'foi ', grafias: ['CrowdedWide'] });
+  base('Bmp', 'prob', '-', 'levou um tranco', 'bumped', { grafias: ['Bumped'] });
+  base('Blk', 'prob', '-', 'bloqueado', 'baulked', { aux: 'foi ', grave: true, glosa: 'bloqueado por outro galgo', forte: 'bloqueado em cheio', grafias: ['Baulked', 'Balked'] });
+  base('Imp', 'prob', '-', 'atrapalhado', 'impeded', { aux: 'foi ', glosa: 'atrapalhado por outro galgo', grafias: ['Impeded'] });
+  base('Stmb', 'prob', '-', 'tropeçou', 'stumbled', { grave: true, grafias: ['Stb', 'Stumbled'] });
+  base('Fcd-Ck', 'prob', '-', 'forçado a frear', 'forced to check', { aux: 'foi ', grafias: ['Fcd-Ckd', 'FcdCkd', 'FcdCk', 'FcdToCk', 'FcdToCkd', 'FcdTCk', 'FcdTCkd', 'ForcedToCk', 'ForcedTCk'], nota: 'também Fcd-Ckd', forte: 'forçado a frear bruscamente' });
+  base('Ckd', 'prob', '-', 'freou', 'checked', { grafias: ['Ck', 'Checked'], forte: 'freou bruscamente' });
+  base('FcdW', 'prob', '-', 'forçado a abrir', 'forced wide', { aux: 'foi ', forte: 'forçado a abrir muito', grafias: ['FcdWide', 'ForcedWide'] });
+  base('HitRls', 'prob', '-', 'bateu na cerca', 'hit rails', { grave: true, forte: 'bateu forte na cerca', grafias: ['HitRails'] });
+  base('Awk', 'prob', '-', 'desajeitado', 'awkward', { aux: 'ficou ', glosa: 'desajeitado no local indicado', grafias: ['Awkward'] });
   base('Fell', 'prob', '-', 'caiu', 'fell', { grave: true });
-  base('KO', 'prob', '-', 'derrubado', 'knocked over', { aux: 'foi ', grave: true, forte: 'derrubado com violência' });
+  base('KO', 'prob', '-', 'derrubado', 'knocked over', { aux: 'foi ', grave: true, forte: 'derrubado com violência', grafias: ['KnockedOver'] });
   base('Bd', 'prob', '-', 'derrubado', 'brought down', { aux: 'foi ', grave: true, glosa: 'derrubado por outro galgo', nota: 'leitura provável', forte: 'derrubado com violência' });
 
   // Final de prova.
   base('RnOn', 'fim', '+', 'veio forte no fim', 'ran on', { grafias: ['RanOn'], nota: 'nos resultados: RanOn' });
-  base('FnWll', 'fim', '+', 'terminou bem', 'finished well', { grafias: ['FinWll', 'FinWl', 'FnWl'] });
-  base('StydWll', 'fim', '+', 'aguentou bem a distância', 'stayed well');
-  base('StydOn', 'fim', '+', 'manteve o ritmo até o fim', 'stayed on');
-  base('HldOn', 'fim', '+', 'segurou a ponta até o fim', 'held on', { lidera: true });
-  base('Fdd', 'fim', '-', 'cansou no fim', 'faded');
-  base('Wknd', 'fim', '-', 'perdeu força no fim', 'weakened');
-  base('EvCh', 'fim', '0', 'teve todas as chances', 'every chance', { glosa: 'teve todas as chances: correu sem desculpa' });
-  base('CmAgn', 'fim', '+', 'reagiu depois de ser ultrapassado', 'came again');
-  base('NvrShwd', 'fim', '-', 'nunca apareceu na disputa', 'never showed');
-  base('GngWll', 'fim', '+', 'vinha bem', 'going well');
-  base('Outp', 'fim', '-', 'não acompanhou o ritmo', 'outpaced', { grafias: ['OutP'] });
+  base('FnWll', 'fim', '+', 'terminou bem', 'finished well', { grafias: ['FinWll', 'FinWl', 'FnWl', 'FinishedWell'] });
+  base('StydWll', 'fim', '+', 'aguentou bem a distância', 'stayed well', { grafias: ['StayedWell'] });
+  base('StydOn', 'fim', '+', 'manteve o ritmo até o fim', 'stayed on', { grafias: ['StayedOn'] });
+  base('HldOn', 'fim', '+', 'segurou a ponta até o fim', 'held on', { lidera: true, grafias: ['HeldOn'] });
+  base('Fdd', 'fim', '-', 'cansou no fim', 'faded', { grafias: ['Fd', 'Faded'] });
+  base('Wknd', 'fim', '-', 'perdeu força no fim', 'weakened', { grafias: ['Weakened'] });
+  base('EvCh', 'fim', '0', 'teve todas as chances', 'every chance', { glosa: 'teve todas as chances: correu sem desculpa', grafias: ['EveryChance', 'EvChance'] });
+  base('CmAgn', 'fim', '+', 'reagiu depois de ser ultrapassado', 'came again', { grafias: ['CmAg', 'CameAgain'] });
+  base('NvrShwd', 'fim', '-', 'nunca apareceu na disputa', 'never showed', { grafias: ['NvShw', 'NvrShw', 'NeverShowed'] });
+  base('GngWll', 'fim', '+', 'vinha bem', 'going well', { grafias: ['GoingWell'] });
+  base('Outp', 'fim', '-', 'não acompanhou o ritmo', 'outpaced', { grafias: ['OutP', 'Outpaced'] });
 
   // Outros: corrida limpa e motivos de retirada (linhas de não corredor).
-  base('ClrRn', 'outro', '0', 'teve corrida limpa, sem trânsito', 'clear run', { grafias: ['ClrRun'] });
-  base('MsdTrbl', 'outro', '+', 'escapou da confusão', 'missed trouble');
+  base('ClrRn', 'outro', '0', 'teve corrida limpa, sem trânsito', 'clear run', { grafias: ['ClrRun', 'ClearRun'] });
+  base('MsdTrbl', 'outro', '+', 'escapou da confusão', 'missed trouble', { grafias: ['MissedTrbl', 'MissedTrouble'] });
   base('Lame', 'outro', '0', 'retirado por estar manco', 'lame');
   base('NnArrvl', 'outro', '0', 'retirado: não compareceu', 'non arrival', { grafias: ['Non Arrival', 'NonArrival'] });
   base('In Season', 'outro', '0', 'retirada por estar no cio', 'in season', { grafias: ['InSeason'] });
@@ -131,9 +131,15 @@
     RnIn: { cod: 'reta_final', em: 'na reta final', de: 'da reta final', ate: 'até a reta final' },
     NrLn: { cod: 'reta_final', em: 'perto da chegada', de: 'de perto da chegada', ate: 'até perto da chegada' }
   };
-  // grafias previstas para o dialeto dos resultados, que escreve Ran/Run por extenso (RanOn); sem ocorrência nas capturas
+  // grafias previstas para o dialeto dos resultados, da GBGB e da GRI Irlanda (NrL, Ri, Ru, BS)
   LOCAL.RunUp = LOCAL.RnUp;
   LOCAL.RunIn = LOCAL.RnIn;
+  LOCAL.NrL = LOCAL.NrLn;
+  LOCAL.Ri = LOCAL.RnIn;
+  LOCAL.RI = LOCAL.RnIn;
+  LOCAL.Ru = LOCAL.RnUp;
+  LOCAL.RU = LOCAL.RnUp;
+  LOCAL.BS = LOCAL['1/2'];
   (function () {
     for (var n = 1; n <= 8; n++) LOCAL[n] = { cod: 'c' + n, curva: n, em: 'na curva ' + n, de: 'da curva ' + n, ate: 'até a curva ' + n };
   })();
@@ -176,8 +182,8 @@
   // Varredura: um token (entre vírgulas) vira átomos — palavra, local, ligação, modificador, (HT).
   // ---------------------------------------------------------------------------------------------
   var MINUSCULA = /[a-z]/;
-  var RE_COLOCADO = /^(A|Sn)?([1-6])(st|nd|rd|th)(?![a-z])/;                                             // A2nd, Sn2nd, 2ndFr1-4
-  var RE_LOCAL = /^(?:(RnUp|RnIn|NrLn|Stt|Trps|RunUp|RunIn)(?![a-z])|(1\/4|1\/2|3\/4)(?![0-9])|([1-8])(?![0-9a-z\/]))/;
+  var RE_COLOCADO = /^(A|Sn) ?([1-6])(st|nd|rd|th)(?![a-z])|^([1-6])(st|nd|rd|th)(?![a-z])/;               // A2nd, A 2nd, Sn2nd, 2ndFr1-4
+  var RE_LOCAL = /^(?:(RnUp|RnIn|NrLn|NrL|Stt|Trps|RunUp|RunIn|Ri|RI|Ru|RU|BS)(?![a-z])|(1\/4|1\/2|3\/4)(?![0-9])|([1-8])(?![0-9a-z\/]))/;
   // LdTo1, 2ndFr1-4. O dialeto dos resultados põe espaço antes de fração ('SltCrd 1/2'): 'LdTo 1/2' também tem de valer.
   var RE_ATE_DESDE = /^(To|Frm|Fr)(?= ?[A-Z0-9])/;
 
@@ -209,8 +215,8 @@
       if (c === ' ') { esp = true; i++; continue; }
       if (c === '&' || c === '-') { por({ t: 'c', v: c }, 1); continue; }
       if (c === '(' && s.substr(i, 4) === '(HT)') { por({ t: 'ht' }, 4); continue; }
-      // a colocação só abre o token (2ndFr1-4); no meio, um dígito é sempre local
-      if (i === 0 && (m = RE_COLOCADO.exec(s.substr(0, 6)))) { por({ t: 'w', def: colocado(m[1] || '', m[2], m[3]) }, m[0].length); continue; }
+      // a colocação só abre o token (2ndFr1-4, A 2nd); no meio, um dígito é sempre local
+      if (i === 0 && (m = RE_COLOCADO.exec(s.substr(0, 7)))) { por({ t: 'w', def: colocado(m[1] || '', m[2] || m[4], m[3] || m[5]) }, m[0].length); continue; }
       p = casar(s, i);
       if (p) {
         // 'BdBmp1' é "badly bumped"; 'Bd1/4' é o cão derrubado
@@ -413,7 +419,9 @@
     }
     var limpo, an = null, evs, probs, principal, t, onde, i;
     if (txt.length <= MAX_TOKEN) {
-      limpo = txt.replace(/\s+/g, ' ').replace(/^Cm ?, ?Agn/, 'CmAgn');           // 'Cm,Agn(HT)': CmAgn partido por vírgula na origem
+      limpo = txt.replace(/\s+/g, ' ')
+        .replace(/^Cm ?, ?Agn/, 'CmAgn')                                         // 'Cm,Agn(HT)': CmAgn partido por vírgula na origem
+        .replace(/^(Rls|Rails|Mid|Middle|W|Wide|VW|VWide)(?:T|-)?(Rls|Rails|Mid|Middle|W|Wide|VW|VWide)$/, '$1-$2');
       an = interpretar(varrer(limpo)) || interpretar(porExtenso(limpo.toLowerCase()));
     }
     if (!an) return desconhecido(txt);

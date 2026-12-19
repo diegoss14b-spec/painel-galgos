@@ -615,6 +615,76 @@ teste('converterPacote preserva Scr=0m em corridas HP, rejeita placeholder [1,1,
   );
 });
 
+// 10. Fallback resiliente multi-fonte (Timeform UK + GBGB API + GRI Irlanda) quando o Racing Post responde 403 + dialetos de remarks
+teste('parsearCardTimeformHtml, parsearFichaGriHtml e remarks.ler cobrem UK e Irlanda quando o Racing Post bloqueia com 403', () => {
+  // Dialetos GBGB e GRI Irlanda no leitor de remarks
+  const lrGbgb = G.motor.remarks.ler('QuickAw,Rails,Bumped1,FcdTCk3,LedRunIn');
+  assert.strictEqual(lrGbgb.largada, 'rapida');
+  assert.strictEqual(lrGbgb.estilo, 'rails');
+  assert.strictEqual(lrGbgb.liderou, true);
+  assert.strictEqual(lrGbgb.problemas.length, 2);
+
+  const lrGri = G.motor.remarks.ler('VSlaw,MsdBk,BmpRu,BBlk 3,LdNrL');
+  assert.strictEqual(lrGri.largada, 'muito_lenta');
+  assert.strictEqual(lrGri.liderou, true);
+  assert.strictEqual(lrGri.problemas.length, 2);
+
+  // Parser Timeform UK (com <table> interna dentro de <tbody class="rpb">)
+  const htmlTf = `
+    <div class="rpf-verdict-tri">
+      <img class="rpf-verdict-selection-trap" src="/img/trap-3.png" alt="3" />
+      <img class="rpf-verdict-selection-trap" src="/img/trap-1.png" alt="1" />
+      <img class="rpf-verdict-selection-trap" src="/img/trap-4.png" alt="4" />
+    </div>
+    <table>
+      <tbody class="rpb" data-trap="1" data-mstr="72">
+        <tr><td><a class="rpb-greyhound">POLICIA</a></td></tr>
+        <tr><td><span title="The greyhound's seed">Middle</span></td></tr>
+        <tr><td class="rpb-one-line-comment"><b>Strong claims from the inside.</b></td></tr>
+        <tr class="rpb-recent-form"><td>
+          <table class="recent-form"><tbody>
+            <tr>
+              <td class="recent-form-meeting-date" title="Rls,EP,Chl4"><a href="/greyhound-racing/results/towcester/1755/2026-12-12/1">12/12/2026</a></td>
+              <td title="Flat">F</td><td title="Towcester">Tow</td><td>500m</td><td>A5</td><td></td><td>89</td>
+              <td>1</td><td>3.83</td><td>1223</td><td>4</td><td>1&frac12;</td><td>1.02</td><td>13/2</td><td>28.80</td><td>80</td><td>72</td>
+            </tr>
+          </tbody></table>
+        </td></tr>
+      </tbody>
+    </table>`;
+  const tf = syncUk.parsearCardTimeformHtml(htmlTf);
+  assert.deepStrictEqual(tf.postPick, [3, 1, 4]);
+  assert.strictEqual(tf.corredores.length, 1);
+  assert.strictEqual(tf.corredores[0].semente, 'M');
+  assert.strictEqual(tf.corredores[0].comentario, 'Strong claims from the inside.');
+  assert.strictEqual(tf.corredores[0].runs.length, 1);
+  assert.strictEqual(tf.corredores[0].runs[0].curvas, '1223');
+  assert.strictEqual(tf.corredores[0].runs[0].obs, 'Rls,EP,Chl4');
+  assert.strictEqual(tf.corredores[0].runs[0].hora, '17:55');
+
+  // Parser GRI Irlanda (20 colunas com jardas -> metros, peso lbs -> kg, curvas e remarks)
+  const htmlGri = `
+    <table>
+      <tr>
+        <td>12-Dec-26</td><td>72 &nbsp;</td><td>525R</td>
+        <td><img src="/static/img/igb/traps/1_small.gif" alt="Trap 1" /></td>
+        <td>2.27</td><td>3322</td><td>1</td><td>3.5L</td><td>Hawkfield Derby</td><td>6D</td>
+        <td>29.03</td><td>-.30 Slow</td><td>FcdCk4,LdNrL</td><td>5/2</td><td>SPK</td>
+        <td>29.03&#42;</td><td>W</td><td>A1</td><td>A2</td><td></td>
+      </tr>
+    </table>`;
+  const gri = syncUk.parsearFichaGriHtml(htmlGri);
+  assert.strictEqual(gri.semente, 'W');
+  assert.strictEqual(gri.runs.length, 1);
+  assert.strictEqual(gri.runs[0].pista, 'Shelbourne Park');
+  assert.strictEqual(gri.runs[0].dist, 480);
+  assert.strictEqual(gri.runs[0].curvas, '3322');
+  assert.strictEqual(gri.runs[0].obs, 'FcdCk4,LdNrL');
+  assert.strictEqual(gri.runs[0].byTxt, '3½');
+  assert.strictEqual(gri.runs[0].going, -30);
+  assert.strictEqual(gri.runs[0].spDec, 3.5);
+});
+
 if (!process.exitCode) {
   console.log('greyhoundapi.test.js: ' + passou + ' testes passaram.');
 }
